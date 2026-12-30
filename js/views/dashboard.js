@@ -58,9 +58,52 @@
   /* ---------------- 순수 요약 헬퍼 ---------------- */
 
   /*
+   * savedAt(ISO 문자열 또는 ms 숫자) → KST 표시 문자열.
+   * 오늘이면 'HH:mm', 다른 날이면 'MM.DD HH:mm' (파싱 불가면 빈 문자열)
+   */
+  function formatSavedStamp(savedAt, today) {
+    if (savedAt === null || savedAt === undefined || savedAt === '') return '';
+    var d;
+    if (typeof savedAt === 'number') {
+      d = new Date(savedAt);
+    } else {
+      var s = String(savedAt).trim();
+      d = /^\d+$/.test(s) ? new Date(Number(s)) : new Date(s);
+    }
+    if (isNaN(d.getTime())) return '';
+    var kst = new Date(d.getTime() + 9 * 60 * 60 * 1000);
+    var y = kst.getUTCFullYear();
+    var mo = util.pad2(kst.getUTCMonth() + 1);
+    var da = util.pad2(kst.getUTCDate());
+    var hh = util.pad2(kst.getUTCHours());
+    var mm = util.pad2(kst.getUTCMinutes());
+    var dateStr = y + '-' + mo + '-' + da;
+    var todayStr = today || util.todayKST();
+    if (dateStr === todayStr) return hh + ':' + mm;
+    return mo + '.' + da + ' ' + hh + ':' + mm;
+  }
+
+  /*
+   * 둔곡점 요약 기준: 둔곡점은 타지점에서 받는 품목(전지점 발주표에서 타지점과 함께 발주되는 품목)만
+   * 대시보드 '오늘의 발주 요약'에 집계합니다. storeIds 가 ['dungok'] 뿐인 자체 생산품은 제외합니다.
+   *   조건: 활성 · 발주표 표시 · 둔곡점 숨김 아님 · storeIds 에 dungok 과 다른 지점이 모두 포함
+   */
+  function isDungokSharedProduct(p, otherStoreIds) {
+    if (!p || !Array.isArray(p.storeIds)) return false;
+    if (p.active === false || p.orderListed === false) return false;
+    if (p.storeIds.indexOf('dungok') < 0) return false;
+    if (Array.isArray(p.hiddenStoreIds) && p.hiddenStoreIds.indexOf('dungok') >= 0) return false;
+    return p.storeIds.some(function (id) { return id !== 'dungok' && otherStoreIds.indexOf(id) >= 0; });
+  }
+
+  /*
    * summarizeOrders(catalogRaw, dayNode)
    * catalogRaw: shared/catalog 값 · dayNode: shared/orders/{YYYY-MM-DD}
    * 반환: { stores:[{id,name,qty,hasInput,saved,savedAt,authorName}], storeCount, filledStores, total, orderableCount }
+   *   · saved(등록 여부) = 해당 지점 발주 레코드 존재. 단, 둔곡점은 타지점 공통(둔곡 공급) 품목에
+   *     실제 발주 수량이 있을 때만 등록으로 봅니다. 둔곡 자체생산 품목(storeIds ['dungok'] 전용)만 있는
+   *     레코드는 미입력으로 처리합니다.
+   *   · total/orderableCount 는 데이터 호환을 위해 계산해 두며 카드 UI에는 표시하지 않습니다.
    */
   function summarizeOrders(catalogRaw, dayNode) {
     var oh = orderHelpers();
@@ -70,27 +113,35 @@
     var stores = (cat.stores && cat.stores.length ? cat.stores : (cfg.stores || [])).slice();
     var total = 0;
     var filled = 0;
+    var otherStoreIds = stores.map(function (s) { return s.id; }).filter(function (id) { return id !== 'dungok'; });
+    var productById = {};
+    products.forEach(function (p) { if (p && p.id) productById[p.id] = p; });
 
     var storeCards = stores.map(function (s) {
       var rows = (parsed.orders && parsed.orders[s.id]) || {};
+      var isDungok = s.id === 'dungok';
       var qty = 0;
       Object.keys(rows).forEach(function (pid) {
         var n = Number(rows[pid]);
-        if (isFinite(n) && n > 0) qty += Math.floor(n);
+        if (!(isFinite(n) && n > 0)) return;
+        if (isDungok && !isDungokSharedProduct(productById[pid], otherStoreIds)) return;
+        qty += Math.floor(n);
       });
       total += qty;
       var author = (parsed.authors && parsed.authors[s.id]) || null;
-      var saved = !!(author && author.savedAt);
+      var savedAt = author && author.savedAt ? author.savedAt : '';
+      var authorName = author ? (author.displayName || '') : '';
+      var registered = isDungok ? (qty > 0 && !!savedAt) : !!savedAt;
       var hasInput = qty > 0;
-      if (hasInput) filled++;
+      if (registered) filled++;
       return {
         id: s.id,
         name: s.name || s.id,
         qty: qty,
         hasInput: hasInput,
-        saved: saved,
-        savedAt: author ? author.savedAt : '',
-        authorName: author ? (author.displayName || '') : ''
+        saved: registered,
+        savedAt: registered ? savedAt : '',
+        authorName: registered ? authorName : ''
       };
     });
 
@@ -249,36 +300,32 @@
     if (o.loading) return head + '<div class="empty dash-empty">오늘의 발주 현황을 불러오는 중입니다…</div>';
     if (o.error) return head + '<div class="empty dash-empty">' + esc(o.error) + '</div>';
 
-    var s = summary || { stores: [], storeCount: 0, filledStores: 0, total: 0, orderableCount: 0 };
+    var s = summary || { stores: [], storeCount: 0, filledStores: 0 };
+    /* 상단 요약은 '입력 완료 매장 x / 6곳' 하나만 유지 (총 발주 수량 · 발주 가능 품목 KPI 삭제) */
     var kpis =
-      '<div class="dash-kpi-row">' +
-        '<div class="dash-kpi">' +
-          '<span class="dash-kpi-label">총 발주 수량</span>' +
-          '<strong class="dash-kpi-value">' + fmtInt(s.total) + '<small> 개</small></strong>' +
-        '</div>' +
-        '<div class="dash-kpi">' +
-          '<span class="dash-kpi-label">입력 완료 매장</span>' +
-          '<strong class="dash-kpi-value">' + s.filledStores + '<small> / ' + s.storeCount + '곳</small></strong>' +
-        '</div>' +
-        '<div class="dash-kpi">' +
-          '<span class="dash-kpi-label">발주 가능 품목</span>' +
-          '<strong class="dash-kpi-value">' + fmtInt(s.orderableCount) + '<small> 개</small></strong>' +
-        '</div>' +
+      '<div class="dash-order-progress">' +
+        '<span class="dash-kpi-label">입력 완료 매장</span>' +
+        '<strong class="dash-kpi-value">' + s.filledStores + '<small> / ' + s.storeCount + '곳</small></strong>' +
       '</div>';
 
+    var todayStr = today || util.todayKST();
     var storeCards = (s.stores || []).map(function (st) {
-      var href = st.id === 'dungok' ? '#/dungok?store=dungok' : '#/order?store=' + encodeURIComponent(st.id);
-      var kind = st.hasInput ? 'ok' : (st.saved ? 'accent' : 'muted');
-      var label = st.hasInput ? '입력 완료' : (st.saved ? '저장됨' : '미입력');
+      /* 둔곡점 카드는 전지점 발주표 내 둔곡점 입력(#/order?store=dungok)으로 연결 */
+      var href = st.id === 'dungok' ? '#/order?store=dungok' : '#/order?store=' + encodeURIComponent(st.id);
+      var registered = !!st.saved;
+      var kind = registered ? 'ok' : 'muted';
+      var label = registered ? '입력 완료' : '미입력';
       var cls = statusClass(kind);
-      var meta = st.saved && st.authorName ? st.authorName : (st.hasInput ? '저장 전' : '아직 입력 전');
-      return '<a class="dash-store' + (st.hasInput ? ' is-filled' : '') + '" href="' + esc(href) + '" data-store="' + esc(st.id) + '" title="' + esc(st.name) + ' 발주표 열기">' +
+      var stamp = registered ? formatSavedStamp(st.savedAt, todayStr) : '';
+      var bodyText = registered ? (stamp || '등록됨') : '아직 입력 전';
+      var meta = registered && st.authorName ? st.authorName : '';
+      return '<a class="dash-store' + (registered ? ' is-filled' : '') + '" href="' + esc(href) + '" data-store="' + esc(st.id) + '" title="' + esc(st.name) + ' 발주표 열기">' +
         '<span class="dash-store-top">' +
           '<strong>' + esc(st.name) + '</strong>' +
           '<span class="status-badge ' + cls + '"><span class="status-dot ' + cls + '"></span>' + label + '</span>' +
         '</span>' +
-        '<span class="dash-store-qty">' + fmtInt(st.qty) + '<small> 개</small></span>' +
-        '<span class="dash-store-meta">' + esc(meta) + '</span>' +
+        '<span class="dash-store-time">' + esc(bodyText) + '</span>' +
+        (meta ? '<span class="dash-store-meta">' + esc(meta) + '</span>' : '') +
       '</a>';
     }).join('');
 
@@ -621,6 +668,8 @@
       NOTICE_LIMIT: NOTICE_LIMIT,
       CAL_WEEKDAYS: CAL_WEEKDAYS,
       shiftDate: shiftDate,
+      formatSavedStamp: formatSavedStamp,
+      isDungokSharedProduct: isDungokSharedProduct,
       summarizeOrders: summarizeOrders,
       summarizeProduction: summarizeProduction,
       eventsByDate: eventsByDate,

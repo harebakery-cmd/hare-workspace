@@ -133,6 +133,10 @@ Firebase 콘솔 → Realtime Database → 규칙에서 **전체를 교체하여 
 - `hareharePortal/shared/orders`: 발주 저장은 `orders/{YYYY-MM-DD}/{storeId}/{pushKey}`에 **새 레코드를 push + set**하며,
   `savedAt`(문자열 ≤ 40자) · `rows`(0~1,000,000 정수, 최소 1개 키) · `deleted:false` · `date` 형식 · 허용 store 6곳을 모두 충족합니다.
   (기존 레코드를 수정·삭제하지 않으므로 관리자(root) 전용 조건도 필요 없습니다.)
-- `hareharePortal/shared/catalog`: 제품 마스터·발주 설정을 읽기만 합니다(`.read: true`).
+- `hareharePortal/shared/catalog`: 제품 마스터·발주 설정 읽기(`.read: true`). 2026-12-30 발주표 [품목 관리] 추가 이후에는
+  관리자 화면에서 `products/{index}` 의 바뀐 필드만 multi-path `update` 합니다(예: `orderListed`, `hiddenStoreIds`, `storeIds`, `orderRanks/regular`).
+  단, 위 규칙 초안의 `catalog` 은 `.write: true` 라서 DB 규칙 자체에는 계정 제한이 없습니다. 그래서 앱에서
+  `auth.isAdmin` 기준(최고관리자 hare01 = isRoot 또는 승인된 role==='admin' && active)으로만 [품목 관리] 버튼과 저장을 허용합니다.
+  서버 측 제한이 필요하면 `menuConfig` 처럼 관리자 UID/프로필 조건을 추가해 규칙을 좁혀야 합니다(이번 작업에서는 규칙을 바꾸지 않음).
 - `hareharePortal/shared/productionDiary/data`: 생산일지 읽기/저장(`inputData/{date}`, `memos/{date}`, `records`, `savedDays`, `unlockedDates/{date}`)은 현재 `.read: true` / `.write: true`로 허용됩니다.
 - 예전 원본 `production-log-27c8f-default-rtdb.../data`는 공개 읽기(GET)만 사용하며, 이관 저장은 `hareharePortal/shared/productionDiary/data`에만 씁니다.

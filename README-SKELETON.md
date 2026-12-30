@@ -154,7 +154,7 @@ hare01            → harebakery@gmail.com     (기존 adminEmail 매핑 그대�
 | `shared/bulletin` read/write true | 공지사항 읽기/쓰기. 로그인 계정만 작성, 수정·삭제는 관리자(`admin`/`super`) 또는 작성자 (기존 포털과 동일한 UI 규칙) | ✅ 준수 (규칙 변경 없음) |
 | `shared/calendarEvents` read true · write 최고관리자 | 캘린더 읽기. 일정 등록·수정·삭제 버튼은 `hare01`에게만 표시 | ✅ 준수 |
 | `shared/ticker` read true · write 최고관리자 | 공지사항 상단에 전달사항 읽기 전용 표시 (관리는 아직 미이관) | ✅ 준수 |
-| `shared/catalog` | 발주표·생산일지가 제품 마스터로 읽기 (규칙 `.read: true`) | ✅ 준수 (규칙 변경 없음) |
+| `shared/catalog` | 발주표·생산일지가 제품 마스터로 읽고, 관리자 품목 관리에서 바뀐 제품 필드만 최소 patch 로 씀 (규칙 `.write: true`, 앱에서 관리자만 허용) | ✅ 준수 (규칙 변경 없음) |
 | `shared/orders` | 발주표 저장: `shared/orders/{date}/{storeId}/{pushKey}`에 **새 레코드만 push** + set. `savedAt`(문자열≤40자) · `rows`(양의 정수 수량, 최소 1개 키) · `store` 6곳 중 하나 · `date` YYYY-MM-DD 조건을 그대로 충족 | ✅ 준수 (규칙 변경 없음) |
 | `shared/production` | 현재 새 생산일지 화면에서는 사용하지 않음 (통합 포털의 옛 단위 생산 기록 경로) | — |
 | `shared/productionDiary` | 생산일지 읽기/저장: `data/inputData/{date}`, `data/memos/{date}`, `data/records`, `data/savedDays`, `data/unlockedDates/{date}`. 규칙 `.read: true` / `.write: true` | ✅ 준수 (규칙 변경 없음) |
@@ -324,7 +324,7 @@ python3 -m http.server 8080
   - 2줄: **오늘의 발주 요약** (`#dash-orders`, `grid-column: 1 / -1` 전체 폭) — 매장 6곳 미니 카드는 데스크톱 `repeat(6, …)`, 980px 이하 `repeat(3, …)`, 700px 이하 `repeat(2, …)`, 420px 이하 1열
   - 3줄: **생산일지 요약** (`#dash-production`) | **원산지 현황** (`#dash-origin`)
   - 모바일(700px 이하): 1열 세로 스택 — `캘린더 → 공지사항 → 오늘의 발주 요약 → 생산일지 요약 → 원산지 현황` (별도 `order` 재배치 없음, HTML 순서와 동일)
-- **오늘의 발주 요약**: 총 발주 수량 · 입력 완료 매장(`x / 6`) · 발주 가능 품목 수 + 매장 6곳 미니 카드(오늘 입력 여부 · 수량 · 누르면 `#/order?store=…` 또는 `#/dungok?store=dungok`로 이동) + `전체 발주 현황 →` 링크. 모두 `shared/catalog` · `shared/orders/{오늘}` 읽기 전용
+- **오늘의 발주 요약**: 입력 완료 매장(`x / 6곳`) 요약 + 매장 6곳 미니 카드(등록 여부 배지 · 등록 시각 KST 타임스탬프 · 저장자, 미등록은 `미입력`/`아직 입력 전`) + `전체 발주 현황 →` 링크. 둔곡점 카드는 타지점 공통 품목만 집계하고 `#/order?store=dungok` 로 이동. 모두 `shared/catalog` · `shared/orders/{오늘}` 읽기 전용
 - **캘린더 카드(월별 미니 달력)**: 1줄 왼쪽에 공지사항과 나란히 배치(`align-items: stretch`로 같은 줄 높이 균형). `01 · CALENDAR` eyebrow + **`2026년 12월`** 제목 + 우측 `‹` `오늘` `›` 둥근 hairline 버튼, 격자선 없는 7열(일~토) 월달력. 오늘(KST)은 둥근 알약 강조(라이트 `#191f28`/흰 글씨, 다크 `#f2f4f6`/어두운 글씨), 다른 날짜 선택 시 은은한 테두리·연한 배경. 일정이 있는 날은 숫자 아래 작은 점(dot). 하단 구분선 아래 왼쪽 `2026.12.30 · 일정 N건`(선택 날짜 기준 실시간), 오른쪽 `캘린더 보기 →` 알약 버튼(`#/calendar`). 모든 계산·이동은 읽기 전용 `shared/calendarEvents`로만 동작합니다.
 - **생산일지 요약**: 오늘 생산 합계 · 입력 품목 수 · 누적 저장(`savedDays`, 회). 새 경로(`shared/productionDiary/data`)가 비어 있으면 예전 생산일지 DB 안내를 유지하고 생산일지 화면으로 연결
 - **원산지 현황**: 다중 원산지 관리 제품 수(운영 기준 35개) — 누르면 `#/origin`
