@@ -29,7 +29,10 @@
   var CATALOG_PATH = cfg.paths.catalog;
 
   var ROLE_LABELS = { staff: '직원', manager: '매니저', admin: '관리자', super: '최고관리자' };
-  var SHORT_STORE = { dunsan: '둔', galleria: '갤', doan: '도', yuseong: '유', kundae: '건' };
+  /* 전지점 발주표에는 둔곡점도 포함되므로 헤더 약칭은 둔산(둔)·둔곡(둔곡)을 구분해 표시합니다. */
+  var SHORT_STORE = { dunsan: '둔', galleria: '갤', doan: '도', yuseong: '유', kundae: '건', dungok: '둔곡' };
+  /* 품목 관리 모달의 지점 pill 라벨 (6곳) */
+  var MANAGE_STORE_LABELS = { dunsan: '둔산', galleria: '갤러리아', doan: '도안', yuseong: '유성', kundae: '건대', dungok: '둔곡' };
 
   /* ---------------- 순수 계산 헬퍼 ---------------- */
 
@@ -130,12 +133,18 @@
     return { orders: orders, authors: authors };
   }
 
-  function orderRank(p) {
+  /*
+   * 발주 순서값: 현재 모드(regular/dungok)의 순서를 우선하고, 없으면 common → 다른 모드 순으로
+   * 대체합니다. (품목 관리의 ▲/▼ 는 orderRanks.regular 또는 orderRanks.dungok 을 수정합니다.)
+   */
+  function orderRank(p, board) {
     if (!p || !p.orderRanks || typeof p.orderRanks !== 'object') return Number.MAX_SAFE_INTEGER;
     var r = p.orderRanks;
-    var value = (r.common !== undefined && r.common !== null) ? r.common
-      : (r.regular !== undefined && r.regular !== null) ? r.regular
-      : (r.dungok !== undefined && r.dungok !== null) ? r.dungok
+    var primary = board === 'dungok' ? r.dungok : r.regular;
+    var secondary = board === 'dungok' ? r.regular : r.dungok;
+    var value = (primary !== undefined && primary !== null) ? primary
+      : (r.common !== undefined && r.common !== null) ? r.common
+      : (secondary !== undefined && secondary !== null) ? secondary
       : undefined;
     return isSafeInt(value) && value >= 0 ? value : Number.MAX_SAFE_INTEGER;
   }
@@ -156,7 +165,7 @@
       if (d) return d;
       d = ac.localeCompare(bc, 'ko');
       if (d) return d;
-      d = orderRank(a) - orderRank(b);
+      d = orderRank(a, board) - orderRank(b, board);
       if (d) return d;
       return String(a.name || '').localeCompare(String(b.name || ''), 'ko');
     };
@@ -173,8 +182,10 @@
 
   /*
    * 기존 통합 포털 order() 의 제품 필터와 정렬을 그대로 옮겼습니다.
-   *   separate(둔곡): hasOrder || (active && orderListed!==false && !hidden(dungok) && storeIds includes dungok)
-   *   regular: store 선택 시 hidden(store) 제외, hasOrder(선택 지점) || (active && orderListed!==false && boardStores 중 하나에 속함)
+   *   separate(둔곡 단독): hasOrder || (active && orderListed!==false && !hidden(dungok) && storeIds includes dungok)
+   *   regular(전지점): boardStores 가 6개 지점(둔곡 포함)이므로 둔곡 전용 발주 품목과
+   *     기존 둔곡 발주 수량도 다른 지점과 함께 그대로 표시·합계에 반영됩니다.
+   *     store 선택 시 hidden(store) 제외, hasOrder(선택 지점) || (active && orderListed!==false && boardStores 중 하나에 속함)
    */
   function filterProducts(products, boardStores, visibleStores, orders, storeId, separate, categoryOrder) {
     var list = (products || []).filter(function (p) {
@@ -192,6 +203,294 @@
     });
     list.sort(orderCompare(separate ? 'dungok' : 'regular', categoryOrder));
     return list;
+  }
+
+  /* ---------------- 품목 관리 도우미 (순수 함수) ---------------- */
+
+  /*
+   * 품목 관리([품목 관리] 버튼·저장) 권한.
+   * FIREBASE-IDENTITY-RULES.md 기준 shared/catalog 는 .write: true 라 DB 규칙 자체에는 계정 제한이 없습니다.
+   * 따라서 앱에서 auth.isAdmin 과 같은 기준(최고관리자 hare01 = isRoot 또는 승인된 role==='admin' && active)으로만
+   * 버튼과 저장을 허용하고, 일반 직원/비로그인에게는 버튼을 숨깁니다.
+   */
+  function canManageCatalog(account) {
+    if (!account || account.active !== true) return false;
+    return account.isRoot === true || account.role === 'admin';
+  }
+
+  /* 현재 모드의 발주표 지점 목록: regular → 6개 지점 전부(둔곡 포함), dungok 단독 → 둔곡만 */
+  function boardStoresFrom(stores, separate) {
+    var list = Array.isArray(stores) ? stores : [];
+    return separate
+      ? list.filter(function (s) { return s && s.id === 'dungok'; })
+      : list.slice();
+  }
+
+  function sortStoreIds(ids) {
+    var order = (cfg.stores || []).map(function (s) { return s.id; });
+    var out = [];
+    (ids || []).forEach(function (id) {
+      if (order.indexOf(id) >= 0 && out.indexOf(id) < 0) out.push(id);
+    });
+    out.sort(function (a, b) { return order.indexOf(a) - order.indexOf(b); });
+    return out;
+  }
+
+  function storeLabel(storeId, stores) {
+    if (MANAGE_STORE_LABELS[storeId]) return MANAGE_STORE_LABELS[storeId];
+    var list = stores || cfg.stores || [];
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].id === storeId) return String(list[i].name || storeId).replace(/점$/, '');
+    }
+    return storeId;
+  }
+
+  /* 품목 관리의 '현재 발주 품목' 기준: 활성·발주표 표시 제품이면서 현재 모드 지점에 발주 대상 */
+  function isBoardProduct(p, separate, stores) {
+    if (!p || p.active === false || p.orderListed === false) return false;
+    var storeIds = Array.isArray(p.storeIds) ? p.storeIds : [];
+    if (separate) return !isHiddenFor(p, 'dungok') && storeIds.indexOf('dungok') >= 0;
+    var ids = boardStoresFrom(stores, separate).map(function (s) { return s.id; });
+    return storeIds.some(function (id) { return ids.indexOf(id) >= 0; });
+  }
+
+  /* 초안 변경(fields)을 제품 사본에 적용 */
+  function applyChange(p, change) {
+    if (!p || !change) return p;
+    var next = Object.assign({}, p);
+    if (typeof change.orderListed === 'boolean') next.orderListed = change.orderListed;
+    if (Array.isArray(change.storeIds)) next.storeIds = change.storeIds.slice();
+    if (Array.isArray(change.hiddenStoreIds)) next.hiddenStoreIds = change.hiddenStoreIds.slice();
+    if (change.orderRanks && typeof change.orderRanks === 'object') {
+      next.orderRanks = Object.assign({}, p.orderRanks || {}, change.orderRanks);
+    }
+    return next;
+  }
+
+  function effectiveStoreIds(p, change) {
+    if (change && Array.isArray(change.storeIds)) return change.storeIds;
+    return (p && Array.isArray(p.storeIds)) ? p.storeIds : [];
+  }
+
+  function effectiveHidden(p, change) {
+    if (change && Array.isArray(change.hiddenStoreIds)) return change.hiddenStoreIds;
+    return (p && Array.isArray(p.hiddenStoreIds)) ? p.hiddenStoreIds : [];
+  }
+
+  function isStoreVisibleFor(p, change, storeId) {
+    return effectiveStoreIds(p, change).indexOf(storeId) >= 0 &&
+      effectiveHidden(p, change).indexOf(storeId) < 0;
+  }
+
+  /*
+   * 현재 발주 품목 탭의 지점 pill 토글: 표시 중이면 hiddenStoreIds 에 추가(숨김),
+   * 숨김이면 해제, 발주 대상 지점이 아니면 storeIds 에 추가해 표시합니다.
+   */
+  function toggleStoreVisibility(p, change, storeId) {
+    var storeIds = effectiveStoreIds(p, change).slice();
+    var hidden = effectiveHidden(p, change).slice();
+    var inStores = storeIds.indexOf(storeId) >= 0;
+    var isHiddenNow = hidden.indexOf(storeId) >= 0;
+    if (inStores && !isHiddenNow) {
+      if (hidden.indexOf(storeId) < 0) hidden.push(storeId);
+    } else if (inStores && isHiddenNow) {
+      hidden = hidden.filter(function (id) { return id !== storeId; });
+    } else {
+      storeIds.push(storeId);
+      hidden = hidden.filter(function (id) { return id !== storeId; });
+    }
+    return { storeIds: sortStoreIds(storeIds), hiddenStoreIds: sortStoreIds(hidden) };
+  }
+
+  /* 제품 추가 탭의 storeIds 선택 pill 토글 */
+  function toggleStoreSelection(p, change, storeId) {
+    var storeIds = effectiveStoreIds(p, change).slice();
+    var hidden = effectiveHidden(p, change).slice();
+    if (storeIds.indexOf(storeId) >= 0 && hidden.indexOf(storeId) < 0) {
+      storeIds = storeIds.filter(function (id) { return id !== storeId; });
+      hidden = hidden.filter(function (id) { return id !== storeId; });
+    } else {
+      if (storeIds.indexOf(storeId) < 0) storeIds.push(storeId);
+      hidden = hidden.filter(function (id) { return id !== storeId; });
+    }
+    return { storeIds: sortStoreIds(storeIds), hiddenStoreIds: sortStoreIds(hidden) };
+  }
+
+  function sameStringArray(a, b) {
+    var x = (a || []).slice().sort();
+    var y = (b || []).slice().sort();
+    if (x.length !== y.length) return false;
+    for (var i = 0; i < x.length; i++) if (x[i] !== y[i]) return false;
+    return true;
+  }
+
+  /* 변경 초안이 원본 제품과 같아지면(토글 복귀 등) no-op 으로 판단해 초안에서 제거합니다. */
+  function isChangeNoop(base, change) {
+    if (!change) return true;
+    if (typeof change.orderListed === 'boolean' && change.orderListed !== (base.orderListed !== false)) return false;
+    if (Array.isArray(change.storeIds) && !sameStringArray(change.storeIds, base.storeIds || [])) return false;
+    if (Array.isArray(change.hiddenStoreIds) && !sameStringArray(change.hiddenStoreIds, base.hiddenStoreIds || [])) return false;
+    if (change.orderRanks && typeof change.orderRanks === 'object') {
+      var keys = Object.keys(change.orderRanks);
+      for (var i = 0; i < keys.length; i++) {
+        var k = keys[i];
+        if (change.orderRanks[k] !== (base.orderRanks && base.orderRanks[k])) return false;
+      }
+    }
+    return true;
+  }
+
+  function mergeChange(base, change, fields) {
+    var next = Object.assign({}, change || {});
+    Object.keys(fields || {}).forEach(function (k) {
+      if (k === 'orderRanks') next.orderRanks = Object.assign({}, next.orderRanks || {}, fields.orderRanks || {});
+      else next[k] = fields[k];
+    });
+    return isChangeNoop(base, next) ? null : next;
+  }
+
+  /*
+   * 같은 분류 안에서 index 품목을 dir(-1 위 / +1 아래)로 한 칸 이동한 뒤,
+   * 분류 내 모든 품목에 0..n-1 순서값을 다시 부여합니다. (빈 순서값이 있어도 정렬이 안정적)
+   */
+  function reorderCategoryRanks(orderedIds, index, dir) {
+    if (!Array.isArray(orderedIds) || !orderedIds.length) return null;
+    var target = index + (dir < 0 ? -1 : 1);
+    if (index < 0 || index >= orderedIds.length || target < 0 || target >= orderedIds.length) return null;
+    var arr = orderedIds.slice();
+    var tmp = arr[index];
+    arr[index] = arr[target];
+    arr[target] = tmp;
+    var ranks = {};
+    arr.forEach(function (id, i) { ranks[id] = i; });
+    return ranks;
+  }
+
+  /*
+   * 품목 관리 화면용 현재 발주 품목(표시 순서대로) 과 추가 가능 품목 목록을 계산합니다.
+   * changes(초안)가 반영된 유효 상태 기준입니다.
+   */
+  function buildManageLists(catalog, separate, changes) {
+    var cat = catalog || {};
+    var stores = cat.stores || [];
+    var categoryOrder = {};
+    (cat.orderCategories || []).forEach(function (c, i) { categoryOrder[c] = i; });
+    var products = (cat.products || []).map(function (p) {
+      return applyChange(p, changes && changes[p.id]);
+    });
+    var current = products.filter(function (p) { return isBoardProduct(p, separate, stores); });
+    current.sort(orderCompare(separate ? 'dungok' : 'regular', categoryOrder));
+    var onBoard = {};
+    current.forEach(function (p) { onBoard[p.id] = true; });
+    var addable = products.filter(function (p) {
+      if (!p || !p.id || p.active === false || p.mergedIntoProductId) return false;
+      return !onBoard[p.id];
+    });
+    addable.sort(function (a, b) {
+      return String(a.name || '').localeCompare(String(b.name || ''), 'ko');
+    });
+    return { current: current, addable: addable, stores: stores };
+  }
+
+  /* raw catalog 의 products 배열/객체에서 제품 id → 실제 저장 키(배열 인덱스 등) 찾기 */
+  function productKeyMap(rawCatalog) {
+    var map = {};
+    var raw = rawCatalog && rawCatalog.products;
+    if (Array.isArray(raw)) {
+      raw.forEach(function (p, i) {
+        if (p && typeof p === 'object' && typeof p.id === 'string') map[p.id] = String(i);
+      });
+    } else if (raw && typeof raw === 'object') {
+      Object.keys(raw).forEach(function (k) {
+        var p = raw[k];
+        if (p && typeof p === 'object' && typeof p.id === 'string') map[p.id] = k;
+      });
+    }
+    return map;
+  }
+
+  /*
+   * 최소 patch payload 생성: shared/catalog 루트에 multi-path update 할 객체.
+   * 전체 catalog 를 덮어쓰지 않고 바뀐 제품의 바뀐 필드(products/{key}/field)만 포함합니다.
+   *   예) { 'products/12/orderListed': false, 'products/15/hiddenStoreIds': ['dunsan'] }
+   * hiddenStoreIds 가 비면 null 로 보내 해당 필드를 제거합니다.
+   */
+  function buildCatalogPatch(rawCatalog, baseProducts, changes) {
+    var keys = productKeyMap(rawCatalog);
+    var patch = {};
+    var changedProducts = 0;
+    (baseProducts || []).forEach(function (p) {
+      if (!p || !p.id) return;
+      var ch = changes && changes[p.id];
+      if (!ch) return;
+      var key = keys[p.id];
+      if (key === undefined || key === null) return;
+      var prefix = 'products/' + key + '/';
+      var touched = false;
+      if (typeof ch.orderListed === 'boolean' && ch.orderListed !== (p.orderListed !== false)) {
+        patch[prefix + 'orderListed'] = ch.orderListed;
+        touched = true;
+      }
+      if (Array.isArray(ch.storeIds) && !sameStringArray(ch.storeIds, p.storeIds || [])) {
+        patch[prefix + 'storeIds'] = sortStoreIds(ch.storeIds);
+        touched = true;
+      }
+      if (Array.isArray(ch.hiddenStoreIds) && !sameStringArray(ch.hiddenStoreIds, p.hiddenStoreIds || [])) {
+        patch[prefix + 'hiddenStoreIds'] = ch.hiddenStoreIds.length ? sortStoreIds(ch.hiddenStoreIds) : null;
+        touched = true;
+      }
+      if (ch.orderRanks && typeof ch.orderRanks === 'object') {
+        Object.keys(ch.orderRanks).forEach(function (mk) {
+          var val = ch.orderRanks[mk];
+          if ((mk === 'regular' || mk === 'dungok' || mk === 'common') && isSafeInt(val) && val >= 0 &&
+            val !== (p.orderRanks && p.orderRanks[mk])) {
+            patch[prefix + 'orderRanks/' + mk] = val;
+            touched = true;
+          }
+        });
+      }
+      if (touched) changedProducts++;
+    });
+    return { patch: patch, count: changedProducts, paths: Object.keys(patch) };
+  }
+
+  /* 확인 모달용 변경 요약 */
+  function summarizeChanges(baseProducts, changes, stores) {
+    var out = [];
+    (baseProducts || []).forEach(function (p) {
+      var ch = changes && changes[p.id];
+      if (!ch || isChangeNoop(p, ch)) return;
+      var details = [];
+      if (typeof ch.orderListed === 'boolean' && ch.orderListed !== (p.orderListed !== false)) {
+        details.push(ch.orderListed ? '발주표에 추가' : '발주표에서 빼기');
+      }
+      if (Array.isArray(ch.storeIds)) {
+        var baseIds = p.storeIds || [];
+        ch.storeIds.filter(function (id) { return baseIds.indexOf(id) < 0; }).forEach(function (id) {
+          details.push(storeLabel(id, stores) + ' 지점 대상 추가');
+        });
+        baseIds.filter(function (id) { return ch.storeIds.indexOf(id) < 0; }).forEach(function (id) {
+          details.push(storeLabel(id, stores) + ' 지점 대상 제외');
+        });
+      }
+      if (Array.isArray(ch.hiddenStoreIds)) {
+        var baseHidden = p.hiddenStoreIds || [];
+        ch.hiddenStoreIds.filter(function (id) { return baseHidden.indexOf(id) < 0; }).forEach(function (id) {
+          details.push(storeLabel(id, stores) + ' 숨김');
+        });
+        baseHidden.filter(function (id) { return ch.hiddenStoreIds.indexOf(id) < 0; }).forEach(function (id) {
+          details.push(storeLabel(id, stores) + ' 표시');
+        });
+      }
+      if (ch.orderRanks && typeof ch.orderRanks === 'object') {
+        var rankChanged = Object.keys(ch.orderRanks).some(function (k) {
+          return ch.orderRanks[k] !== (p.orderRanks && p.orderRanks[k]);
+        });
+        if (rankChanged) details.push('발주 순서 변경');
+      }
+      if (details.length) out.push({ id: p.id, name: p.name || p.id, details: details });
+    });
+    return out;
   }
 
   /* 선택 매장에서 수량 입력이 가능한 제품(저장 대상) */
@@ -305,10 +604,10 @@
     var separate = !!(item && (item.mode === 'dungok' || item.id === 'dungok'));
     var modeLabel = separate ? '제품발주표 (둔곡)' : '제품 발주표';
 
-    /* 대시보드 매장 카드에서 #/order?store=dunsan · #/dungok?store=dungok 로 바로 진입 가능 */
+    /* 대시보드 매장 카드에서 #/order?store=dunsan · #/order?store=dungok 로 바로 진입 가능
+       (전지점 모드에도 둔곡점이 포함되므로 store=dungok 딥링크를 그대로 허용합니다.) */
     var requestedStore = (params && params.store) ? String(params.store) : '';
     if (requestedStore && !cfg.stores.some(function (s) { return s.id === requestedStore; })) requestedStore = '';
-    if (requestedStore === 'dungok' && !separate) requestedStore = '';
     if (requestedStore && requestedStore !== 'dungok' && separate) requestedStore = '';
 
     var state = {
@@ -329,7 +628,18 @@
       dirtyCount: 0,
       search: '',
       saving: false,
-      destroyed: false
+      destroyed: false,
+      manage: {
+        open: false,
+        tab: 'list',
+        search: '',
+        category: '',
+        addSearch: '',
+        changes: {},
+        confirm: false,
+        saving: false,
+        error: ''
+      }
     };
 
     var catalogUnsub = null;
@@ -354,7 +664,8 @@
         '<div class="data-table-foot" id="order-foot"></div>' +
       '</section>' +
       '<div id="order-actionbar"></div>' +
-      '<dialog id="order-product-dialog" class="ws-dialog product-dialog" aria-label="제품 정보"></dialog>';
+      '<dialog id="order-product-dialog" class="ws-dialog product-dialog" aria-label="제품 정보"></dialog>' +
+      '<dialog id="order-manage-dialog" class="ws-dialog order-manage-dialog" aria-label="품목 관리"></dialog>';
 
     var headHost = container.querySelector('#order-head-action');
     var toolbarHost = container.querySelector('#order-toolbar');
@@ -363,6 +674,7 @@
     var footHost = container.querySelector('#order-foot');
     var actionBarHost = container.querySelector('#order-actionbar');
     var productDialog = container.querySelector('#order-product-dialog');
+    var manageDialog = container.querySelector('#order-manage-dialog');
 
     function getCatalog() {
       if (state.catalog) return state.catalog;
@@ -370,10 +682,8 @@
     }
 
     function getBoardStores() {
-      var stores = getCatalog().stores;
-      return separate
-        ? stores.filter(function (s) { return s.id === 'dungok'; })
-        : stores.filter(function (s) { return s.id !== 'dungok'; });
+      /* regular(전지점) 는 둔곡점을 포함한 6개 지점 전부, separate(둔곡 단독) 는 둔곡만 */
+      return boardStoresFrom(getCatalog().stores, separate);
     }
 
     function getVisibleStores() {
@@ -585,12 +895,16 @@
       } else {
         actionBtn = '<button type="button" class="btn btn-primary" data-order-action="start-entry">매장별 입력</button>';
       }
+      /* [품목 관리] 버튼은 관리자(최고관리자 hare01 · 승인된 admin)에게만 보입니다. */
+      var manageBtn = canManageCatalog(auth.getAccount())
+        ? '<button type="button" class="btn btn-ghost order-manage-btn" data-order-action="open-manage">품목 관리</button>'
+        : '';
       headHost.innerHTML =
         '<span class="order-head-meta">' +
           '<span class="order-head-summary">표시 ' + fmtInt(info.count) + '품목 · 합계 ' + fmtInt(info.total) + '개</span>' +
           '<span class="status-badge ' + badgeClass(status.kind) + '" title="' + esc(status.sub) + '"><span class="status-dot ' + dotClass(status.kind) + '"></span>' + esc(status.text) + '</span>' +
         '</span>' +
-        actionBtn;
+        manageBtn + actionBtn;
     }
 
     function renderToolbar() {
@@ -742,7 +1056,7 @@
 
       tableHost.innerHTML =
         '<div class="table-scroll" data-order-scroll>' +
-          '<table class="data-table order-table">' +
+          '<table class="data-table order-table' + (showInput ? ' is-entry' : '') + '">' +
             '<thead>' + thead + '</thead>' +
             '<tbody>' + tbody + '</tbody>' +
             '<tfoot>' + foot + '</tfoot>' +
@@ -777,6 +1091,334 @@
             '<button type="button" class="btn btn-primary" data-order-action="save"' + (canSave ? '' : ' disabled') + '>' + (state.saving ? '저장 중…' : '발주 저장') + '</button>' +
           '</div>' +
         '</div>';
+    }
+
+    /* ---------------- 품목 관리 모달 ---------------- */
+
+    function baseProductById(pid) {
+      var list = getCatalog().products || [];
+      for (var i = 0; i < list.length; i++) if (list[i].id === pid) return list[i];
+      return null;
+    }
+
+    function setManageChange(pid, fields) {
+      var base = baseProductById(pid);
+      if (!base) return;
+      var next = mergeChange(base, state.manage.changes[pid], fields);
+      if (next) state.manage.changes[pid] = next;
+      else delete state.manage.changes[pid];
+    }
+
+    function renderManageShell() {
+      if (!manageDialog) return;
+      manageDialog.innerHTML =
+        '<div class="omg-head">' +
+          '<div>' +
+            '<span class="eyebrow">ORDER ITEMS</span>' +
+            '<h3>품목 관리</h3>' +
+            '<p class="dialog-sub">발주표에 표시할 품목과 지점별 표시 · 순서를 설정합니다. 변경은 [변경사항 저장]을 눌러야 반영됩니다.</p>' +
+          '</div>' +
+          '<button type="button" class="icon-btn dialog-close" data-order-action="manage-close" aria-label="닫기">✕</button>' +
+        '</div>' +
+        '<div class="omg-tabs" role="tablist">' +
+          '<button type="button" class="omg-tab" role="tab" data-order-action="manage-tab" data-tab="list" id="omg-tab-list">현재 발주 품목 <span class="omg-tab-count" id="omg-tab-count">0</span></button>' +
+          '<button type="button" class="omg-tab" role="tab" data-order-action="manage-tab" data-tab="add" id="omg-tab-add">제품 추가</button>' +
+        '</div>' +
+        '<div class="omg-body">' +
+          '<div class="omg-pane" data-manage-pane="list">' +
+            '<div class="omg-filters">' +
+              '<label class="search-box omg-search"><span class="sr-only">품목 검색</span>' +
+                '<input type="search" class="search-input" data-order-manage-search="list" placeholder="품목 · 분류 검색" autocomplete="off"></label>' +
+            '</div>' +
+            '<div class="cat-pills omg-cats" id="omg-cats"></div>' +
+            '<div class="omg-list" id="omg-list"></div>' +
+          '</div>' +
+          '<div class="omg-pane" data-manage-pane="add" hidden>' +
+            '<div class="omg-filters">' +
+              '<label class="search-box omg-search"><span class="sr-only">추가할 제품 검색</span>' +
+                '<input type="search" class="search-input" data-order-manage-search="add" placeholder="발주표에 빠진 제품 검색" autocomplete="off"></label>' +
+            '</div>' +
+            '<div class="omg-list" id="omg-add-list"></div>' +
+            '<div class="omg-add-note">' +
+              '<span>완전히 새로운 제품은 <strong>신제품 등록</strong>에서 추가해 주세요.</span>' +
+              '<a class="btn btn-sm" href="#/new-product">신제품 등록 →</a>' +
+            '</div>' +
+          '</div>' +
+        '</div>' +
+        '<div class="omg-foot">' +
+          '<span class="omg-foot-info" id="omg-foot-info">변경사항 없음</span>' +
+          '<div class="omg-foot-actions">' +
+            '<button type="button" class="btn btn-ghost" data-order-action="manage-close">닫기</button>' +
+            '<button type="button" class="btn btn-primary" data-order-action="manage-save" id="omg-save-btn" disabled>변경사항 저장</button>' +
+          '</div>' +
+        '</div>' +
+        '<div class="omg-confirm-layer" id="omg-confirm" hidden></div>';
+    }
+
+    function manageStorePillsHtml(p, change, action, isOnFn, stores) {
+      return (stores || []).map(function (s) {
+        var on = isOnFn(p, change, s.id);
+        var label = storeLabel(s.id, stores);
+        var title = label + (on ? ' 표시 중 (누르면 숨김)' : ' 숨김 (누르면 표시)');
+        return '<button type="button" class="omg-store-pill' + (on ? ' is-on' : '') + '"' +
+          ' data-order-action="' + action + '" data-pid="' + esc(p.id) + '" data-store="' + esc(s.id) + '"' +
+          ' aria-pressed="' + (on ? 'true' : 'false') + '" title="' + esc(title) + '">' + esc(label) + '</button>';
+      }).join('');
+    }
+
+    function manageRowHtml(p, change, catIds, stores) {
+      var base = baseProductById(p.id);
+      var changed = !!(change && base && !isChangeNoop(base, change));
+      var catName = String(p.category || '미분류');
+      var ids = catIds[catName] || [];
+      var idx = ids.indexOf(p.id);
+      var canUp = idx > 0;
+      var canDown = idx >= 0 && idx < ids.length - 1;
+      var pills = manageStorePillsHtml(p, change, 'manage-store-toggle', isStoreVisibleFor, stores);
+      return '<div class="omg-row' + (changed ? ' is-changed' : '') + '" data-mid="' + esc(p.id) + '">' +
+        '<div class="omg-row-head">' +
+          '<div class="omg-row-title">' +
+            '<strong class="omg-name">' + esc(p.name || p.id) + '</strong>' +
+            '<span class="omg-meta">' + esc(catName) + ' · ' + esc(p.id) + (changed ? ' · <em class="omg-changed">변경됨</em>' : '') + '</span>' +
+          '</div>' +
+          '<div class="omg-move">' +
+            '<button type="button" class="omg-icon-btn" data-order-action="manage-move" data-pid="' + esc(p.id) + '" data-dir="-1" aria-label="위로 이동"' + (canUp ? '' : ' disabled') + '>▲</button>' +
+            '<button type="button" class="omg-icon-btn" data-order-action="manage-move" data-pid="' + esc(p.id) + '" data-dir="1" aria-label="아래로 이동"' + (canDown ? '' : ' disabled') + '>▼</button>' +
+            '<button type="button" class="btn btn-sm btn-danger omg-remove" data-order-action="manage-remove" data-pid="' + esc(p.id) + '">발주표에서 빼기</button>' +
+          '</div>' +
+        '</div>' +
+        '<div class="omg-store-pills" role="group" aria-label="지점별 표시">' + pills + '</div>' +
+      '</div>';
+    }
+
+    function manageAddRowHtml(p, change, stores) {
+      var base = baseProductById(p.id);
+      var changed = !!(change && base && !isChangeNoop(base, change));
+      var catName = String(p.category || '미분류');
+      var pills = manageStorePillsHtml(p, change, 'manage-add-store', isStoreVisibleFor, stores);
+      return '<div class="omg-row omg-add-row' + (changed ? ' is-changed' : '') + '" data-mid="' + esc(p.id) + '">' +
+        '<div class="omg-row-head">' +
+          '<div class="omg-row-title">' +
+            '<strong class="omg-name">' + esc(p.name || p.id) + '</strong>' +
+            '<span class="omg-meta">' + esc(catName) + ' · ' + esc(p.id) + (changed ? ' · <em class="omg-changed">선택됨</em>' : '') + '</span>' +
+          '</div>' +
+          '<button type="button" class="btn btn-sm btn-primary omg-add-btn" data-order-action="manage-add" data-pid="' + esc(p.id) + '">+ 발주표에 추가</button>' +
+        '</div>' +
+        '<div class="omg-store-pills" role="group" aria-label="발주 지점 선택">' + pills + '</div>' +
+      '</div>';
+    }
+
+    function renderManageConfirm() {
+      var layer = manageDialog && manageDialog.querySelector('#omg-confirm');
+      if (!layer) return;
+      var m = state.manage;
+      if (!m.confirm) {
+        layer.hidden = true;
+        layer.innerHTML = '';
+        return;
+      }
+      var cat = getCatalog();
+      var summary = summarizeChanges(cat.products, m.changes, cat.stores);
+      var built = buildCatalogPatch(cat.raw, cat.products, m.changes);
+      var rows = summary.map(function (item) {
+        return '<div class="omg-confirm-row"><strong>' + esc(item.name) + '</strong><span>' + esc(item.details.join(' · ')) + '</span></div>';
+      }).join('');
+      layer.hidden = false;
+      layer.innerHTML =
+        '<div class="omg-confirm-card" role="alertdialog" aria-modal="true" aria-label="변경사항 저장 확인">' +
+          '<span class="eyebrow">SAVE CHANGES</span>' +
+          '<h4>변경사항을 저장할까요?</h4>' +
+          '<p class="omg-confirm-sub">제품 ' + summary.length + '개 · 필드 ' + built.paths.length + '개만 최소 patch로 저장됩니다.</p>' +
+          '<div class="omg-confirm-list">' + rows + '</div>' +
+          (m.error ? '<div class="banner banner-danger" role="alert"><span>' + esc(m.error) + '</span></div>' : '') +
+          '<div class="omg-confirm-actions">' +
+            '<button type="button" class="btn btn-ghost" data-order-action="manage-confirm-cancel"' + (m.saving ? ' disabled' : '') + '>취소</button>' +
+            '<button type="button" class="btn btn-primary" data-order-action="manage-confirm-ok"' + (m.saving ? ' disabled' : '') + '>' + (m.saving ? '저장 중…' : '저장') + '</button>' +
+          '</div>' +
+        '</div>';
+    }
+
+    function renderManage() {
+      if (!manageDialog || !state.manage.open) return;
+      var m = state.manage;
+      var cat = getCatalog();
+      var lists = buildManageLists(cat, separate, m.changes);
+      var current = lists.current;
+      var stores = lists.stores.length ? lists.stores : (cfg.stores || []);
+
+      var tabList = manageDialog.querySelector('#omg-tab-list');
+      var tabAdd = manageDialog.querySelector('#omg-tab-add');
+      var paneList = manageDialog.querySelector('[data-manage-pane="list"]');
+      var paneAdd = manageDialog.querySelector('[data-manage-pane="add"]');
+      if (tabList) { tabList.classList.toggle('is-active', m.tab === 'list'); tabList.setAttribute('aria-selected', m.tab === 'list' ? 'true' : 'false'); }
+      if (tabAdd) { tabAdd.classList.toggle('is-active', m.tab === 'add'); tabAdd.setAttribute('aria-selected', m.tab === 'add' ? 'true' : 'false'); }
+      if (paneList) paneList.hidden = m.tab !== 'list';
+      if (paneAdd) paneAdd.hidden = m.tab !== 'add';
+
+      var countEl = manageDialog.querySelector('#omg-tab-count');
+      if (countEl) countEl.textContent = String(current.length);
+
+      /* 분류 필터 칩 + 표시 순서대로 같은 분류 id 목록 */
+      var cats = [];
+      var catIds = {};
+      current.forEach(function (p) {
+        var c = String(p.category || '미분류');
+        if (cats.indexOf(c) < 0) { cats.push(c); catIds[c] = []; }
+        catIds[c].push(p.id);
+      });
+      if (m.category && cats.indexOf(m.category) < 0) m.category = '';
+      var catsHost = manageDialog.querySelector('#omg-cats');
+      if (catsHost) {
+        catsHost.innerHTML =
+          '<button type="button" class="cat-pill' + (m.category === '' ? ' is-active' : '') + '" data-order-action="manage-category" data-category="">전체 <span class="pill-count">' + current.length + '</span></button>' +
+          cats.map(function (c) {
+            return '<button type="button" class="cat-pill' + (m.category === c ? ' is-active' : '') + '" data-order-action="manage-category" data-category="' + esc(c) + '">' + esc(c) + ' <span class="pill-count">' + (catIds[c] || []).length + '</span></button>';
+          }).join('');
+      }
+
+      var q = String(m.search || '').trim().toLowerCase();
+      var listProducts = current.filter(function (p) {
+        var c = String(p.category || '미분류');
+        if (m.category && c !== m.category) return false;
+        if (!q) return true;
+        return String(p.name || '').toLowerCase().indexOf(q) >= 0 || c.toLowerCase().indexOf(q) >= 0;
+      });
+      var listHost = manageDialog.querySelector('#omg-list');
+      if (listHost) {
+        listHost.innerHTML = listProducts.length
+          ? listProducts.map(function (p) { return manageRowHtml(p, m.changes[p.id], catIds, stores); }).join('')
+          : '<div class="empty">' + (current.length ? '검색 결과가 없습니다. 검색어를 지워보세요.' : '발주표에 표시된 품목이 없습니다. [제품 추가]에서 추가할 수 있습니다.') + '</div>';
+      }
+
+      var addHost = manageDialog.querySelector('#omg-add-list');
+      if (addHost) {
+        var aq = String(m.addSearch || '').trim().toLowerCase();
+        var addable = lists.addable.filter(function (p) {
+          if (!aq) return true;
+          return String(p.name || '').toLowerCase().indexOf(aq) >= 0 || String(p.category || '').toLowerCase().indexOf(aq) >= 0;
+        });
+        var LIMIT = 60;
+        var shown = addable.slice(0, LIMIT);
+        addHost.innerHTML = shown.length
+          ? shown.map(function (p) { return manageAddRowHtml(p, m.changes[p.id], stores); }).join('') +
+            (addable.length > LIMIT ? '<div class="omg-more">전체 ' + addable.length + '개 중 ' + LIMIT + '개 표시 — 검색어를 입력해 더 좁혀 보세요.</div>' : '')
+          : '<div class="empty">' + (aq ? '검색 결과가 없습니다.' : '추가할 수 있는 제품이 없습니다.') + '</div>';
+      }
+
+      var built = buildCatalogPatch(cat.raw, cat.products, m.changes);
+      var footInfo = manageDialog.querySelector('#omg-foot-info');
+      if (footInfo) footInfo.textContent = built.paths.length ? ('변경 제품 ' + built.count + '개 · 필드 ' + built.paths.length + '개') : '변경사항 없음';
+      var saveBtn = manageDialog.querySelector('#omg-save-btn');
+      if (saveBtn) {
+        saveBtn.disabled = !built.paths.length || m.saving;
+        saveBtn.textContent = m.saving ? '저장 중…' : ('변경사항 저장' + (built.paths.length ? ' (' + built.count + ')' : ''));
+      }
+      renderManageConfirm();
+    }
+
+    function openManage() {
+      if (!canManageCatalog(auth.getAccount())) {
+        util.toast('품목 관리는 관리자만 사용할 수 있습니다.', 'error');
+        return;
+      }
+      state.manage.open = true;
+      state.manage.tab = 'list';
+      state.manage.search = '';
+      state.manage.category = '';
+      state.manage.addSearch = '';
+      state.manage.changes = {};
+      state.manage.confirm = false;
+      state.manage.saving = false;
+      state.manage.error = '';
+      renderManageShell();
+      renderManage();
+      if (manageDialog) {
+        if (typeof manageDialog.showModal === 'function') { if (!manageDialog.open) manageDialog.showModal(); }
+        else manageDialog.setAttribute('open', '');
+      }
+    }
+
+    function closeManage() {
+      if (state.manage.saving) return;
+      state.manage.open = false;
+      state.manage.confirm = false;
+      if (manageDialog && manageDialog.open && typeof manageDialog.close === 'function') manageDialog.close();
+      else if (manageDialog) manageDialog.removeAttribute('open');
+    }
+
+    function handleManageCancel(e) {
+      if (!state.manage.open) return;
+      e.preventDefault();
+      if (state.manage.saving) return;
+      if (state.manage.confirm) { state.manage.confirm = false; renderManageConfirm(); return; }
+      closeManage();
+    }
+
+    function doManageSave() {
+      var m = state.manage;
+      if (m.saving) return;
+      if (!canManageCatalog(auth.getAccount())) {
+        util.toast('품목 관리는 관리자만 저장할 수 있습니다.', 'error');
+        m.confirm = false;
+        m.changes = {};
+        renderManageConfirm();
+        closeManage();
+        return;
+      }
+      var cat = getCatalog();
+      var built = buildCatalogPatch(cat.raw, cat.products, m.changes);
+      if (!built.paths.length) {
+        m.confirm = false;
+        renderManageConfirm();
+        return;
+      }
+      var snapshotChanges = Object.assign({}, m.changes);
+      m.saving = true;
+      m.error = '';
+      renderManage();
+      store.update(CATALOG_PATH, built.patch).then(function () {
+        if (state.destroyed) return;
+        m.saving = false;
+        m.confirm = false;
+        m.changes = {};
+        var latest = getCatalog();
+        state.catalog = {
+          raw: latest.raw,
+          stores: latest.stores,
+          products: latest.products.map(function (p) { return applyChange(p, snapshotChanges[p.id]); }),
+          orderCategories: latest.orderCategories
+        };
+        state.manage.open = false;
+        if (manageDialog && manageDialog.open && typeof manageDialog.close === 'function') manageDialog.close();
+        util.toast('품목 설정을 저장했습니다.');
+        renderAll();
+      }).catch(function (err) {
+        if (state.destroyed) return;
+        m.saving = false;
+        var msg = err && err.message ? err.message : '연결 상태를 확인해 주세요.';
+        if (err && String(err.code || '') === 'PERMISSION_DENIED') msg = 'Firebase 쓰기 권한이 없습니다.';
+        m.error = '저장하지 못했습니다. ' + msg;
+        renderManage();
+      });
+    }
+
+    function moveManageProduct(pid, dir) {
+      var cat = getCatalog();
+      var lists = buildManageLists(cat, separate, state.manage.changes);
+      var current = lists.current;
+      var target = null;
+      for (var i = 0; i < current.length; i++) if (current[i].id === pid) { target = current[i]; break; }
+      if (!target) return;
+      var catName = String(target.category || '미분류');
+      var ids = current.filter(function (p) { return String(p.category || '미분류') === catName; }).map(function (p) { return p.id; });
+      var ranks = reorderCategoryRanks(ids, ids.indexOf(pid), dir);
+      if (!ranks) return;
+      var modeKey = separate ? 'dungok' : 'regular';
+      Object.keys(ranks).forEach(function (id) {
+        var fields = { orderRanks: {} };
+        fields.orderRanks[modeKey] = ranks[id];
+        setManageChange(id, fields);
+      });
     }
 
     function renderAll() {
@@ -981,11 +1623,76 @@
 
     function handleClick(e) {
       if (e.target === productDialog) { closeProductDialog(); return; }
+      if (manageDialog && e.target === manageDialog) {
+        if (state.manage.confirm) { state.manage.confirm = false; renderManageConfirm(); }
+        else closeManage();
+        return;
+      }
       var btn = e.target.closest ? e.target.closest('[data-order-action]') : null;
       if (!btn || !container.contains(btn)) return;
       var action = btn.getAttribute('data-order-action');
       if (action === 'preview') { openProductDialog(btn.getAttribute('data-pid')); return; }
       if (action === 'close-preview') { closeProductDialog(); return; }
+      if (action === 'open-manage') { openManage(); return; }
+      if (action === 'manage-close') { closeManage(); return; }
+      if (action === 'manage-tab') { state.manage.tab = btn.getAttribute('data-tab') === 'add' ? 'add' : 'list'; state.manage.confirm = false; state.manage.error = ''; renderManage(); return; }
+      if (action === 'manage-category') { state.manage.category = btn.getAttribute('data-category') || ''; renderManage(); return; }
+      if (action === 'manage-store-toggle') {
+        var mtPid = btn.getAttribute('data-pid');
+        var mtBase = baseProductById(mtPid);
+        if (!mtBase) return;
+        var mtFields = toggleStoreVisibility(mtBase, state.manage.changes[mtPid], btn.getAttribute('data-store'));
+        setManageChange(mtPid, mtFields);
+        renderManage();
+        return;
+      }
+      if (action === 'manage-add-store') {
+        var asPid = btn.getAttribute('data-pid');
+        var asBase = baseProductById(asPid);
+        if (!asBase) return;
+        var asFields = toggleStoreSelection(asBase, state.manage.changes[asPid], btn.getAttribute('data-store'));
+        setManageChange(asPid, asFields);
+        renderManage();
+        return;
+      }
+      if (action === 'manage-remove') {
+        setManageChange(btn.getAttribute('data-pid'), { orderListed: false });
+        renderManage();
+        return;
+      }
+      if (action === 'manage-add') {
+        var addPid = btn.getAttribute('data-pid');
+        var addBase = baseProductById(addPid);
+        if (!addBase) return;
+        var addChange = state.manage.changes[addPid];
+        var addStores = effectiveStoreIds(addBase, addChange);
+        var addHidden = effectiveHidden(addBase, addChange);
+        var nextStores = addStores.slice();
+        if (!nextStores.length) nextStores = (cfg.stores || []).map(function (s) { return s.id; });
+        setManageChange(addPid, {
+          orderListed: true,
+          storeIds: sortStoreIds(nextStores),
+          hiddenStoreIds: sortStoreIds(addHidden.filter(function (id) { return nextStores.indexOf(id) >= 0; }))
+        });
+        renderManage();
+        return;
+      }
+      if (action === 'manage-move') {
+        moveManageProduct(btn.getAttribute('data-pid'), Number(btn.getAttribute('data-dir')) < 0 ? -1 : 1);
+        renderManage();
+        return;
+      }
+      if (action === 'manage-save') {
+        if (!canManageCatalog(auth.getAccount())) { util.toast('품목 관리는 관리자만 저장할 수 있습니다.', 'error'); return; }
+        var chk = buildCatalogPatch(getCatalog().raw, getCatalog().products, state.manage.changes);
+        if (!chk.paths.length) return;
+        state.manage.confirm = true;
+        state.manage.error = '';
+        renderManageConfirm();
+        return;
+      }
+      if (action === 'manage-confirm-cancel') { if (!state.manage.saving) { state.manage.confirm = false; state.manage.error = ''; renderManageConfirm(); } return; }
+      if (action === 'manage-confirm-ok') { doManageSave(); return; }
       if (action === 'date-prev') changeDate(shiftDate(state.date, -1));
       else if (action === 'date-next') changeDate(shiftDate(state.date, 1));
       else if (action === 'date-today') changeDate(util.todayKST());
@@ -1014,6 +1721,12 @@
         renderTable();
         renderSearchPreview();
         updateLive();
+      } else if (t.matches('[data-order-manage-search]')) {
+        var kind = t.getAttribute('data-order-manage-search');
+        if (!state.manage.open) return;
+        if (kind === 'add') state.manage.addSearch = t.value;
+        else state.manage.search = t.value;
+        renderManage();
       }
     }
 
@@ -1055,6 +1768,22 @@
     container.addEventListener('change', handleChange);
     container.addEventListener('keydown', handleKeydown);
     window.addEventListener('beforeunload', handleBeforeUnload);
+    if (manageDialog) manageDialog.addEventListener('cancel', handleManageCancel);
+
+    /* 로그인/권한 변경 시 [품목 관리] 버튼 노출과 열린 모달을 즉시 반영 */
+    var authUnsub = null;
+    function handleAuthChange() {
+      if (state.destroyed) return;
+      if (!canManageCatalog(auth.getAccount()) && state.manage.open) {
+        state.manage.saving = false;
+        state.manage.open = false;
+        state.manage.confirm = false;
+        state.manage.changes = {};
+        if (manageDialog && manageDialog.open && typeof manageDialog.close === 'function') manageDialog.close();
+      }
+      renderHeadAction();
+    }
+    if (auth && typeof auth.subscribe === 'function') authUnsub = auth.subscribe(handleAuthChange);
 
     catalogUnsub = store.onValue(CATALOG_PATH, function (raw) {
       if (state.destroyed) return;
@@ -1083,6 +1812,10 @@
 
     return function cleanup() {
       state.destroyed = true;
+      state.manage.open = false;
+      if (manageDialog && manageDialog.open && typeof manageDialog.close === 'function') { try { manageDialog.close(); } catch (e) { /* ignore */ } }
+      if (manageDialog) manageDialog.removeEventListener('cancel', handleManageCancel);
+      if (authUnsub) { try { authUnsub(); } catch (e) { /* ignore */ } }
       if (catalogUnsub) { try { catalogUnsub(); } catch (e) { /* ignore */ } }
       if (dayUnsub) { try { dayUnsub(); } catch (e) { /* ignore */ } }
       container.removeEventListener('click', handleClick);
@@ -1114,7 +1847,23 @@
       makeAuthor: makeAuthor,
       buildOrderRecord: buildOrderRecord,
       computeBoardTotals: computeBoardTotals,
-      shortStoreName: shortStoreName
+      shortStoreName: shortStoreName,
+      /* 품목 관리 */
+      canManageCatalog: canManageCatalog,
+      boardStoresFrom: boardStoresFrom,
+      isBoardProduct: isBoardProduct,
+      applyChange: applyChange,
+      isStoreVisibleFor: isStoreVisibleFor,
+      toggleStoreVisibility: toggleStoreVisibility,
+      toggleStoreSelection: toggleStoreSelection,
+      isChangeNoop: isChangeNoop,
+      mergeChange: mergeChange,
+      reorderCategoryRanks: reorderCategoryRanks,
+      buildManageLists: buildManageLists,
+      productKeyMap: productKeyMap,
+      buildCatalogPatch: buildCatalogPatch,
+      summarizeChanges: summarizeChanges,
+      storeLabel: storeLabel
     }
   };
 })();
