@@ -435,11 +435,11 @@
           : '아직 입력 전';
       var href = '#/production?cat=' + encodeURIComponent(c.cat);
       return '<a class="dash-prod-chip' + (c.status === 'done' ? ' is-filled' : '') + '" href="' + esc(href) + '" data-cat="' + esc(c.cat) + '" title="' + esc(c.label) + ' 생산일지 열기">' +
-        '<span class="dash-store-top">' +
-          '<strong>' + esc(c.label) + '</strong>' +
+        '<strong class="dash-prod-name">' + esc(c.label) + '</strong>' +
+        '<span class="dash-prod-meta">' +
           '<span class="status-badge ' + cls + '"><span class="status-dot ' + cls + '"></span>' + esc(label) + '</span>' +
+          '<span class="dash-store-time">' + esc(bodyText) + '</span>' +
         '</span>' +
-        '<span class="dash-store-time">' + esc(bodyText) + '</span>' +
       '</a>';
     }).join('');
 

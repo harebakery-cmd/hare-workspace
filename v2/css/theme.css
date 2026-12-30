@@ -2572,13 +2572,15 @@ button, input, select, textarea { font: inherit; color: inherit; }
 /* ---------- 대시보드 생산일지 요약 (입력 완료 분류 + 등록 시각 타임스탬프) ---------- */
 .dash-grid > #dash-production { grid-column: 1 / -1; }
 .dash-grid > #dash-origin { grid-column: 1 / -1; }
-.dash-prod-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
-.dash-prod-chip { display: flex; flex-direction: column; gap: 3px; min-width: 0; padding: 9px 11px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface-2); color: var(--ink); text-decoration: none; transition: border-color .15s ease, background .15s ease, transform .15s ease; }
+.dash-prod-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(172px, 1fr)); gap: 8px; }
+.dash-prod-chip { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 9px 11px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface-2); color: var(--ink); text-decoration: none; transition: border-color .15s ease, background .15s ease, transform .15s ease; }
 .dash-prod-chip:hover { border-color: var(--accent); background: var(--surface); transform: translateY(-1px); }
 .dash-prod-chip.is-filled { border-color: var(--line-strong); }
+.dash-prod-name { display: block; font-size: 12.5px; font-weight: 700; letter-spacing: -.01em; line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dash-prod-meta { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-width: 0; }
 .dash-prod-chip .status-badge { flex: none; padding: 3px 7px; font-size: 10.5px; }
-.dash-prod-chip .dash-store-time { font-size: 13.5px; }
-.dash-prod-chip:not(.is-filled) .dash-store-time { color: var(--muted); font-weight: 600; }
+.dash-prod-chip .dash-store-time { font-size: 13px; }
+.dash-prod-chip:not(.is-filled) .dash-store-time { color: var(--muted); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 700px) {
   .dash-grid > #dash-production,
   .dash-grid > #dash-origin { grid-column: auto; }
