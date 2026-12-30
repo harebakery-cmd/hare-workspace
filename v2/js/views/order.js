@@ -384,7 +384,8 @@
   /*
    * 지점별 표시 상태를 원하는 값(visible)으로 맞춥니다.
    *   visible true  → storeIds 에 지점 추가 + hiddenStoreIds 에서 제거
-   *   visible false → 발주 대상 지점이면 hiddenStoreIds 에 추가 (대상 아니면 이미 숨김이므로 그대로)
+   *   visible false → 발주 대상 지점이면 hiddenStoreIds 에 추가
+   *                   (원본에 없던 지점을 초안에서 켰다가 다시 끄면 storeIds 에서 제거해 원상복구 → no-op)
    * 반환된 { storeIds, hiddenStoreIds } 는 mergeChange 로 초안에 합쳐집니다.
    */
   function setStoreVisibility(p, change, storeId, visible) {
@@ -395,7 +396,9 @@
       if (!inStores) storeIds.push(storeId);
       hidden = hidden.filter(function (id) { return id !== storeId; });
     } else if (inStores && hidden.indexOf(storeId) < 0) {
-      hidden.push(storeId);
+      var baseHadStore = !!(p && Array.isArray(p.storeIds) && p.storeIds.indexOf(storeId) >= 0);
+      if (baseHadStore) hidden.push(storeId);
+      else storeIds = storeIds.filter(function (id) { return id !== storeId; });
     }
     return { storeIds: sortStoreIds(storeIds), hiddenStoreIds: sortStoreIds(hidden) };
   }
