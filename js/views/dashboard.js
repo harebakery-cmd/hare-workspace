@@ -462,6 +462,30 @@
       '</a>';
   }
 
+  /* 공지 본문(HTML/평문 모두)에서 태그를 제거한 plain-text (대시보드 미리보기 전용) */
+  function stripNoticeHtml(value) {
+    var s = String(value === null || value === undefined ? '' : value);
+    s = s.replace(/<!--[\s\S]*?-->/g, '');
+    var paired = ['script', 'style', 'iframe', 'object', 'template', 'svg', 'math', 'noscript', 'textarea', 'select', 'form'];
+    for (var pass = 0; pass < 2; pass++) {
+      for (var i = 0; i < paired.length; i++) {
+        s = s.replace(new RegExp('<' + paired[i] + '\\b[^>]*>[\\s\\S]*?<\\/' + paired[i] + '\\s*>', 'gi'), '');
+      }
+    }
+    s = s.replace(/<\s*br\s*\/?\s*>/gi, ' ');
+    s = s.replace(/<[^>]*>/g, ' ');
+    s = s.replace(/&nbsp;/gi, ' ').replace(/&lt;/gi, '<').replace(/&gt;/gi, '>').replace(/&quot;/gi, '"').replace(/&#39;|&apos;/gi, "'").replace(/&amp;/gi, '&');
+    return s.replace(/\s+/g, ' ').replace(/^\s+|\s+$/g, '');
+  }
+
+  function noticeExcerpt(item, max) {
+    if (!item || !item.body) return '';
+    var plain = stripNoticeHtml(item.body);
+    var limit = typeof max === 'number' ? max : 70;
+    if (plain.length <= limit) return plain;
+    return plain.slice(0, limit) + '…';
+  }
+
   function noticeSummaryHtml(rows, opts) {
     var o = opts || {};
     var head =
@@ -477,8 +501,10 @@
     var list = latestNotices(rows, NOTICE_LIMIT);
     if (!list.length) return head + '<div class="empty dash-empty">등록된 공지사항이 없습니다.</div>' + foot;
     return head + '<div class="dash-list">' + list.map(function (item) {
+      var excerpt = noticeExcerpt(item, 70);
       return '<a class="dash-list-item" href="#/notice">' +
         '<span class="dash-item-title">' + esc(item.title) + '</span>' +
+        (excerpt ? '<span class="dash-item-excerpt">' + esc(excerpt) + '</span>' : '') +
         '<span class="dash-item-meta">' + esc(item.authorName || '계정 사용자') + ' · ' + esc(util.formatDateTime(item.updatedAt || item.createdAt)) + '</span>' +
       '</a>';
     }).join('') + '</div>' + foot;
@@ -801,6 +827,8 @@
       calDateLabel: calDateLabel,
       miniCalNext: miniCalNext,
       latestNotices: latestNotices,
+      stripNoticeHtml: stripNoticeHtml,
+      noticeExcerpt: noticeExcerpt,
       summarizeOrigin: summarizeOrigin,
       orderSummaryHtml: orderSummaryHtml,
       productionSummaryHtml: productionSummaryHtml,

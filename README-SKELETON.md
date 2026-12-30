@@ -362,3 +362,14 @@ python3 -m http.server 8080
 - 제품 검색·선택(다중 원산지 제품은 바로가기 칩 제공) → 선택 제품의 **이름표(원라벨) 문구** · **쇼카드/POP 미리보기(제품명 · 가격 · 알레르기 · 원산지 · 지점)** · **쇼카드 문구** 카드 미리보기 + 각각 복사 버튼
 - 다중 원산지 제품이면 이 화면에서도 `[국산]` `[폴란드산]` `[독일산]` 원산지 선택 전환 가능 (`origin.js`와 같은 localStorage 선택값 공유)
 - 선택한 제품 id는 `localStorage('hare-ws-showcard-product')`에만 기억합니다. 운영 DB 쓰기 없음.
+
+### 11-4. 공지사항 게시판 · 위지위그 에디터 — `js/views/notice.js`
+- **기본 화면은 리스트 전용**(글쓰기 폼은 기본에서 완전히 숨김): 토스·노션식 게시판 표(PC: 번호/고정 배지 · 제목 · 작성자 · 작성일 · 🖼/📎 아이콘, 모바일: 카드형 리스트). `pinned: true` 공지는 최상단에 은은한 `고정` 배지와 함께 정렬됩니다. 행 클릭(또는 Enter/Space) → 상세 보기(제목 · 작성자 · 작성일 · 안전 렌더링 본문 · 수정/삭제/목록으로).
+- **우측 상단 툴바**: 검색 입력창(제목 · 본문 plain-text · 작성자 실시간 필터 + ✕ 지우기) + `글쓰기` 버튼(로그인 계정에게 표시, 비로그인은 `로그인` 버튼 → 로그인 창). 작성·수정·삭제 권한 정책은 기존 그대로: 로그인 계정 작성 가능, 수정·삭제는 관리자(`admin`/`super`) 또는 작성자(`auth.canManageBulletin`).
+- **글쓰기/수정 = 전용 편집 뷰**: `← 목록으로` · `취소` · `저장`, 제목(100자) + `상단 고정` 체크박스. `contenteditable` 기반 순수 JS/CSS 위지위그 툴바 — 실행 취소/다시 실행, 문단(`본문`·`제목 1`·`제목 2`·`인용`), B/I/U/S, 글자색 · 형광펜, 왼쪽/가운데/오른쪽 정렬, 글머리/번호 목록, 구분선, 링크 삽입, 서식 지우기.
+- **이미지 삽입**: 툴바 `🖼 이미지 추가`(파일 선택, 복수 선택) + 에디터 **드래그 앤 드롭** + **클립보드 붙여넣기**. Cloudinary 등 외부 업로드 설정이 없으므로 **브라우저에서 최대 폭 1200px 리사이즈 + JPEG 0.82→0.7→0.6 자동 품질 압축(450KB 목표) 후 Data URL 로 본문 HTML 에 삽입**합니다(외부 키 발급·노출 없음, 에디터 하단 안내 문구 표시). 본문 이미지는 `max-width: 100%; border-radius: 8px;` 로 표시됩니다.
+- **저장 형식**: `{ title, body, bodyFormat: 'html', pinned, authorId, authorName, createdAt, updatedAt }` (기존 `shared/bulletin` 필드에 `bodyFormat`·`pinned` 추가 — 기존 필드는 그대로 보존).
+- **보안**: 저장 전·표시 전 모두 `sanitizeNoticeHtml(html)` 화이트리스트 새니타이저 통과 — 허용 태그 `p, br, div, span, h1, h2, h3, strong, b, em, i, u, s, strike, blockquote, ul, ol, li, hr, a, img` 와 안전한 `style` 속성(색·배경색·정렬·글자 크기/굵기/기울임·텍스트 장식·크기·여백 등)만 남기고 `script`·`iframe`·`object`·`embed`·`svg`·`on*` 핸들러·`javascript:`/`data:text/html`/`data:image/svg+xml` URL 은 차단합니다.
+- **기존 평문 공지 호환**: `bodyFormat !== 'html'` 인 기존 공지는 HTML 처럼 보이는 문자도 이스케이프하고 `\n` 줄바꿈을 보존해 렌더링합니다. `bodyFormat === 'html'` 이고 태그가 없으면 줄바꿈만 `<br>` 로 보존합니다.
+- **대시보드 요약 호환**: `dashboard.js`의 공지 카드에 본문 plain-text 한 줄 미리보기(`dash-item-excerpt`, `stripNoticeHtml`)를 추가해 HTML 태그·스크립트가 그대로 노출되지 않습니다.
+- 관련 테스트: `smoke_views.py` (새니타이저 XSS 차단, 평문 하위 호환, 검색 필터, 정렬, 이미지 리사이즈 계산, 툴바/이미지 삽입 마커), `check_skeleton_v2.py`, `smoke_dashboard.py`.
