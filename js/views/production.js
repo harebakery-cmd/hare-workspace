@@ -2091,6 +2091,28 @@
         '</div>';
     }
 
+    /* 포장실 경유(packing) 3단계 표 바로 위 접이식 입력 도움말 (기본 접힘, 일반 표에는 미표시) */
+    function flowHelpHtml() {
+      return '<details class="flow-help">' +
+        '<summary class="flow-help-summary">입력 도움말 — 왼쪽에서 오른쪽으로 3칸만 순서대로 적어 주세요</summary>' +
+        '<div class="flow-help-body">' +
+          '<ul class="flow-help-steps">' +
+            '<li class="flow-help-step is-prod"><b>① 생산 <span>(만든 수량)</span></b><span class="flow-help-desc">오늘 실제로 구운/만든 곳 칸에 입력</span></li>' +
+            '<li class="flow-help-step is-pack"><b>② 포장 <span>(포장실 입고)</span></b><span class="flow-help-desc">모이는 포장실(<code class="flow-help-code">도안포장실</code> / <code class="flow-help-code">둔곡포장실</code>) 수량 입력</span></li>' +
+            '<li class="flow-help-step is-dist"><b>③ 배분 <span>(매장 출고)</span></b><span class="flow-help-desc">포장을 마치고 각 매장으로 보낸 수량 입력</span></li>' +
+          '</ul>' +
+          '<div class="flow-help-badges">' +
+            '<div class="flow-help-badges-title"><b>잔여</b> 배지 확인</div>' +
+            '<ul>' +
+              '<li><span class="flow-badge is-ok">완료</span><span class="flow-help-desc">만든 만큼 다 나감 (정상)</span></li>' +
+              '<li><span class="flow-badge is-warn">+N 미배분</span><span class="flow-help-desc">만든 것 중 N개가 아직 안 나감 (재고/누락 확인)</span></li>' +
+              '<li><span class="flow-badge is-danger">−N 초과</span><span class="flow-help-desc">만든 것보다 더 나감 (숫자 오타 확인)</span></li>' +
+            '</ul>' +
+          '</div>' +
+        '</div>' +
+      '</details>';
+    }
+
     /* 포장실 경유(packing) 3단계 표 — ① 생산(입고) → ② 포장 → ③ 배분(출고) | 잔여 */
     function renderPackingTableHtml(cat, group, readOnly) {
       var flow = group.flow;
@@ -2226,6 +2248,7 @@
 
       var html = '';
       var mixed = packingGroups.length > 0 && directNames.length > 0;
+      if (packingGroups.length) html += flowHelpHtml();
       packingGroups.forEach(function (g) {
         html += renderPackingTableHtml(cat, g, readOnly);
       });

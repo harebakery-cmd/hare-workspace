@@ -2502,6 +2502,36 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .flow-strip-note { color: var(--muted); font-size: 11.5px; }
 .flow-preview-note { font-weight: 600; }
 
+/* 3단계 표 위 접이식 입력 도움말 (Toss/Notion식 1px hairline 박스) */
+.flow-help { margin: 0 0 10px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface-2); color: var(--ink-soft); overflow: hidden; }
+.flow-help-summary { list-style: none; display: flex; align-items: center; gap: 8px; padding: 10px 14px; cursor: pointer; font-size: 12.5px; font-weight: 600; letter-spacing: -.01em; line-height: 1.45; color: var(--ink-soft); user-select: none; -webkit-user-select: none; }
+.flow-help-summary::-webkit-details-marker { display: none; }
+.flow-help-summary::before { content: ''; flex: none; width: 6px; height: 6px; margin: 0 2px 0 1px; border-right: 1.5px solid var(--muted); border-bottom: 1.5px solid var(--muted); transform: rotate(-45deg); transition: transform .15s ease; }
+.flow-help[open] > .flow-help-summary::before { transform: rotate(45deg); }
+.flow-help-summary:hover { color: var(--ink); background: var(--surface-3); }
+.flow-help-summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.flow-help-body { padding: 12px 14px 14px; border-top: 1px solid var(--line); background: var(--surface); font-size: 12px; line-height: 1.6; color: var(--ink-soft); }
+.flow-help-steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.flow-help-step { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-2); }
+.flow-help-step b { font-size: 12px; font-weight: 700; color: var(--ink); }
+.flow-help-step b span { font-weight: 600; color: var(--ink-soft); }
+.flow-help-step.is-prod b { color: var(--accent-strong); }
+.flow-help-step.is-pack b { color: var(--info); }
+.flow-help-step.is-dist b { color: var(--ok); }
+.flow-help-step.is-prod b span,
+.flow-help-step.is-pack b span,
+.flow-help-step.is-dist b span { color: var(--ink-soft); }
+.flow-help-desc { color: var(--ink-soft); font-size: 11.5px; line-height: 1.55; }
+.flow-help-code { padding: 1px 5px; border-radius: 5px; background: var(--surface-3); color: var(--ink); font-family: inherit; font-size: 11px; font-weight: 600; }
+.flow-help-badges { margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--line); }
+.flow-help-badges-title { margin-bottom: 6px; font-size: 12px; font-weight: 700; color: var(--ink); }
+.flow-help-badges ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 5px; }
+.flow-help-badges li { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; }
+.flow-help-badges li .flow-badge { flex: none; }
+@media (max-width: 700px) {
+  .flow-help-steps { grid-template-columns: 1fr; }
+}
+
 .flow-badge { display: inline-flex; align-items: center; justify-content: center; padding: 2px 7px; border-radius: 999px; font-size: 10.5px; font-weight: 700; line-height: 1.5; white-space: nowrap; border: 1px solid transparent; }
 .flow-badge.is-ok { background: var(--ok-soft); color: var(--ok); }
 .flow-badge.is-warn { background: var(--warning-soft); color: var(--warning); }
