@@ -1305,6 +1305,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 }
 .omg-cat-add-input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 .omg-cat-section {
+  flex: none;
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
   background: var(--surface-2);
