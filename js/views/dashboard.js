@@ -2,8 +2,12 @@
  * 대시보드 — 기본 첫 화면
  * ------------------------------------------------------------
  * v1 대시보드의 요약 감성을 화이트/다크 카드 UI로 정리했습니다.
+ * 확정 카드 배치(데스크톱 2열 · 모바일 1열 세로 스택):
+ *  1줄: 캘린더 | 공지사항
+ *  2줄: 오늘의 발주 요약 (전체 폭 · 매장 6곳 미니 카드)
+ *  3줄: 생산일지 요약 | 원산지 현황
  *  - 오늘의 발주 요약(발주표 상단 KPI를 이곳으로 이동) + 매장 6곳 미니 카드
- *  - 캘린더(다가오는 일정, 오늘~7일) — 발주 요약과 나란히 상단 배치(모바일에서는 맨 위)
+ *  - 캘린더(다가오는 일정, 오늘~7일)
  *  - 생산일지 요약 (새 경로가 비어 있으면 예전 생산일지 DB 안내 유지)
  *  - 다중 원산지 현황(원산지 버전 관리 제품 수) → 원산지(원라벨 관리)
  *  - 공지사항 최신 3건
@@ -377,14 +381,14 @@
         '</div>' +
       '</div>' +
       '<div class="dash-grid">' +
-        '<section class="card dash-card dash-span-2" id="dash-order" aria-live="polite"></section>' +
         '<section class="card dash-card" id="dash-calendar" aria-live="polite"></section>' +
+        '<section class="card dash-card" id="dash-notice" aria-live="polite"></section>' +
+        '<section class="card dash-card" id="dash-orders" aria-live="polite"></section>' +
         '<section class="card dash-card" id="dash-production" aria-live="polite"></section>' +
         '<section class="card dash-card" id="dash-origin" aria-live="polite"></section>' +
-        '<section class="card dash-card" id="dash-notice" aria-live="polite"></section>' +
       '</div>';
 
-    var orderHost = container.querySelector('#dash-order');
+    var orderHost = container.querySelector('#dash-orders');
     var prodHost = container.querySelector('#dash-production');
     var originHost = container.querySelector('#dash-origin');
     var noticeHost = container.querySelector('#dash-notice');
