@@ -43,6 +43,10 @@
     '둔산(빵,파이1)', '둔산(빵,파이2)', '둔산(케익)',
     '갤러리아(빵,파이1)', '갤러리아(빵,파이2)', '갤러리아(케익)'
   ];
+  /* 빈 중복 분류 — 이름표에 가운뎃점(·)이 들어간 둔곡(빵·파이1/2)은 실제 분류(쉼표)와 다른 중복 키.
+   * inputData 수량 · records · memos 가 모두 0건일 때만 목록·이관에서 제외하고,
+   * 1건이라도 데이터가 있으면 절대 숨기지 않는다. */
+  var DEPRECATED_EMPTY_CATS = ['둔곡(빵·파이1)', '둔곡(빵·파이2)'];
   var CAT_DISPLAY_LABELS = { '마카롱,다쿠아즈': '선물용 및 다대', '공방': '2공장' };
   var COLS = ['둔산점', '갤러리아점', '도안점', '유성점', '건양대점', '둔곡점', '포장실'];
   var COL_COUNT_BY_CAT = {
@@ -150,7 +154,77 @@
     };
   }
 
-  function getCategories(catData) {
+  /* inputData 어느 날짜 · 어느 열이든 해당 분류에 1 이상의 수량이 있는지 (안전 가드) */
+  function catHasQuantity(inputData, cat) {
+    if (!isObject(inputData)) return false;
+    var days = Object.keys(inputData);
+    for (var i = 0; i < days.length; i++) {
+      var day = inputData[days[i]];
+      if (!isObject(day)) continue;
+      var prods = day[cat];
+      if (!isObject(prods)) continue;
+      var names = Object.keys(prods);
+      for (var j = 0; j < names.length; j++) {
+        var cell = prods[names[j]];
+        if (!isObject(cell)) continue;
+        var cols = Object.keys(cell);
+        for (var k = 0; k < cols.length; k++) {
+          var n = Number(cell[cols[k]]);
+          if (isFinite(n) && n > 0) return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  function catHasRecords(records, cat) {
+    return normalizeRecords(records).some(function (r) { return !!(r && r.cat === cat); });
+  }
+
+  function catHasMemos(memos, cat) {
+    if (!isObject(memos)) return false;
+    var prefix = cat + '__';
+    var days = Object.keys(memos);
+    for (var i = 0; i < days.length; i++) {
+      var day = memos[days[i]];
+      if (!isObject(day)) continue;
+      var keys = Object.keys(day);
+      for (var j = 0; j < keys.length; j++) {
+        if (keys[j].indexOf(prefix) === 0) return true;
+      }
+    }
+    return false;
+  }
+
+  /* 빈 중복 분류 중 지울 수 있는 것: 수량 · 기록 · 메모가 모두 0건일 때만 true */
+  function isDeprecatedEmptyCat(cat, inputData, records, memos) {
+    if (DEPRECATED_EMPTY_CATS.indexOf(cat) < 0) return false;
+    if (catHasQuantity(inputData, cat)) return false;
+    if (catHasRecords(records, cat)) return false;
+    if (catHasMemos(memos, cat)) return false;
+    return true;
+  }
+
+  /* 이관 payload 용: 빈 중복 분류 키(및 그 _deletedItems)를 catData 에서 제외한 새 catData */
+  function cleanDeprecatedEmptyCats(catData, inputData, records, memos) {
+    if (!isObject(catData)) return catData;
+    var out = null;
+    DEPRECATED_EMPTY_CATS.forEach(function (cat) {
+      if (!Object.prototype.hasOwnProperty.call(catData, cat)) return;
+      if (!isDeprecatedEmptyCat(cat, inputData, records, memos)) return;
+      if (!out) out = clone(catData);
+      delete out[cat];
+      if (isObject(out._deletedItems)) {
+        delete out._deletedItems[cat];
+        if (!Object.keys(out._deletedItems).length) delete out._deletedItems;
+      }
+    });
+    return out || catData;
+  }
+
+  /* 분류 목록 — inputData 를 주면 빈 중복 분류(수량 0건)를 제외하고,
+   * inputData 를 주지 않으면 판단 근거가 없으므로 절대 숨기지 않는다. */
+  function getCategories(catData, inputData) {
     var data = isObject(catData) ? catData : {};
     var keys = Object.keys(data).filter(function (k) {
       return k !== '_deletedItems' && k.charAt(0) !== '_' && Array.isArray(data[k]);
@@ -160,6 +234,12 @@
     keys.filter(function (c) { return DEFAULT_CATS.indexOf(c) < 0; })
       .sort(function (a, b) { return String(a).localeCompare(String(b), 'ko'); })
       .forEach(function (c) { out.push(c); });
+    if (inputData !== undefined && inputData !== null) {
+      out = out.filter(function (c) {
+        if (DEPRECATED_EMPTY_CATS.indexOf(c) < 0) return true;
+        return catHasQuantity(inputData, c);
+      });
+    }
     return out.length ? out : DEFAULT_CATS.slice();
   }
 
@@ -373,6 +453,10 @@
     merged.records = clone(parts.records);
     merged.savedDays = parts.savedDays;
     merged.unlockedDates = clone(isObject(unlockedDates) ? unlockedDates : {});
+    /* 빈 중복 분류(둔곡(빵·파이1)·둔곡(빵·파이2))는 수량·기록·메모가 모두 0건일 때만 catData에서 제외해 깨끗하게 이관 */
+    if (isObject(merged.catData)) {
+      merged.catData = cleanDeprecatedEmptyCats(merged.catData, merged.inputData, merged.records, merged.memos);
+    }
     return merged;
   }
 
@@ -505,7 +589,7 @@
     var catData = isObject(p.catData) ? p.catData : {};
     var category = p.category || '';
     var dates = validDateKeys(inputData, p.from || '', p.to || '');
-    var allCats = getCategories(catData);
+    var allCats = getCategories(catData, inputData);
     var targetCats = category ? [category] : allCats;
     var sumMap = {};
     var activeMap = {};
@@ -603,7 +687,7 @@
     var prices = isObject(p.prices) ? p.prices : {};
     var category = p.category || '';
     var dates = validDateKeys(inputData, p.from || '', p.to || '');
-    var allCats = getCategories(catData);
+    var allCats = getCategories(catData, inputData);
     var targetCats = category ? [category] : allCats;
     var rowMap = {};
     var rowOrder = [];
@@ -1126,8 +1210,14 @@
       return !state.data.unlockedDates[state.date];
     }
 
+    /* 빈 중복 분류 안전 가드용 inputData: 전체 기간 데이터가 있는 쪽을 우선 사용 */
+    function categoryGuardInput() {
+      if (state.source === 'legacy' && state.legacyFull && isObject(state.legacyFull.inputData)) return state.legacyFull.inputData;
+      return state.data.inputData;
+    }
+
     function currentCategories() {
-      return getCategories(state.data.catData);
+      return getCategories(state.data.catData, categoryGuardInput());
     }
 
     function ensureCategory() {
@@ -1675,7 +1765,7 @@
     }
 
     function catSelectHtml(selected) {
-      var cats = getCategories(state.data.catData);
+      var cats = getCategories(state.data.catData, aggInputData());
       var opts = '<option value="">전체 분류</option>';
       cats.forEach(function (c) {
         opts += '<option value="' + esc(c) + '"' + (selected === c ? ' selected' : '') + '>' + esc(getCatDisplayLabel(c)) + '</option>';
@@ -2991,6 +3081,7 @@
     mount: mount,
     helpers: {
       DEFAULT_CATS: DEFAULT_CATS,
+      DEPRECATED_EMPTY_CATS: DEPRECATED_EMPTY_CATS,
       COLS: COLS,
       MAX_QTY: MAX_QTY,
       getCatDisplayLabel: getCatDisplayLabel,
@@ -3000,6 +3091,9 @@
       normalizeProdData: normalizeProdData,
       hasProdData: hasProdData,
       getCategories: getCategories,
+      catHasQuantity: catHasQuantity,
+      isDeprecatedEmptyCat: isDeprecatedEmptyCat,
+      cleanDeprecatedEmptyCats: cleanDeprecatedEmptyCats,
       getEffectiveItems: getEffectiveItems,
       getCell: getCell,
       setCell: setCell,
