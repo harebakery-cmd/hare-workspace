@@ -580,7 +580,7 @@
             '<div class="notice-toolbar-actions">' +
               '<div class="notice-search" role="search">' +
                 '<span class="notice-search-icon" aria-hidden="true">' + svgIcon('<circle cx="9" cy="9" r="5.5"/><path d="m13.5 13.5 3.5 3.5"/>') + '</span>' +
-                '<input type="search" id="notice-search" class="notice-search-input" placeholder="제목 · 내용 · 작성자 검색" aria-label="공지 검색" autocomplete="off" value="' + esc(state.query) + '">' +
+                '<input type="search" id="notice-search" class="notice-search-input" placeholder="공지 검색" title="제목 · 내용 · 작성자 검색" aria-label="제목 · 내용 · 작성자 검색" autocomplete="off" value="' + esc(state.query) + '">' +
                 '<button type="button" class="notice-search-clear" data-action="clear-search" aria-label="검색어 지우기" title="검색어 지우기"' + (state.query ? '' : ' hidden') + '>✕</button>' +
               '</div>' +
               actionBtn +
@@ -924,19 +924,23 @@
     }
 
     function insertImageAtCursor(dataUrl, alt) {
-      var editor = focusEditor();
+      var editor = getEditor();
       if (!editor || !dataUrl) return;
       var sel = window.getSelection ? window.getSelection() : null;
       var range = null;
       try {
         if (savedRange && editor.contains(savedRange.commonAncestorContainer)) range = savedRange.cloneRange();
-        else if (sel && sel.rangeCount && editor.contains(sel.getRangeAt(0).commonAncestorContainer)) range = sel.getRangeAt(0).cloneRange();
       } catch (e) { range = null; }
+      focusEditor();
       if (!range) {
-        range = document.createRange();
-        range.selectNodeContents(editor);
-        range.collapse(false);
+        /* 본문에 커서를 둔 적이 없으면 맨 끝에 추가 */
+        try {
+          range = document.createRange();
+          range.selectNodeContents(editor);
+          range.collapse(false);
+        } catch (e1) { range = null; }
       }
+      if (!range) return;
       try {
         sel.removeAllRanges();
         sel.addRange(range);
