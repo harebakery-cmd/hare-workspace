@@ -383,6 +383,12 @@
       'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + paths + '</svg>';
   }
 
+  /* 목록 · 버튼용 작은 SVG 아이콘 (이모지 대신 어느 환경에서나 깔끔하게 렌더링) */
+  var ICON_PENCIL = '<svg viewBox="0 0 20 20" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m13.5 3.5 3 3L7 16H4v-3z"/><path d="m11.5 5.5 3 3"/></svg>';
+  var ICON_IMAGE = '<svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="3.5" width="15" height="13" rx="2.5"/><circle cx="7" cy="8" r="1.3"/><path d="m3.5 14 4-4 3 3 2.5-2.5 3.5 3.5"/></svg>';
+  var ICON_CLIP = '<svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.5 6.5 8 12a2 2 0 0 0 2.8 2.8l5.7-5.7a3.5 3.5 0 0 0-5-5L5.6 10a5 5 0 0 0 7 7l5-5"/></svg>';
+  var ICON_PIN = '<svg viewBox="0 0 20 20" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 17 8l-3 1-3 3-1 4-5-5 4-1 3-3z"/><path d="m7 13-3.5 3.5"/></svg>';
+
   var COMMANDS = {
     undo: 'undo',
     redo: 'redo',
@@ -462,7 +468,7 @@
         '<button type="button" class="ed-btn" data-cmd="removeFormat" title="서식 지우기" aria-label="서식 지우기"><span class="ed-glyph">Tx</span></button>' +
       '</div>' +
       '<div class="ed-group ed-group-image">' +
-        '<button type="button" class="ed-btn ed-image-btn" data-cmd="image" title="이미지 추가" aria-label="이미지 추가"><span aria-hidden="true">🖼</span> 이미지 추가</button>' +
+        '<button type="button" class="ed-btn ed-image-btn" data-cmd="image" title="이미지 추가" aria-label="이미지 추가">' + ICON_IMAGE + ' 이미지 추가</button>' +
       '</div>';
   }
 
@@ -542,15 +548,15 @@
         var hasImg = hasImage(item);
         var hasAttach = hasAttachment(item);
         var icon = hasImg
-          ? '<span class="notice-file-icon" title="이미지 포함" aria-label="이미지 포함">🖼</span>'
-          : (hasAttach ? '<span class="notice-file-icon" title="첨부파일" aria-label="첨부파일">📎</span>' : '');
+          ? '<span class="notice-file-icon" title="이미지 포함" aria-label="이미지 포함">' + ICON_IMAGE + '</span>'
+          : (hasAttach ? '<span class="notice-file-icon" title="첨부파일" aria-label="첨부파일">' + ICON_CLIP + '</span>' : '');
         return '' +
           '<div class="notice-row' + (pinned ? ' is-pinned' : '') + '" role="listitem" tabindex="0" data-action="open" data-id="' + esc(item.id) + '" aria-label="' + esc(item.title) + '">' +
             '<span class="nr-no">' + (pinned ? '<span class="notice-pin-badge">고정</span>' : String(total - idx)) + '</span>' +
             '<span class="nr-title">' +
-              (pinned ? '<span class="notice-pin-badge notice-pin-inline" aria-hidden="true">📌 고정</span>' : '') +
+              (pinned ? '<span class="notice-pin-badge notice-pin-inline" aria-hidden="true">' + ICON_PIN + ' 고정</span>' : '') +
               '<span class="nr-title-text">' + esc(item.title) + '</span>' +
-              (hasImg ? '<span class="nr-inline-icon" aria-hidden="true">🖼</span>' : '') +
+              (hasImg ? '<span class="nr-inline-icon" aria-hidden="true">' + ICON_IMAGE + '</span>' : '') +
             '</span>' +
             '<span class="nr-author">' + esc(item.authorName || '계정 사용자') + '</span>' +
             '<span class="nr-date">' + esc(util.formatDateTime(item.updatedAt || item.createdAt)) + '</span>' +
@@ -562,7 +568,7 @@
     function listHtml(account) {
       var filtered = filterNotices(state.items, state.query);
       var actionBtn = account
-        ? '<button type="button" class="btn btn-primary btn-sm notice-write-btn" data-action="new"><span class="notice-write-ico" aria-hidden="true">✎</span> 글쓰기</button>'
+        ? '<button type="button" class="btn btn-primary btn-sm notice-write-btn" data-action="new"><span class="notice-write-ico" aria-hidden="true">' + ICON_PENCIL + '</span> 글쓰기</button>'
         : '<button type="button" class="btn btn-ghost btn-sm notice-write-btn" data-action="login">로그인</button>';
       return '' +
         '<section class="card notice-board" aria-label="공지 목록">' +
@@ -609,7 +615,7 @@
       return '' +
         '<div class="notice-detail-head">' +
           '<button type="button" class="btn btn-ghost btn-sm" data-action="back">← 목록으로</button>' +
-          '<span class="badge">' + (item.pinned === true ? '📌 고정 공지' : '공지사항') + '</span>' +
+          '<span class="badge">' + (item.pinned === true ? ICON_PIN + ' 고정 공지' : '공지사항') + '</span>' +
         '</div>' +
         '<article class="card notice-detail">' +
           '<h3>' + esc(item.title) + '</h3>' +
@@ -651,7 +657,7 @@
             '<div class="editor-toolbar" role="toolbar" aria-label="서식 도구">' + toolbarHtml() + '</div>' +
             '<div class="editor-surface notice-body is-html" id="notice-editor" contenteditable="true" role="textbox" aria-multiline="true" aria-label="공지 내용" data-placeholder="공지 내용을 입력하세요. 이미지를 끌어다 놓거나 붙여넣을 수 있습니다."></div>' +
             '<div class="editor-foot">' +
-              '<span class="editor-hint">🖼 이미지는 최대 폭 1200px로 자동 압축되어 본문에 저장됩니다. (외부 저장소 없이 브라우저에서 처리)</span>' +
+              '<span class="editor-hint"><span class="editor-hint-icon" aria-hidden="true">' + ICON_IMAGE + '</span> 이미지는 최대 폭 1200px로 자동 압축되어 본문에 저장됩니다. (외부 저장소 없이 브라우저에서 처리)</span>' +
               '<span class="editor-count" id="notice-editor-count"></span>' +
             '</div>' +
           '</div>' +
@@ -1095,6 +1101,11 @@
       if (t.id === 'notice-search') {
         state.query = t.value || '';
         applyFilterDom();
+        return;
+      }
+      if (t.id === 'notice-editor') {
+        saveRange();
+        updateEditorCount();
         return;
       }
       if (t.type === 'color' && t.getAttribute && t.hasAttribute('data-color')) {

@@ -1299,7 +1299,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 }
 .notice-search-clear:hover { background: var(--surface-3); color: var(--ink); }
 .notice-write-btn { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
-.notice-write-ico { font-size: 12px; line-height: 1; }
+.notice-write-ico { display: inline-flex; align-items: center; line-height: 1; }
 
 .notice-head-row,
 .notice-row {
@@ -1343,11 +1343,12 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .nr-author { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-soft); font-size: 12.5px; }
 .nr-date { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .nr-file { display: flex; align-items: center; justify-content: center; }
-.notice-file-icon { font-size: 13px; line-height: 1; }
+.notice-file-icon { display: inline-flex; align-items: center; color: var(--muted); line-height: 1; }
 .notice-pin-badge {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: 3px;
   height: 20px;
   padding: 0 7px;
   border-radius: 999px;
@@ -1359,7 +1360,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
   white-space: nowrap;
 }
 .notice-pin-inline { display: none; }
-.nr-inline-icon { display: none; font-size: 12px; }
+.nr-inline-icon { display: none; align-items: center; color: var(--muted); }
 .notice-empty { display: flex; flex-direction: column; align-items: center; gap: 10px; }
 .notice-empty-clear { margin-top: 2px; }
 
@@ -2829,7 +2830,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .editor-surface img { display: block; max-width: 100%; height: auto; margin: .5em 0; border-radius: 8px; }
 .editor-surface span[style*="background-color"] { padding: 0 2px; border-radius: 3px; }
 .editor-foot { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px 12px; padding: 8px 14px; border-top: 1px solid var(--line); background: var(--surface-2); color: var(--muted); font-size: 11.5px; line-height: 1.5; }
-.editor-hint { min-width: 0; }
+.editor-hint { display: inline-flex; align-items: center; gap: 5px; min-width: 0; }
+.editor-hint-icon { display: inline-flex; align-items: center; flex: none; }
 .editor-count { flex: none; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .notice-editor-actions { align-items: center; }
 .notice-editor-actions .hint { margin-left: auto; color: var(--muted); font-size: 12px; }
