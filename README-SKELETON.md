@@ -242,10 +242,17 @@ python3 -m http.server 8080
 - 발주표 신규 날짜는 0부터 시작(이월 없음), 경고 없이 이동하지 않도록 미저장 변경 확인
 - 모바일 가로 스크롤 + 첫 열/헤더/합계 고정, 숫자 탭 정렬
 
+**품목 관리 모달 (관리자 전용 · 2026-12-30 고도화)**
+- 헤더 우측 `[품목 관리]` 버튼(최고관리자 `hare01` · 승인된 `admin`만 표시) → 탭 **현재 발주 품목** | **제품 추가**
+- **현재 발주 품목**: `카테고리 → 제품` 접이식 섹션(`<details>`). 카테고리 헤더에 품목 수 배지 · `▲/▼` 순서 변경(`catalog.categoryOrder`), 상단 `+ 카테고리 추가` 인라인 입력. 제품 행: 제품명 + 약칭 배지 · 분류 이동 `<select>` · `이름·약칭` 3칸 인라인 편집(고객 판매명 / 발주표 약칭 / 생산일지 약칭) · 지점별 표시/숨김 pill 6곳(`hiddenStoreIds`, 표기 `둔산·갤러리아·도안·유성·건양대·둔곡`) · `▲/▼` 순서(`orderRanks`) · `발주표에서 빼기`(`orderListed:false`)
+- **제품 추가**: 검색 → 제품명·현재 분류·약칭 리스트 + `[분류 선택(옵션)]` + `[+ 발주표에 추가]` 원클릭 → 드래프트에 `orderListed:true` + (지정 분류) + 기본 6개 지점 `storeIds` 로 즉시 추가, 토스트 안내. 하단 `#/new-product` 링크 유지
+- 저장은 드래프트 → 확인 모달 → `store.update('hareharePortal/shared/catalog', patch)` 최소 multi-path만 전송(바뀜 제품의 바뀜 필드 + 바뀜 경우에만 `categoryOrder`). 전체 catalog 덮어쓰기 없음
+- **이름 3칸 구조(선택 필드, 기존 레코드 100% 호환)**: `name` 고객 판매명(대표 · 쇼카드/원라벨/메뉴판) · `orderName` 발주표 약칭(비면 name) · `productionName` 생산일지 약칭(비면 name). `js/products.js`가 두 약칭을 별칭 인덱스에 넣어 `밀봉` 검색 ↔ `쌀카스테라` 같은 제품으로 연결합니다.
+- 발주표 표시: `orderName`이 있으면 진하게 + 은은한 `name` 보조, 없거나 같으면 `name`만. 지점 헤더 표기는 `품목 | 둔산 | 갤러리아 | 도안 | 유성 | 건양대 | 둔곡 | 합계`(한 줄 고정)
+
 **아직 기존 앱(운영 포털)에만 있는 세부 기능**
-- 품목 관리(카테고리/제품 추가·이름 변경·드래그 순서 변경, `orderRanks` 저장)
-- 지점별 숨김 설정 토글(`hiddenStoreIds` 쓰기) 및 숨김 해제 UI
-- 제품 추가 피커(`saveOrderProduct` — `shared/catalog` 트랜잭션)
+- 드래그 앤 드롭 순서 변경(새 뷰는 `▲/▼` 버튼)
+- 제품 삭제·병합 등 카탈로그 관리자 도구
 - 관리자 전체 데이터 백업/복원(JSON)
 - 기존 앱 열기: 화면 하단의 “기존 운영 포털 열기 ↗” 링크로 main 포털에서 계속 사용 가능
 
@@ -292,8 +299,8 @@ python3 -m http.server 8080
 
 | 함수 | 역할 |
 | --- | --- |
-| `buildProductIndex(catalog)` | `id` / 정규화 이름 / 공백·문장부호 제거 키 / `orderAliases` 별칭 인덱스 생성. 같은 이름이 여러 개면 활성·발주표 표시 제품을 대표로 우선 |
-| `resolveProduct(index, 이름)` | 정확 일치 → 별칭 → 공백·문장부호 무시 일치 순으로 조회. 결과에 `id, name, price, category, origin, origins, allergens, stores, storeIds, aliases` 포함. 없으면 `{found:false, suggestions:[...]}` |
+| `buildProductIndex(catalog)` | `id` / 정규화 이름 / 공백·문장부호 제거 키 / `orderAliases` / 약칭(`orderName`·`productionName`) 별칭 인덱스 생성. 같은 이름이 여러 개면 활성·발주표 표시 제품을 대표로 우선 |
+| `resolveProduct(index, 이름)` | 정확 일치 → 별칭 → 공백·문장부호 무시 일치 순으로 조회. 결과에 `id, name, displayName, orderName, productionName, price, category, origin, origins, allergens, stores, storeIds, aliases` 포함. 없으면 `{found:false, suggestions:[...]}` |
 | `searchProducts(index, 검색어, opts)` | 제품명·별칭·카테고리 부분 검색 (검색 입력 미니 프리뷰용) |
 | `getPreview(resolved)` | 화면 표시용 요약(연결 배지, 가격, 원산지, 알레르기, 분류, 지점, 미연결 시 유사 후보) |
 

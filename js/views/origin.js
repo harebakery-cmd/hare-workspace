@@ -46,6 +46,19 @@
     return kind === filter;
   }
 
+  /* 발주표 · 생산일지 약칭(orderName / productionName) 보조 배지 — 메인 이름은 항상 고객 판매명(name) */
+  function abbrBadgeHtml(entry) {
+    if (!entry) return '';
+    var name = String(entry.canonicalName || entry.name || '');
+    var labels = [];
+    var o = String(entry.orderName || '').trim();
+    var pr = String(entry.productionName || '').trim();
+    if (o && o !== name && labels.indexOf(o) < 0) labels.push(o);
+    if (pr && pr !== name && labels.indexOf(pr) < 0) labels.push(pr);
+    if (!labels.length) return '';
+    return '<span class="badge badge-abbr" title="발주표 · 생산일지 약칭">약칭 · ' + esc(labels.join(' / ')) + '</span>';
+  }
+
   /* filterOriginGroups(index, search, filter) — 다중 원산지 제품(originOptions >= 2)만 1제품 1카드로 */
   function filterOriginGroups(index, search, filter) {
     var groups = (index && index.originGroups) || [];
@@ -56,6 +69,8 @@
       var active = productsLayer ? productsLayer.getActiveOrigin(rep) : null;
       var hay = [
         rep.canonicalName || rep.name || '',
+        rep.orderName || '',
+        rep.productionName || '',
         rep.category || '',
         rep.id || '',
         active ? active.originText : '',
@@ -121,6 +136,7 @@
           '<h3 class="origin-name">' + esc(name) + '</h3>' +
           '<p class="origin-meta">' +
             '<span class="badge badge-muted">' + esc(rep.category || '미분류') + '</span>' +
+            abbrBadgeHtml(rep) +
             '<span class="origin-price">' + esc(productsLayer ? productsLayer.formatPrice(rep.price) : '') + '</span>' +
             '<span class="origin-option-count">원산지 버전 ' + options.length + '개</span>' +
             statusBadge +
@@ -231,6 +247,8 @@
       var active = productsLayer ? productsLayer.getActiveOrigin(entry) : null;
       var hay = [
         entry.canonicalName || entry.name || '',
+        entry.orderName || '',
+        entry.productionName || '',
         entry.category || '',
         entry.id || '',
         (entry.origins || []).join(' '),
@@ -276,6 +294,7 @@
           '<h3 class="origin-name">' + esc(name) + '</h3>' +
           '<p class="origin-meta">' +
             '<span class="badge badge-muted">' + esc(entry.category || '미분류') + '</span>' +
+            abbrBadgeHtml(entry) +
             '<span class="origin-price">' + esc(productsLayer ? productsLayer.formatPrice(entry.price) : '') + '</span>' +
             (hasOptions ? '<span class="badge badge-accent">원산지 버전 ' + options.length + '개</span>' : '') +
             (entry.active === false ? '<span class="badge badge-muted">중단 제품</span>' : '') +

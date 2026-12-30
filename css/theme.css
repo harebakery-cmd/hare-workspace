@@ -803,7 +803,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 
 /* 발주표·생산일지 표 폭 최적화: 품목명 고정폭 + 수량 열 균등 분배 (좁은 화면은 가로 스크롤) */
 .data-table.order-table, .data-table.production-table { table-layout: fixed; }
-.data-table.order-table { min-width: 780px; }
+.data-table.order-table { min-width: 820px; }
 .data-table.production-table { min-width: 840px; }
 .data-table.order-table thead th.col-name,
 .data-table.order-table tbody th.col-name { width: 230px; min-width: 230px; max-width: 230px; }
@@ -1248,7 +1248,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
   .date-input { height: 40px; font-size: 16px; }
   .data-table th, .data-table td { padding: 8px 5px; }
   .data-table thead th.col-name, .data-table tbody th.col-name, .data-table tfoot th { padding-left: 12px; padding-right: 10px; }
-  .data-table.order-table { min-width: 620px; }
+  .data-table.order-table { min-width: 680px; }
   .data-table.production-table { min-width: 640px; }
   .data-table.order-table thead th.col-name,
   .data-table.order-table tbody th.col-name,
@@ -1271,6 +1271,153 @@ button, input, select, textarea { font: inherit; color: inherit; }
 
 @media (max-width: 520px) {
   .form-grid { grid-template-columns: 1fr; }
+}
+
+/* 전지점 발주표 헤더: 둔산 · 갤러리아 · 도안 · 유성 · 건양대 · 둔곡 — 한 줄 고정 */
+.data-table.order-table thead th { white-space: nowrap; }
+/* 발주표 품목명: 약칭(진하게) + 고객 판매명(은은하게 아래) */
+.ord-name-abbr { display: block; font-weight: 700; line-height: 1.3; }
+.ord-name-sales { display: block; margin-top: 1px; font-size: 11px; font-weight: 500; color: var(--muted); line-height: 1.3; }
+/* 생산일지 품목명 옆 고객 판매명 힌트 */
+.prod-sales-hint { display: inline-block; margin-left: 6px; font-size: 11px; font-weight: 500; color: var(--muted); }
+.preview-sales-name { font-weight: 600; color: var(--ink-soft); }
+/* 원산지 · 쇼카드의 약칭 보조 배지 */
+.badge-abbr { background: transparent; border: 1px dashed var(--line-strong); color: var(--muted); }
+
+/* ---------- 품목 관리: 카테고리 → 제품 구조 ---------- */
+.omg-cat-add {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+.omg-cat-add-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 38px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13.5px;
+}
+.omg-cat-add-input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.omg-cat-section {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  overflow: hidden;
+}
+.omg-cat-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 12px;
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+  background: var(--surface-2);
+  border-bottom: 1px solid transparent;
+}
+.omg-cat-head::-webkit-details-marker { display: none; }
+.omg-cat-section[open] > .omg-cat-head { border-bottom-color: var(--line); }
+.omg-cat-title { display: inline-flex; align-items: center; gap: 7px; min-width: 0; }
+.omg-cat-caret { display: inline-block; font-size: 11px; color: var(--muted); transition: transform .12s; }
+.omg-cat-section:not([open]) .omg-cat-caret { transform: rotate(-90deg); }
+.omg-cat-name { font-size: 13.5px; font-weight: 700; color: var(--ink); letter-spacing: -.01em; overflow-wrap: anywhere; }
+.omg-cat-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: var(--surface-3);
+  color: var(--ink-soft);
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.omg-cat-actions { display: inline-flex; align-items: center; gap: 4px; flex: none; }
+.omg-cat-body { display: flex; flex-direction: column; gap: 8px; padding: 8px; }
+.omg-name-line { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; min-width: 0; }
+.omg-abbr {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border: 1px dashed var(--line-strong);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+.omg-row-controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.omg-cat-field { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 11.5px; font-weight: 600; }
+.omg-cat-select {
+  height: 32px;
+  max-width: 220px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.omg-cat-select:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.omg-name-btn { min-height: 32px; }
+.omg-name-edit {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+  align-items: end;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface-2);
+}
+.omg-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; color: var(--muted); font-size: 11px; font-weight: 600; }
+.omg-input {
+  width: 100%;
+  min-width: 0;
+  height: 34px;
+  padding: 0 9px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+}
+.omg-input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.omg-name-done { min-height: 34px; }
+.omg-add-ctrl { display: inline-flex; align-items: center; gap: 6px; flex: none; flex-wrap: wrap; }
+.omg-add-ctrl .omg-cat-select { max-width: 180px; }
+
+/* ---------- 품목 관리 모바일 ---------- */
+@media (max-width: 700px) {
+  .omg-cat-add-input { height: 42px; font-size: 16px; }
+  .omg-cat-add .btn { min-height: 42px; }
+  .omg-cat-body { padding: 6px; gap: 6px; }
+  .omg-cat-select { height: 38px; font-size: 14px; max-width: 100%; }
+  .omg-name-btn { min-height: 38px; }
+  .omg-name-edit { grid-template-columns: 1fr; }
+  .omg-input { height: 42px; font-size: 16px; }
+  .omg-name-done { min-height: 40px; }
+  .omg-add-row .omg-row-head { flex-direction: column; align-items: stretch; }
+  .omg-add-ctrl { width: 100%; }
+  .omg-add-ctrl .omg-cat-select { flex: 1 1 120px; max-width: none; }
+  .omg-add-ctrl .omg-add-btn { flex: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
