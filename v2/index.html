@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="ko" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#f7f8fa">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="하레 WS">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png">
+  <title>HARE,HARE 업무 포털</title>
+  <script>
+    /* 첫 화면 깜빡임 방지: 저장된 테마(기본 system)를 CSS 적용 전에 바로 반영 */
+    (function () {
+      try {
+        var key = 'hare-ws-theme';
+        var saved = localStorage.getItem(key);
+        var mode = (saved === 'light' || saved === 'dark' || saved === 'system') ? saved : 'system';
+        var dark = mode === 'dark' || (mode === 'system' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+        var root = document.documentElement;
+        root.dataset.theme = dark ? 'dark' : 'light';
+        root.dataset.themeMode = mode;
+        root.style.colorScheme = dark ? 'dark' : 'light';
+        var meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) meta.setAttribute('content', dark ? '#111318' : '#f7f8fa');
+      } catch (e) { /* 저장소를 쓸 수 없으면 라이트 테마 */ }
+    })();
+  </script>
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css">
+  <link rel="stylesheet" href="./css/theme.css">
+</head>
+<body>
+  <a class="skip-link" href="#view">본문 바로가기</a>
+
+  <div class="app">
+    <aside id="sidebar" class="sidebar" aria-label="업무 메뉴">
+      <div class="sidebar-brand">
+        <button type="button" class="brand" id="home-btn" aria-label="공지사항으로 이동">
+          <span class="brand-mark" aria-hidden="true">H</span>
+          <span class="brand-text"><strong>HARE,HARE</strong><small>WORKSPACE</small></span>
+        </button>
+      </div>
+      <nav id="menu" class="menu" aria-label="사이드메뉴"></nav>
+      <div id="sidebar-foot" class="sidebar-foot"></div>
+    </aside>
+
+    <div id="mobile-scrim" class="mobile-scrim" hidden></div>
+
+    <div class="main">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button type="button" id="menu-toggle" class="icon-btn menu-toggle" aria-label="메뉴 열기" aria-controls="sidebar" aria-expanded="false">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+          </button>
+          <h1 id="page-title" class="page-title">공지사항</h1>
+        </div>
+        <div class="topbar-right">
+          <button type="button" id="theme-toggle" class="icon-btn" aria-label="다크 모드로 전환" aria-pressed="false"></button>
+          <div id="auth-area" class="auth-area"></div>
+        </div>
+      </header>
+
+      <main id="main" class="content" tabindex="-1">
+        <div id="view" class="view"></div>
+      </main>
+    </div>
+  </div>
+
+  <!-- 로그인 · 가입 신청 (아이디 + 비밀번호만 입력, 이메일 칸 없음) -->
+  <dialog id="auth-dialog" class="auth-dialog" aria-labelledby="auth-title">
+    <div class="dialog-head">
+      <div>
+        <span class="eyebrow">HARE,HARE · WORKSPACE</span>
+        <h2 id="auth-title">직원 로그인</h2>
+      </div>
+      <button type="button" class="icon-btn dialog-close" id="auth-close" aria-label="닫기">✕</button>
+    </div>
+
+    <div class="tabs" role="tablist" aria-label="로그인 또는 가입 신청">
+      <button type="button" class="auth-tab is-active" role="tab" id="tab-login" data-auth-tab="login" aria-selected="true" aria-controls="panel-login">로그인</button>
+      <button type="button" class="auth-tab" role="tab" id="tab-signup" data-auth-tab="signup" aria-selected="false" aria-controls="panel-signup">가입 신청</button>
+    </div>
+
+    <p id="auth-notice" class="auth-notice" role="status" hidden></p>
+
+    <section id="panel-login" role="tabpanel" aria-labelledby="tab-login">
+      <form id="login-form" autocomplete="on">
+        <label class="field">아이디
+          <input name="id" required maxlength="32" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="아이디">
+        </label>
+        <label class="field">비밀번호
+          <input name="password" type="password" required autocomplete="current-password" placeholder="비밀번호">
+        </label>
+        <p class="hint">비밀번호를 잊어버리신 경우 최고관리자(hare01)에게 초기화를 요청해 주세요.</p>
+        <p id="login-message" class="form-message" role="alert"></p>
+        <button type="submit" class="btn btn-primary btn-block">로그인</button>
+      </form>
+    </section>
+
+    <section id="panel-signup" role="tabpanel" aria-labelledby="tab-signup" hidden>
+      <form id="signup-form" autocomplete="off">
+        <label class="field">아이디
+          <input name="id" required minlength="3" maxlength="32" pattern="[-_a-zA-Z0-9]{3,32}" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="영문 · 숫자 · - · _ 3~32자">
+        </label>
+        <label class="field">비밀번호
+          <input name="password" type="password" required minlength="6" autocomplete="new-password" placeholder="6자 이상">
+        </label>
+        <label class="field">이름
+          <input name="name" required maxlength="60" autocomplete="name" placeholder="이름">
+        </label>
+        <label class="field">부서/소속
+          <input name="department" required maxlength="40" placeholder="예: 둔산점, 사무실">
+        </label>
+        <label class="field">직급
+          <input name="jobTitle" required maxlength="30" placeholder="예: 매니저, 과장, 부장">
+        </label>
+        <p class="hint">가입 신청 후 최고관리자(hare01) 승인이 완료되면 로그인할 수 있습니다.</p>
+        <p class="hint">비밀번호를 잊어버리신 경우 최고관리자(hare01)에게 초기화를 요청해 주세요.</p>
+        <p id="signup-message" class="form-message" role="alert"></p>
+        <button type="submit" class="btn btn-primary btn-block">가입 신청</button>
+      </form>
+    </section>
+
+    <p class="dialog-foot">아이디는 공백 없이 영문 · 숫자 · - · _ 조합 3~32자, 비밀번호는 6자 이상입니다. hare01 · hare02는 예약된 아이디입니다.</p>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <!-- Firebase compat SDK (기존 index.html과 같은 12.19.0) -->
+  <script defer src="https://www.gstatic.com/firebasejs/12.19.0/firebase-app-compat.js"></script>
+  <script defer src="https://www.gstatic.com/firebasejs/12.19.0/firebase-auth-compat.js"></script>
+  <script defer src="https://www.gstatic.com/firebasejs/12.19.0/firebase-database-compat.js"></script>
+  <!-- 앱 스크립트 (defer 순서대로 실행) -->
+  <script defer src="./js/config.js"></script>
+  <script defer src="./js/util.js"></script>
+  <script defer src="./js/store.js"></script>
+  <script defer src="./js/products.js"></script>
+  <script defer src="./js/auth.js"></script>
+  <script defer src="./js/views/notice.js"></script>
+  <script defer src="./js/views/calendar.js"></script>
+  <script defer src="./js/views/order.js"></script>
+  <script defer src="./js/views/production.js"></script>
+  <script defer src="./js/views/placeholder.js"></script>
+  <script defer src="./js/views/admin.js"></script>
+  <script defer src="./js/app.js"></script>
+</body>
+</html>
