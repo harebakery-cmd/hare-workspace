@@ -916,17 +916,44 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .action-bar-info strong { font-weight: 700; color: var(--ink); }
 .action-bar-actions { display: flex; align-items: center; gap: 8px; flex: none; }
 
-/* 분류 탭 (생산일지) */
+/* 분류 탭 (생산일지) — PC·태블릿: 21개 분류를 줄바꿈해 전부 한눈에 */
 .cat-pills {
   display: flex;
   align-items: center;
-  gap: 5px;
-  overflow-x: auto;
+  flex-wrap: wrap;
+  gap: 6px 5px;
   padding-bottom: 2px;
-  scrollbar-width: none;
-  -webkit-overflow-scrolling: touch;
 }
-.cat-pills::-webkit-scrollbar { display: none; }
+.cat-pills-wrap { min-width: 0; }
+/* 모바일: 가로 스크롤 유지 + 오른쪽 끝 페이드 힌트 · 얇은 스크롤바 */
+@media (max-width: 700px) {
+  .cat-pills-wrap { position: relative; }
+  .cat-pills-wrap::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 10px;
+    width: 36px;
+    background: linear-gradient(to right, rgba(255, 255, 255, 0), var(--surface));
+    pointer-events: none;
+    transition: opacity .15s;
+  }
+  .cat-pills-wrap.is-at-end::after,
+  .cat-pills-wrap:not(.is-scrollable)::after { opacity: 0; }
+  .cat-pills {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding-bottom: 8px;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-x: contain;
+    scrollbar-width: thin;
+    scrollbar-color: var(--line-strong) transparent;
+  }
+  .cat-pills::-webkit-scrollbar { display: block; height: 5px; }
+  .cat-pills::-webkit-scrollbar-thumb { background: var(--line-strong); border-radius: 999px; }
+  .cat-pills::-webkit-scrollbar-track { background: transparent; }
+}
 .cat-pill {
   flex: none;
   padding: 6px 11px;

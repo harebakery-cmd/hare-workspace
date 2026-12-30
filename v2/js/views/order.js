@@ -1160,7 +1160,7 @@
       return kind === 'ok' ? 'is-ok' : kind === 'warn' ? 'is-warn' : kind === 'accent' ? 'is-accent' : kind === 'danger' ? 'is-danger' : '';
     }
 
-    /* 헤더 우측 한 줄 요약: 표시 품목 수 · 표시 합계 (기존 상단 KPI 카드는 대시보드로 이동) */
+    /* 헤더 우측 한 줄 요약: 표시 품목 수 · 합계 (기존 상단 KPI 카드는 대시보드로 이동) */
     function headSummaryInfo() {
       var products = getFilteredProducts();
       var stores = getVisibleStores();
@@ -1338,21 +1338,11 @@
         tbody += '</tr>';
       });
 
-      var totals = computeBoardTotals(products, visibleStores, currentQty);
-      var foot = '<tr><th scope="row">표시 합계</th>' +
-        (showInput
-          ? '<td data-col-total="' + esc(visibleStores[0].id) + '">' + fmtInt(totals.perStore[visibleStores[0].id] || 0) + '</td>'
-          : visibleStores.map(function (s) {
-              return '<td data-col-total="' + esc(s.id) + '">' + fmtInt(totals.perStore[s.id] || 0) + '</td>';
-            }).join('') + '<td class="is-total" data-grand-total>' + fmtInt(totals.total) + '</td>') +
-        '</tr>';
-
       tableHost.innerHTML =
         '<div class="table-scroll" data-order-scroll>' +
           '<table class="data-table order-table' + (showInput ? ' is-entry' : '') + '">' +
             '<thead>' + thead + '</thead>' +
             '<tbody>' + tbody + '</tbody>' +
-            '<tfoot>' + foot + '</tfoot>' +
           '</table>' +
         '</div>';
     }
@@ -2136,16 +2126,7 @@
         if (tr) tr.classList.toggle('row-dirty', dirty);
       }
 
-      if (state.store) {
-        var visibleStores = getVisibleStores();
-        var products = getFilteredProducts();
-        if (state.store && visibleStores.length) {
-          var totals = computeBoardTotals(products, visibleStores, currentQty);
-          var sid = visibleStores[0].id;
-          var colCell = tableHost.querySelector('tfoot td[data-col-total="' + sid + '"]');
-          if (colCell) colCell.textContent = fmtInt(totals.perStore[sid] || 0);
-        }
-      } else {
+      if (!state.store) {
         var pList = getFilteredProducts();
         var stores = getVisibleStores();
         var totals2 = computeBoardTotals(pList, stores, currentQty);
@@ -2158,12 +2139,6 @@
             cell.classList.toggle('is-zero', val === 0);
           }
         }
-        for (var s = 0; s < stores.length; s++) {
-          var c2 = tableHost.querySelector('tfoot td[data-col-total="' + stores[s].id + '"]');
-          if (c2) c2.textContent = fmtInt(totals2.perStore[stores[s].id] || 0);
-        }
-        var gt = tableHost.querySelector('[data-grand-total]');
-        if (gt) gt.textContent = fmtInt(totals2.total);
       }
 
       renderHeadAction();
