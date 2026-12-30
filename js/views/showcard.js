@@ -1,0 +1,434 @@
+/*
+ * 쇼카드 및 POP 스튜디오
+ * ------------------------------------------------------------
+ * - 기존 쇼카드 앱(showcard) 열기 버튼과 함께,
+ * - 단일 제품 마스터(products.js)와 직접 연동된 원산지 · 이름표(원라벨) · 쇼카드/POP 미리보기 카드를 제공합니다.
+ *   · 제품 검색/선택 → 다중 원산지 제품이면 이 화면에서도 원산지 버전([국산] [폴란드산] [독일산])을 바로 전환
+ *     (origin.js 와 같은 localStorage 선택값 'hare-ws-origin-selection' 을 실시간 공유)
+ *   · 선택 제품의 이름표(원라벨) 문구 · 쇼카드용 텍스트(제품명 · 가격 · 알레르기 · 원산지) 미리보기 + 복사
+ *
+ * 읽기 전용이며 운영 DB에는 쓰지 않습니다.
+ */
+(function () {
+  'use strict';
+
+  var WS = window.HareWS = window.HareWS || {};
+  WS.views = WS.views || {};
+
+  var util = WS.util;
+  var store = WS.store;
+  var cfg = WS.config;
+  var productsLayer = WS.products;
+  var esc = util.esc;
+
+  var SELECTED_KEY = 'hare-ws-showcard-product';
+  var SHOWCARD_URL = 'https://harebakery-cmd.github.io/showcard/';
+  var QUICK_LIMIT = 8;
+
+  function readSelectedId() {
+    try {
+      if (typeof localStorage === 'undefined' || !localStorage) return '';
+      return localStorage.getItem(SELECTED_KEY) || '';
+    } catch (e) { return ''; }
+  }
+
+  function writeSelectedId(id) {
+    try {
+      if (typeof localStorage === 'undefined' || !localStorage) return;
+      if (id) localStorage.setItem(SELECTED_KEY, String(id));
+      else localStorage.removeItem(SELECTED_KEY);
+    } catch (e) { /* ignore */ }
+  }
+
+  function findCanonicalEntry(index, cid) {
+    if (!index || !cid) return null;
+    var entry = index.byId && index.byId[cid];
+    if (!entry) return null;
+    var canonId = entry.canonicalId || entry.id;
+    return (index.byId && index.byId[canonId]) || entry;
+  }
+
+  /* 선택 제품의 미리보기 모델 (원산지 버전 · 이름표 · 쇼카드 문구) */
+  function buildPreviewModel(entry) {
+    if (!entry) return null;
+    var active = productsLayer ? productsLayer.getActiveOrigin(entry) : null;
+    var options = (active && active.options) || entry.originOptions || [];
+    var hasOptions = options.length > 1;
+    var origins = active ? active.origins : (entry.origins || []);
+    var originText = active ? active.originText : (origins.length ? origins.join(' / ') : '원산지 미입력');
+    var title = entry.canonicalName || entry.name || '';
+    var labelText = active ? active.labelText : (productsLayer && productsLayer.buildOriginLabelText
+      ? productsLayer.buildOriginLabelText(title, origins)
+      : (title + '\n원산지: ' + originText));
+    return {
+      canonicalId: entry.canonicalId || entry.id || '',
+      id: entry.id || '',
+      title: title,
+      categoryText: entry.category || '미분류',
+      priceText: productsLayer ? productsLayer.formatPrice(entry.price) : '',
+      allergensText: (entry.allergens && String(entry.allergens).trim()) ? String(entry.allergens) : '알레르기 정보 없음',
+      originText: originText,
+      originLabel: hasOptions && active ? active.label : '',
+      originShortLabel: hasOptions && active ? active.shortLabel : '',
+      originOptionKey: active ? active.optionKey : '',
+      originIsExplicit: !!(active && active.selected),
+      originOptions: options,
+      hasOptions: hasOptions,
+      labelText: labelText,
+      storesText: (entry.stores && entry.stores.length) ? entry.stores.join(' · ') : '지정된 지점 없음',
+      active: entry.active !== false
+    };
+  }
+
+  /* 쇼카드용 텍스트: 제품명 · 가격 · 알레르기 · 원산지 */
+  function buildShowcardText(pv) {
+    var p = pv || {};
+    var lines = [];
+    lines.push(String(p.title || '').trim());
+    lines.push('가격: ' + (p.priceText || '가격 미입력'));
+    lines.push('알레르기: ' + (p.allergensText || '알레르기 정보 없음'));
+    lines.push('원산지: ' + (p.originText || '원산지 미입력'));
+    return lines.join('\n');
+  }
+
+  function searchResultsHtml(opts) {
+    var o = opts || {};
+    var index = o.index;
+    var q = String(o.search || '').trim();
+    if (!index) return '';
+    if (!q) {
+      var groups = (index.originGroups || []).slice(0, QUICK_LIMIT);
+      if (!groups.length) return '<div class="empty dash-empty">제품을 검색해 선택하세요.</div>';
+      return '<p class="showcard-quick-title">다중 원산지 제품 바로가기</p>' +
+        '<div class="showcard-quick-chips">' +
+          groups.map(function (g) {
+            var cid = g.canonicalId || g.id;
+            return '<button type="button" class="chip-btn' + (o.selectedId === cid ? ' is-active' : '') + '" data-action="pick" data-canonical-id="' + esc(cid) + '">' + esc(g.canonicalName || g.name) + '</button>';
+          }).join('') +
+        '</div>';
+    }
+    var raw = productsLayer ? productsLayer.searchProducts(index, q, { limit: 24 }) : [];
+    var seen = {};
+    var results = [];
+    raw.forEach(function (r) {
+      var entry = r && r.entry;
+      if (!entry) return;
+      var cid = entry.canonicalId || entry.id;
+      if (!cid || seen[cid]) return;
+      seen[cid] = true;
+      results.push(entry);
+    });
+    if (!results.length) return '<div class="empty dash-empty">검색 결과가 없습니다.</div>';
+    return results.slice(0, 12).map(function (entry) {
+      var cid = entry.canonicalId || entry.id;
+      var canon = findCanonicalEntry(index, cid) || entry;
+      var active = productsLayer ? productsLayer.getActiveOrigin(canon) : null;
+      var options = (canon.originOptions || []);
+      return '<button type="button" class="showcard-result' + (o.selectedId === cid ? ' is-active' : '') + '" data-action="pick" data-canonical-id="' + esc(cid) + '">' +
+        '<span class="showcard-result-name">' + esc(canon.canonicalName || canon.name) + '</span>' +
+        '<span class="showcard-result-meta">' + esc(canon.category || '미분류') + ' · ' + esc(productsLayer ? productsLayer.formatPrice(canon.price) : '') +
+          (options.length > 1 ? ' · 원산지 버전 ' + options.length + '개' : '') +
+          (active && options.length > 1 ? ' · ' + esc(active.shortLabel || active.label) : '') +
+        '</span>' +
+      '</button>';
+    }).join('');
+  }
+
+  function previewHtml(opts) {
+    var o = opts || {};
+    if (o.loading) return '<div class="empty dash-empty">제품 목록을 불러오는 중입니다…</div>';
+    if (o.error) return '<div class="empty dash-empty">' + esc(o.error) + '</div>';
+    var pv = o.preview;
+    if (!pv) {
+      return '<div class="showcard-empty">' +
+        '<span class="badge badge-muted">미리보기</span>' +
+        '<h3>제품을 선택하면 카드가 나타납니다</h3>' +
+        '<p class="hint">이름표(원라벨) 문구와 쇼카드용 텍스트(제품명 · 가격 · 알레르기 · 원산지)를 미리 확인하고 복사할 수 있습니다.</p>' +
+      '</div>';
+    }
+    var cid = pv.canonicalId || pv.id || '';
+    var options = pv.originOptions || [];
+    var pills = pv.hasOptions
+      ? options.map(function (opt) {
+          var isActive = opt.key === pv.originOptionKey;
+          return '<button type="button" class="origin-pill' + (isActive ? ' is-active' : '') + '"' +
+            ' role="radio" aria-checked="' + (isActive ? 'true' : 'false') + '"' +
+            ' data-action="select-origin" data-canonical-id="' + esc(cid) + '" data-option-key="' + esc(opt.key) + '"' +
+            ' title="' + esc(opt.diffSummary || opt.label || '') + '">' +
+            esc(opt.shortLabel || opt.label || '') +
+          '</button>';
+        }).join('')
+      : '';
+
+    var originBox = pv.hasOptions
+      ? '<div class="showcard-origin-box">' +
+          '<span class="origin-preview-cap">원산지 버전 선택 <small>(원산지 관리 화면과 실시간 공유)</small></span>' +
+          '<div class="origin-pills" role="radiogroup" aria-label="' + esc(pv.title) + ' 원산지 버전 선택">' + pills + '</div>' +
+          '<p class="origin-active-line">' +
+            '<span class="origin-active-cap">현재 선택</span>' +
+            '<strong class="origin-active-label">' + esc(pv.originLabel || pv.originShortLabel) + '</strong>' +
+            (pv.originIsExplicit ? '<span class="badge badge-warn">이 기기 선택</span>' : '<span class="badge badge-muted">기본값</span>') +
+          '</p>' +
+        '</div>'
+      : '';
+
+    return '<header class="card-head showcard-preview-head">' +
+        '<div>' +
+          '<span class="eyebrow">' + (pv.hasOptions ? 'MULTI ORIGIN' : 'PRODUCT MASTER') + '</span>' +
+          '<h3>' + esc(pv.title) + '</h3>' +
+          '<p class="origin-meta">' +
+            '<span class="badge badge-muted">' + esc(pv.categoryText) + '</span>' +
+            '<span class="origin-price">' + esc(pv.priceText) + '</span>' +
+            (pv.active ? '' : '<span class="badge badge-muted">중단 제품</span>') +
+          '</p>' +
+        '</div>' +
+        '<button type="button" class="btn btn-sm btn-ghost" data-action="clear-pick">선택 해제</button>' +
+      '</header>' +
+      originBox +
+      '<div class="showcard-cards">' +
+        '<div class="showcard-card-block">' +
+          '<div class="origin-preview-head">' +
+            '<span class="origin-preview-cap">이름표(원라벨) 출력 미리보기</span>' +
+            '<button type="button" class="btn btn-sm" data-action="copy-label" data-canonical-id="' + esc(cid) + '">이름표 문구 복사</button>' +
+          '</div>' +
+          '<pre class="origin-label-text">' + esc(pv.labelText) + '</pre>' +
+          '<p class="origin-origins-line">원산지 · ' + esc(pv.originText) + '</p>' +
+        '</div>' +
+        '<div class="showcard-card-block">' +
+          '<div class="origin-preview-head">' +
+            '<span class="origin-preview-cap">쇼카드 · POP 미리보기</span>' +
+            '<button type="button" class="btn btn-sm btn-primary" data-action="copy-showcard" data-canonical-id="' + esc(cid) + '">쇼카드 문구 복사</button>' +
+          '</div>' +
+          '<div class="showcard-pop-preview">' +
+            '<strong class="pop-name">' + esc(pv.title) + '</strong>' +
+            '<span class="pop-price">' + esc(pv.priceText) + '</span>' +
+            '<dl class="pop-meta">' +
+              '<div><dt>알레르기</dt><dd>' + esc(pv.allergensText) + '</dd></div>' +
+              '<div><dt>원산지</dt><dd>' + esc(pv.originText) + (pv.originLabel ? ' <span class="badge badge-accent">' + esc(pv.originLabel) + '</span>' : '') + '</dd></div>' +
+              '<div><dt>지점</dt><dd>' + esc(pv.storesText) + '</dd></div>' +
+            '</dl>' +
+          '</div>' +
+          '<pre class="origin-label-text showcard-text-preview" data-showcard-text>' + esc(buildShowcardText(pv)) + '</pre>' +
+        '</div>' +
+      '</div>';
+  }
+
+  function copyToClipboard(text) {
+    if (typeof navigator !== 'undefined' && navigator && navigator.clipboard && navigator.clipboard.writeText) {
+      return navigator.clipboard.writeText(text);
+    }
+    return new Promise(function (resolve, reject) {
+      try {
+        var ta = document.createElement('textarea');
+        ta.value = text;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.top = '-1000px';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        var ok = document.execCommand && document.execCommand('copy');
+        document.body.removeChild(ta);
+        if (ok) resolve();
+        else reject(new Error('복사 실패'));
+      } catch (e) {
+        reject(e);
+      }
+    });
+  }
+
+  function notifyOriginChange() {
+    try {
+      if (typeof window.dispatchEvent === 'function' && typeof window.CustomEvent === 'function') {
+        window.dispatchEvent(new window.CustomEvent('hare-ws-origin-change'));
+      }
+    } catch (e) { /* ignore */ }
+  }
+
+  /* ---------------- 뷰 ---------------- */
+
+  function mount(container) {
+    var state = {
+      index: null,
+      loading: true,
+      error: '',
+      search: '',
+      selectedId: readSelectedId()
+    };
+
+    container.innerHTML =
+      '<div class="page-head">' +
+        '<div>' +
+          '<span class="eyebrow">SHOWCARD · POP</span>' +
+          '<h2>쇼카드 및 POP 스튜디오</h2>' +
+          '<p>제품을 검색해 원산지 · 이름표(원라벨) · 쇼카드 문구를 미리 보고 복사합니다. 다중 원산지 제품은 여기서 바로 원산지를 전환할 수 있습니다.</p>' +
+        '</div>' +
+        '<div class="page-actions">' +
+          '<a class="link-quiet" href="#/origin">원산지 관리 →</a>' +
+          '<a class="btn btn-sm" href="' + esc(SHOWCARD_URL) + '" target="_blank" rel="noopener noreferrer">쇼카드 앱 열기 ↗</a>' +
+        '</div>' +
+      '</div>' +
+      '<div class="showcard-layout">' +
+        '<section class="card showcard-picker">' +
+          '<header class="card-head">' +
+            '<div>' +
+              '<h3>제품 검색</h3>' +
+              '<p class="hint">제품명 · 분류 · 원산지로 검색합니다.</p>' +
+            '</div>' +
+          '</header>' +
+          '<label class="search-box showcard-search-box"><span class="sr-only">제품 검색</span>' +
+            '<input type="search" class="search-input" data-showcard-search placeholder="예: 우유마들렌, 딸기잼" value="" autocomplete="off">' +
+          '</label>' +
+          '<div id="showcard-results" class="showcard-results"></div>' +
+        '</section>' +
+        '<section class="card showcard-preview" id="showcard-preview" aria-live="polite"></section>' +
+      '</div>';
+
+    var resultsHost = container.querySelector('#showcard-results');
+    var previewHost = container.querySelector('#showcard-preview');
+
+    function currentEntry() {
+      return findCanonicalEntry(state.index, state.selectedId);
+    }
+
+    function renderResults() {
+      if (!resultsHost || state.loading || state.error) return;
+      resultsHost.innerHTML = searchResultsHtml({
+        index: state.index,
+        search: state.search,
+        selectedId: state.selectedId
+      });
+    }
+
+    function renderPreview() {
+      if (!previewHost) return;
+      var entry = currentEntry();
+      if (!entry && state.selectedId) {
+        state.selectedId = '';
+        writeSelectedId('');
+      }
+      previewHost.innerHTML = previewHtml({
+        loading: state.loading,
+        error: state.error,
+        preview: entry ? buildPreviewModel(entry) : null
+      });
+    }
+
+    function renderAll() {
+      if (state.loading || state.error) {
+        if (resultsHost) resultsHost.innerHTML = '';
+        if (previewHost) {
+          previewHost.innerHTML = previewHtml({ loading: state.loading, error: state.error, preview: null });
+        }
+        return;
+      }
+      renderResults();
+      renderPreview();
+    }
+
+    function pickProduct(cid) {
+      state.selectedId = cid || '';
+      writeSelectedId(state.selectedId);
+      renderResults();
+      renderPreview();
+      if (previewHost && previewHost.scrollIntoView) {
+        try { previewHost.scrollIntoView({ block: 'nearest' }); } catch (e) { /* ignore */ }
+      }
+    }
+
+    function handleClick(e) {
+      var actionBtn = e.target.closest ? e.target.closest('[data-action]') : null;
+      if (!actionBtn || !container.contains(actionBtn)) return;
+      var action = actionBtn.getAttribute('data-action');
+      var cid = actionBtn.getAttribute('data-canonical-id') || state.selectedId;
+
+      if (action === 'pick') {
+        pickProduct(cid);
+        return;
+      }
+      if (action === 'clear-pick') {
+        pickProduct('');
+        return;
+      }
+      if (action === 'select-origin') {
+        var optionKey = actionBtn.getAttribute('data-option-key');
+        if (!cid || !optionKey || !productsLayer) return;
+        productsLayer.setOriginSelection(cid, optionKey);
+        notifyOriginChange();
+        var entry = findCanonicalEntry(state.index, cid);
+        var active = entry ? productsLayer.getActiveOrigin(entry) : null;
+        if (active) util.toast((active.displayName || '') + ' → ' + active.label + ' 선택 (이 기기 미리보기)');
+        renderAll();
+        return;
+      }
+      if (action === 'copy-label' || action === 'copy-showcard') {
+        var entry2 = findCanonicalEntry(state.index, cid);
+        if (!entry2) return;
+        var pv = buildPreviewModel(entry2);
+        var text = action === 'copy-showcard' ? buildShowcardText(pv) : pv.labelText;
+        copyToClipboard(text).then(function () {
+          util.toast(action === 'copy-showcard' ? '쇼카드 문구를 복사했습니다.' : '이름표 문구를 복사했습니다.');
+        }).catch(function () {
+          util.toast('문구를 복사하지 못했습니다.', 'error');
+        });
+      }
+    }
+
+    function handleInput(e) {
+      var t = e.target;
+      if (!t || !t.matches || !t.matches('[data-showcard-search]')) return;
+      state.search = t.value || '';
+      renderResults();
+    }
+
+    function onStorage(e) {
+      if (e && e.key && e.key !== (productsLayer && productsLayer.ORIGIN_SELECTION_KEY)) return;
+      if (state.loading || state.error) return;
+      renderResults();
+      renderPreview();
+    }
+
+    function onOriginChange() {
+      if (state.loading || state.error) return;
+      renderResults();
+      renderPreview();
+    }
+
+    var offCatalog = store.onValue(cfg.paths.catalog, function (raw) {
+      state.index = productsLayer ? productsLayer.buildProductIndex(raw) : null;
+      state.loading = false;
+      state.error = '';
+      renderAll();
+    }, function (err) {
+      state.loading = false;
+      state.error = '제품·원산지 목록을 불러오지 못했습니다. ' + (err && err.message ? err.message : '연결 상태를 확인해 주세요.');
+      renderAll();
+    });
+
+    container.addEventListener('click', handleClick);
+    container.addEventListener('input', handleInput);
+    window.addEventListener('storage', onStorage);
+    window.addEventListener('hare-ws-origin-change', onOriginChange);
+    renderAll();
+
+    return function cleanup() {
+      if (offCatalog) { try { offCatalog(); } catch (e) { /* ignore */ } }
+      container.removeEventListener('click', handleClick);
+      container.removeEventListener('input', handleInput);
+      window.removeEventListener('storage', onStorage);
+      window.removeEventListener('hare-ws-origin-change', onOriginChange);
+    };
+  }
+
+  WS.views.showcard = {
+    mount: mount,
+    helpers: {
+      SELECTED_KEY: SELECTED_KEY,
+      SHOWCARD_URL: SHOWCARD_URL,
+      buildPreviewModel: buildPreviewModel,
+      buildShowcardText: buildShowcardText,
+      searchResultsHtml: searchResultsHtml,
+      previewHtml: previewHtml
+    }
+  };
+})();

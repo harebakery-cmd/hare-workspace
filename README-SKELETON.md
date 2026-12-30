@@ -23,7 +23,10 @@ hare-workspace/  (branch: clean-skeleton)
 │       ├── calendar.js        일정표 · 월캘린더 (hareharePortal/shared/calendarEvents)
 │       ├── order.js           제품 발주표(전지점·둔곡점 단독) (shared/catalog + shared/orders)
 │       ├── production.js      생산일지 (shared/productionDiary/data, 비어 있으면 예전 production-log 원본 읽기 전용)
-│       ├── admin.js           게시판 관리 (관리자 전용) · 회원 가입 승인 탭
+│       ├── dashboard.js       대시보드 (기본 첫 화면) — 오늘의 발주·생산·원산지·공지·일정 요약 (읽기 전용)
+│       ├── admin.js           게시판 관리 (관리자 전용) · 회원 가입 승인 · 게시판 설정 탭
+│       ├── origin.js          원산지(원라벨 관리) — 다중 원산지 35 선택 · 전체 제품 464 원산지/이름표 문구 확인·복사
+│       ├── showcard.js        쇼카드 및 POP 스튜디오 — 제품 검색 · 원산지 전환 · 원라벨/쇼카드 문구 미리보기
 │       └── placeholder.js     아직 이관 전인 메뉴의 깔끔한 준비 화면 + 기존 외부 앱 연결
 ├── data/
 │   └── product-name-audit.md  발주표 ↔ 생산일지 제품명 불일치 점검 리포트 (읽기 전용 분석 결과)
@@ -57,15 +60,16 @@ hare-workspace/  (branch: clean-skeleton)
 
 | 번호 | 그룹 | 메뉴 | id | 새 뼈대 화면 |
 | --- | --- | --- | --- | --- |
+| — | 기본 | **대시보드** | `dashboard` | 새 화면 (**기본 첫 화면**) — 오늘의 발주 요약(매장 6곳 미니 카드), 생산일지 요약, 다중 원산지 현황, 공지사항 최신 3건, 다가오는 일정(7일) · 읽기 전용 |
 | 1 | 기본 | 공지사항 | `notice` | 새 화면 (실제 동작 · `shared/bulletin`) |
 | 2 | 기본 | 일정표(월캘린더) | `calendar` | 새 화면 (실제 동작 · `shared/calendarEvents`) |
-| 3 | 발주 · 생산 | 제품 발주표(전지점) | `order` | 새 화면 (실제 동작 · `shared/catalog` + `shared/orders`) |
+| 3 | 발주 · 생산 | 제품 발주표(전지점) | `order` | 새 화면 (실제 동작 · `shared/catalog` + `shared/orders`) · `#/order?store=dunsan` 매장 바로 진입 |
 | 4 | 발주 · 생산 | 제품 발주표(둔곡점, 단독) | `dungok` | 새 화면 (실제 동작 · `order.js`의 dungok 모드, 같은 `shared/orders`에서 지점만 dungok 필터) |
 | 7 | 발주 · 생산 | 생산일지 | `production` | 새 화면 (실제 동작 · `shared/productionDiary/data`, 비어 있으면 예전 `production-log-27c8f` 원본 표시) |
 | 5 | 제품 · 레시피 | 신제품 등록 | `new-product` | 기존 외부 앱 연결 (hare-new) |
 | 6 | 제품 · 레시피 | 배합표 | `recipe` | 준비 화면 (이관 예정) |
-| 8 | 제품 · 레시피 | 원산지(원라벨 관리) | `origin` | 기존 쇼카드 앱 연결 (원산지 탭 안내) |
-| 11 | 제품 · 레시피 | 쇼카드 및 POP 스튜디오 | `showcard` | 기존 외부 앱 연결 (showcard) |
+| 8 | 제품 · 레시피 | 원산지(원라벨 관리) | `origin` | 새 화면 (다중 원산지 선택 35 · 전체 제품 원산지 464 · 이름표 문구 복사 · 선택 내역 JSON) |
+| 11 | 제품 · 레시피 | 쇼카드 및 POP 스튜디오 | `showcard` | 새 화면 (제품 검색 · 원산지 전환 · 이름표/쇼카드 문구 미리보기·복사 · 쇼카드 앱 열기) |
 | 12 | 제품 · 레시피 | 케이크 메뉴판 | `cake` | 준비 화면 (이관 예정) |
 | 9 | 인사 · 운영 | 스케줄 | `schedule` | 준비 화면 (이관 예정) |
 | 10 | 인사 · 운영 | 직원 연락처 및 서류 | `contacts` | 준비 화면 (이관 예정) |
@@ -73,11 +77,11 @@ hare-workspace/  (branch: clean-skeleton)
 | 13-2 | 외부링크 | 알레르기 유발물질 | — | 새 탭 열기 |
 | 13-3 | 외부링크 | 빵 추가 - 매장 | — | 새 탭 열기 |
 | 13-4 | 외부링크 | 빵 추가 - 공장 | — | 새 탭 열기 |
-| — | 관리자 | 게시판 관리 | `admin-board` | 관리자 전용 · 회원 가입 승인 탭 포함 |
+| — | 관리자 | 게시판 관리 | `admin-board` | 관리자 전용 · 회원 가입 승인 · 게시판 설정 탭 |
 
 - **외부링크** 그룹은 접이식(`<details>`) 그룹이고 모든 링크는 `target="_blank" rel="noopener noreferrer"`로 새 탭에서 엽니다.
 - **관리자** 그룹(게시판 관리)은 `hare01`(최고관리자)이거나 `role === 'admin' && active === true`인 승인된 관리자에게만 보입니다.
-- 라우트는 해시 방식입니다: `#/notice`, `#/calendar`, `#/order`, `#/admin-board` …
+- 라우트는 해시 방식입니다: `#/dashboard`(빈 해시·`#/`도 대시보드), `#/notice`, `#/calendar`, `#/order`, `#/order?store=dunsan`, `#/dungok?store=dungok`, `#/origin`, `#/showcard`, `#/admin-board` …
 
 ## 3. 아이디 + 비밀번호 간편 로그인 동작 원리
 
@@ -183,16 +187,19 @@ hare01            → harebakery@gmail.com     (기존 adminEmail 매핑 그대�
 ## 5. 진행 현황 · 다음 단계 (하나씩 이관하기)
 
 **완료(2026-12-30)**
+- ✅ **대시보드(기본 첫 화면)** — `js/views/dashboard.js` (발주·생산·원산지·공지·일정 요약, 읽기 전용)
 - ✅ **제품 발주표(전지점)** — `js/views/order.js` (regular 모드)
 - ✅ **제품 발주표(둔곡점, 단독)** — 같은 `js/views/order.js` (dungok 모드)
 - ✅ **생산일지** — `js/views/production.js` (핵심 입력·합계·저장·기록·잠금 해제)
+- ✅ **원산지(원라벨 관리)** — `js/views/origin.js` (다중 원산지 35 선택 · 전체 제품 464 원산지/이름표 문구 · localStorage 미리보기 선택 공유)
+- ✅ **쇼카드 및 POP 스튜디오** — `js/views/showcard.js` (제품 마스터 연동 · 원산지 전환 · 원라벨/쇼카드 문구 미리보기·복사)
 - ✅ **단일 제품 마스터 조회 레이어** — `js/products.js` (`resolveProduct` / `searchProducts` / `buildProductIndex` / `getPreview`)
 - ✅ **제품명 불일치 점검 리포트** — `data/product-name-audit.md` (읽기 전용 분석, 운영 DB 미변경)
 
 **다음 단계**
-1. **원산지(원라벨)** — `PRODUCT_IDENTITY.md`의 `originProfiles`/`ingredients` 이력 구조로 이관, 알레르기 `hare-allergen1` 원본과 `sourceRefs.allergen` 연결
+1. **원산지(원라벨) 운영 DB 연동** — `PRODUCT_IDENTITY.md`의 `originProfiles`/`ingredients` 이력 구조로 이관, 알레르기 `hare-allergen1` 원본과 `sourceRefs.allergen` 연결 (현재 선택값은 이 기기 localStorage 미리보기)
 2. **배합표** — `recipes` 테이블(제품 ↔ 원재료 ↔ 배합비율)과 원가 계산 연결
-3. 그 외: 신제품 등록 · 쇼카드 · 케이크 메뉴판 · 스케줄 · 직원 연락처/서류
+3. 그 외: 신제품 등록 · 케이크 메뉴판 · 스케줄 · 직원 연락처/서류
 4. 게시판/메뉴 편집 화면(현재 `게시판 설정` 탭은 안내 화면) — `shared/menuConfig` 규칙 활용
 5. 제품명 통일 데이터 정리(운영 DB 반영은 사용자 확인 후) — `data/product-name-audit.md` 참고
 
@@ -205,7 +212,7 @@ python3 -m http.server 8080
 ```
 
 - `clean-skeleton` 브랜치는 push만으로 GitHub Pages에 배포되지 않습니다(운영 배포는 `main` 기준). 운영 사이트를 바꾸지 않고 확인할 수 있습니다.
-- `main`과 병합하기 전에는 위 표의 미이관 메뉴(발주·생산·배합표·원산지 등)가 준비 화면/외부 링크로 대체된다는 점을 꼭 확인하세요. 기존 1.28MB 포털은 `main`과 git 히스토리에 그대로 남아 있습니다.
+- `main`과 병합하기 전에는 위 표의 미이관 메뉴(배합표·케이크 메뉴판·스케줄·직원 연락처 등)가 준비 화면/외부 링크로 대체된다는 점을 꼭 확인하세요. 기존 1.28MB 포털은 `main`과 git 히스토리에 그대로 남아 있습니다.
 
 ## 7. 이관된 발주표 · 생산일지 상세 (2026-12-30)
 
@@ -224,7 +231,8 @@ python3 -m http.server 8080
 
 **이관된 기능**
 - 날짜 선택(◀ / date / ▶ / 오늘, 기본 오늘 KST), 매장 pill 선택(전체/개별 매장)
-- 전체 현황: 매장별 수량 읽기 전용 표 + 품목별 합계 + 표시 합계(하단 고정) + KPI(총 발주 수량·입력 완료 매장·발주 품목·저장 상태)
+- 전체 현황: 매장별 수량 읽기 전용 표 + 품목별 합계 + 표시 합계(하단 고정). 상단 4개 KPI 카드는 대시보드(오늘의 발주 요약)로 이동하고, 발주표는 페이지 헤더 우측에 저장 상태 dot 배지(`저장됨` / `변경 n건`)와 한 줄 요약(`표시 n품목 · 합계 n개`)만 표시
+- 매장 직접 진입: `#/order?store=dunsan` · `#/dungok?store=dungok` (대시보드 매장 카드에서 이동)
 - 매장 입력: 수량 입력, 행별/열별 합계 실시간 갱신, 변경 개수 표시, 변경 취소, 하단 고정 저장 바
 - 품목·분류 검색, 제품명 클릭 시 가격·원산지·알레르기·분류·지점 미리보기, 검색 시 첫 일치 제품의 미니 프리뷰
 - 행 숨김(`hiddenStoreIds`) 제품은 해당 지점에서 제외(읽기 전용 규칙 유지 — 숨김 설정 변경은 미이관)
@@ -300,7 +308,31 @@ python3 -m http.server 8080
 
 ## 10. 검증 상태 (2026-12-30)
 
-- JS 문법(`esprima`) 12개 파일 통과, `index.html` 스크립트 순서·용량(7.8KB)·참조 파일 확인, CSS 중괄호 균형 확인
-- QuickJS 스모크 테스트 73개 통과: 발주 레코드 최신 선택/삭제 무시, 둔곡·전지점 제품 필터, 편집 가능 품목, dirty 계산, 저장 rows·레코드 형식(`savedAt`/`rows`/`author`/`deleted`), 매장별/총합계, 생산일지 분류·유효 품목·합계·메모·기록 병합(최대 100)·저장 payload·예전 원본 이관 병합, 제품 마스터 정확/정규화/별칭/미연결 조회
+- JS 문법(`esprima`) 15개 파일 통과, `index.html` 스크립트 순서·용량(7.9KB)·참조 파일 확인, CSS 중괄호 균형 확인
+- QuickJS 스모크 테스트 235개 통과: 발주 레코드 최신 선택/삭제 무시, 둔곡·전지점 제품 필터, 편집 가능 품목, dirty 계산, 저장 rows·레코드 형식(`savedAt`/`rows`/`author`/`deleted`), 매장별/총합계, 생산일지 분류·유효 품목·합계·메모·기록 병합(최대 100)·저장 payload·예전 원본 이관 병합, 제품 마스터 정확/정규화/별칭/미연결 조회, 원산지 버전 묶기·선택 공유·전체 제품 464 탭·쇼카드 미리보기, 대시보드 요약(6개 매장·발주 가능 품목 120·생산 요약·7일 일정·최신 공지 3건)
 - 실제 운영 Firebase는 **읽기만** 수행(공개 메타: catalog, orders 1일치, productionDiary shallow, 예전 production-log 데이터) — **쓰기 테스트 없음**
 - **미검증**: 실제 브라우저에서의 렌더링/터치 동작, 로그인 계정으로의 저장, 3.9MB 예전 생산일지 이관 저장(실행 시 시간·용량), 다크모드 실제 화면 대비. 운영 DB에 저장하기 전에 테스트 계정/백업으로 확인하세요.
+
+## 11. 대시보드 · 원산지 · 쇼카드 (2026-12-30 추가)
+
+### 11-1. 대시보드 — `js/views/dashboard.js` (기본 첫 화면 `#/dashboard`)
+- 상단 인사·오늘 날짜(KST) + 빠른 이동 버튼(`발주표(전지점)`, `발주표(둔곡)`, `생산일지`, `원산지·원라벨`)
+- **오늘의 발주 요약**: 총 발주 수량 · 입력 완료 매장(`x / 6`) · 발주 가능 품목 수 + 매장 6곳 미니 카드(오늘 입력 여부 · 수량 · 누르면 `#/order?store=…` 또는 `#/dungok?store=dungok`로 이동) + `전체 발주 현황 →` 링크. 모두 `shared/catalog` · `shared/orders/{오늘}` 읽기 전용
+- **생산일지 요약**: 오늘 생산 합계 · 입력 품목 수 · 누적 저장(`savedDays`, 회). 새 경로(`shared/productionDiary/data`)가 비어 있으면 예전 생산일지 DB 안내를 유지하고 생산일지 화면으로 연결
+- **원산지 현황**: 다중 원산지 관리 제품 수(운영 기준 35개) — 누르면 `#/origin`
+- **공지사항 최신 3건**(`shared/bulletin`) · **다가오는 일정**(오늘부터 7일, `shared/calendarEvents`) — 각각 `#/notice` · `#/calendar`로 이동
+- 실패·비로그인(권한 거부) 시에도 오류 없이 깔끔한 빈 상태 문구만 표시하고, 운영 DB 쓰기는 없습니다.
+
+### 11-2. 원산지(원라벨 관리) — `js/views/origin.js`
+- 기존 `admin.js` 안의 원산지 탭을 독립 메뉴로 이동. 관리자 전용이 아닌 모든 직원 화면입니다.
+- 탭: **다중 원산지 선택 (35)** | **전체 제품 원산지 (464)** (운영 catalog 대표 제품 기준)
+  - 다중 원산지: 기존 카드형 선택 UI(우유마들렌 `[국산]` `[폴란드산]` `[독일산]`, 이름표 출력 미리보기, 문구 복사, `선택 내역 JSON 내보내기`, localStorage 미리보기 안내)
+  - 전체 제품: 단일 원산지 포함 464개 대표 제품 검색 → 원산지·이름표 문구 확인 & 복사 (60개씩 `더 보기`, 다중 원산지 제품은 같은 pills로 선택 전환)
+- 상단에 `쇼카드 앱 열기 ↗` · `알레르기 앱 열기 ↗` · `쇼카드 · POP 미리보기 →` 은은한 링크
+- 선택값은 `localStorage('hare-ws-origin-selection')`의 v2 미리보기 값이며 운영 DB에는 쓰지 않습니다. `storage` 이벤트와 `hare-ws-origin-change` 커스텀 이벤트로 쇼카드 화면과 실시간 공유합니다.
+
+### 11-3. 쇼카드 및 POP 스튜디오 — `js/views/showcard.js`
+- 상단 `쇼카드 앱 열기 ↗` (기존 `https://harebakery-cmd.github.io/showcard/`) 버튼 유지
+- 제품 검색·선택(다중 원산지 제품은 바로가기 칩 제공) → 선택 제품의 **이름표(원라벨) 문구** · **쇼카드/POP 미리보기(제품명 · 가격 · 알레르기 · 원산지 · 지점)** · **쇼카드 문구** 카드 미리보기 + 각각 복사 버튼
+- 다중 원산지 제품이면 이 화면에서도 `[국산]` `[폴란드산]` `[독일산]` 원산지 선택 전환 가능 (`origin.js`와 같은 localStorage 선택값 공유)
+- 선택한 제품 id는 `localStorage('hare-ws-showcard-product')`에만 기억합니다. 운영 DB 쓰기 없음.
