@@ -7,21 +7,26 @@
 
 ```
 hare-workspace/  (branch: clean-skeleton)
-├── index.html                 가벼운 앱 셸 (7.5KB) · PWA 메타 · 로그인/가입 신청 대화상자
+├── index.html                 가벼운 앱 셸 (7.8KB) · PWA 메타 · 로그인/가입 신청 대화상자
 ├── css/
-│   └── theme.css              따뜻한 베이커리 미니멀 테마 (크림화이트 #faf9f6 · 갈색 #a87c5b · 다크모드)
+│   └── theme.css              화이트/다크 모던 대시보드 테마 (#f7f8fa · #ffffff · #e5e8eb · #7c583c · system/light/dark)
 ├── js/
-│   ├── config.js              Firebase 설정 · 점포 6곳 · 외부링크 4개 · 사이드메뉴 구성 (한 곳)
+│   ├── config.js              Firebase 설정(+hare-order·예전 생산일지 공개 설정) · 점포 6곳 · 경로 · 메뉴 구성 (한 곳)
 │   ├── util.js                HTML 이스케이프 · 한국시간 날짜 · 토스트
 │   ├── store.js               Firebase RTDB 래퍼 · 공지/일정/전달사항 · 회원 신청/프로필
 │   │                          · products/ingredients/recipes/storeRules 4-테이블 마스터 구조 헬퍼
+│   ├── products.js            단일 제품 마스터 조회 레이어 (제품명·별칭·정규화명 → 가격·원산지·분류·지점)
 │   ├── auth.js                아이디 ↔ 내부 이메일 변환 · 로그인 · 가입 신청 · 로그아웃 · 권한 구독 · 승인
-│   ├── app.js                 해시 라우터 · 사이드메뉴 렌더링 · 로그인 영역 · 테마 · 모바일 메뉴
+│   ├── app.js                 해시 라우터 · 사이드메뉴 렌더링 · 로그인 영역 · 3단 테마 · 모바일 메뉴
 │   └── views/
 │       ├── notice.js          공지사항 (hareharePortal/shared/bulletin)
 │       ├── calendar.js        일정표 · 월캘린더 (hareharePortal/shared/calendarEvents)
+│       ├── order.js           제품 발주표(전지점·둔곡점 단독) (shared/catalog + shared/orders)
+│       ├── production.js      생산일지 (shared/productionDiary/data, 비어 있으면 예전 production-log 원본 읽기 전용)
 │       ├── admin.js           게시판 관리 (관리자 전용) · 회원 가입 승인 탭
 │       └── placeholder.js     아직 이관 전인 메뉴의 깔끔한 준비 화면 + 기존 외부 앱 연결
+├── data/
+│   └── product-name-audit.md  발주표 ↔ 생산일지 제품명 불일치 점검 리포트 (읽기 전용 분석 결과)
 ├── apps/
 │   └── README.md              기존 내장 앱 · 외부 앱/DB 주소 · 메뉴별 연결 상태 문서
 ├── manifest.webmanifest       (기존 그대로 유지 — 하레 WS PWA)
@@ -35,7 +40,7 @@ hare-workspace/  (branch: clean-skeleton)
 
 | 항목 | `main` (기존) | `clean-skeleton` (새 뼈대) |
 | --- | --- | --- |
-| `index.html` 크기 | 1,283,655 bytes (1.28MB) | **7,665 bytes (7.5KB)** — 약 99.4% 감소 |
+| `index.html` 크기 | 1,283,655 bytes (1.28MB) | **7,940 bytes (7.8KB)** — 약 99.4% 감소 |
 | 구조 | HTML/CSS/JS/앱 4개/카탈로그 551개 제품이 한 파일에 내장 | 셸은 마크업만, 스타일은 `css/`, 로직은 `js/` |
 | 내장 앱 4개 (`order`·`new`·`showcard`·`production`) | `index.html` 안에 HTML 통째로 내장(약 568KB) | 내장하지 않음 → 외부 앱 URL 연결 또는 준비 화면 (`apps/README.md`) |
 | 제품 카탈로그 551개 | `index.html` 안에 JSON 내장 | 새 뼈대에서 제거 (데이터는 Firebase `shared/catalog`·`main`에 그대로) |
@@ -54,9 +59,9 @@ hare-workspace/  (branch: clean-skeleton)
 | --- | --- | --- | --- | --- |
 | 1 | 기본 | 공지사항 | `notice` | 새 화면 (실제 동작 · `shared/bulletin`) |
 | 2 | 기본 | 일정표(월캘린더) | `calendar` | 새 화면 (실제 동작 · `shared/calendarEvents`) |
-| 3 | 발주 · 생산 | 제품 발주표(전지점) | `order` | 기존 외부 앱 연결 (hare-order) |
-| 4 | 발주 · 생산 | 제품 발주표(둔곡점, 단독) | `dungok` | 준비 화면 (이관 예정) |
-| 7 | 발주 · 생산 | 생산일지 | `production` | 준비 화면 (이관 예정) |
+| 3 | 발주 · 생산 | 제품 발주표(전지점) | `order` | 새 화면 (실제 동작 · `shared/catalog` + `shared/orders`) |
+| 4 | 발주 · 생산 | 제품 발주표(둔곡점, 단독) | `dungok` | 새 화면 (실제 동작 · `order.js`의 dungok 모드, 같은 `shared/orders`에서 지점만 dungok 필터) |
+| 7 | 발주 · 생산 | 생산일지 | `production` | 새 화면 (실제 동작 · `shared/productionDiary/data`, 비어 있으면 예전 `production-log-27c8f` 원본 표시) |
 | 5 | 제품 · 레시피 | 신제품 등록 | `new-product` | 기존 외부 앱 연결 (hare-new) |
 | 6 | 제품 · 레시피 | 배합표 | `recipe` | 준비 화면 (이관 예정) |
 | 8 | 제품 · 레시피 | 원산지(원라벨 관리) | `origin` | 기존 쇼카드 앱 연결 (원산지 탭 안내) |
@@ -143,7 +148,10 @@ hare01            → harebakery@gmail.com     (기존 adminEmail 매핑 그대�
 | `shared/bulletin` read/write true | 공지사항 읽기/쓰기. 로그인 계정만 작성, 수정·삭제는 관리자(`admin`/`super`) 또는 작성자 (기존 포털과 동일한 UI 규칙) | ✅ 준수 (규칙 변경 없음) |
 | `shared/calendarEvents` read true · write 최고관리자 | 일정표 읽기. 일정 등록·수정·삭제 버튼은 `hare01`에게만 표시 | ✅ 준수 |
 | `shared/ticker` read true · write 최고관리자 | 공지사항 상단에 전달사항 읽기 전용 표시 (관리는 아직 미이관) | ✅ 준수 |
-| `shared/catalog` · `orders` · `production` · `productionDiary` | 새 뼈대에서 아직 직접 읽고 쓰지 않음 (다음 단계) | — |
+| `shared/catalog` | 발주표·생산일지가 제품 마스터로 읽기 (규칙 `.read: true`) | ✅ 준수 (규칙 변경 없음) |
+| `shared/orders` | 발주표 저장: `shared/orders/{date}/{storeId}/{pushKey}`에 **새 레코드만 push** + set. `savedAt`(문자열≤40자) · `rows`(양의 정수 수량, 최소 1개 키) · `store` 6곳 중 하나 · `date` YYYY-MM-DD 조건을 그대로 충족 | ✅ 준수 (규칙 변경 없음) |
+| `shared/production` | 현재 새 생산일지 화면에서는 사용하지 않음 (통합 포털의 옛 단위 생산 기록 경로) | — |
+| `shared/productionDiary` | 생산일지 읽기/저장: `data/inputData/{date}`, `data/memos/{date}`, `data/records`, `data/savedDays`, `data/unlockedDates/{date}`. 규칙 `.read: true` / `.write: true` | ✅ 준수 (규칙 변경 없음) |
 
 **현재 규칙 그대로 추가 변경 없이 동작합니다.** 참고용 선택 diff 2가지:
 
@@ -172,13 +180,21 @@ hare01            → harebakery@gmail.com     (기존 adminEmail 매핑 그대�
 
 새 뼈대의 `js/store.js`는 `products / ingredients / recipes / storeRules` 4-테이블의 정규화·빈 구조·원산지 이력 조회(`latestOrigin`) 헬퍼까지 준비해 두었고, 아직 Firebase 경로에는 연결하지 않았습니다(규칙에 해당 경로가 없기 때문). 이관 시 `hareharePortal/master` (또는 `shared/master`)로 연결하면 됩니다.
 
-## 5. 다음 단계 (하나씩 이관하기)
+## 5. 진행 현황 · 다음 단계 (하나씩 이관하기)
 
-1. **발주표(전지점·둔곡)** — `shared/orders` + `shared/catalog` 구조를 `products`/`storeRules` 마스터에 연결, `order` 준비 화면을 실제 화면으로 교체
-2. **원산지(원라벨)** — `PRODUCT_IDENTITY.md`의 `originProfiles`/`ingredients` 이력 구조로 이관, 알레르기 `hare-allergen1` 원본과 `sourceRefs.allergen` 연결
-3. **배합표** — `recipes` 테이블(제품 ↔ 원재료 ↔ 배합비율)과 원가 계산 연결
-4. 그 외: 생산일지 · 신제품 등록 · 쇼카드 · 케이크 메뉴판 · 스케줄 · 직원 연락처/서류
-5. 게시판/메뉴 편집 화면(현재 `게시판 설정` 탭은 안내 화면) — `shared/menuConfig` 규칙 활용
+**완료(2026-12-30)**
+- ✅ **제품 발주표(전지점)** — `js/views/order.js` (regular 모드)
+- ✅ **제품 발주표(둔곡점, 단독)** — 같은 `js/views/order.js` (dungok 모드)
+- ✅ **생산일지** — `js/views/production.js` (핵심 입력·합계·저장·기록·잠금 해제)
+- ✅ **단일 제품 마스터 조회 레이어** — `js/products.js` (`resolveProduct` / `searchProducts` / `buildProductIndex` / `getPreview`)
+- ✅ **제품명 불일치 점검 리포트** — `data/product-name-audit.md` (읽기 전용 분석, 운영 DB 미변경)
+
+**다음 단계**
+1. **원산지(원라벨)** — `PRODUCT_IDENTITY.md`의 `originProfiles`/`ingredients` 이력 구조로 이관, 알레르기 `hare-allergen1` 원본과 `sourceRefs.allergen` 연결
+2. **배합표** — `recipes` 테이블(제품 ↔ 원재료 ↔ 배합비율)과 원가 계산 연결
+3. 그 외: 신제품 등록 · 쇼카드 · 케이크 메뉴판 · 스케줄 · 직원 연락처/서류
+4. 게시판/메뉴 편집 화면(현재 `게시판 설정` 탭은 안내 화면) — `shared/menuConfig` 규칙 활용
+5. 제품명 통일 데이터 정리(운영 DB 반영은 사용자 확인 후) — `data/product-name-audit.md` 참고
 
 ## 6. 로컬에서 확인하기
 
@@ -190,3 +206,101 @@ python3 -m http.server 8080
 
 - `clean-skeleton` 브랜치는 push만으로 GitHub Pages에 배포되지 않습니다(운영 배포는 `main` 기준). 운영 사이트를 바꾸지 않고 확인할 수 있습니다.
 - `main`과 병합하기 전에는 위 표의 미이관 메뉴(발주·생산·배합표·원산지 등)가 준비 화면/외부 링크로 대체된다는 점을 꼭 확인하세요. 기존 1.28MB 포털은 `main`과 git 히스토리에 그대로 남아 있습니다.
+
+## 7. 이관된 발주표 · 생산일지 상세 (2026-12-30)
+
+### 7-1. 제품 발주표(전지점 · 둔곡점 단독) — `js/views/order.js`
+
+**실제 데이터 경로 (모두 hare-workspace 기본 Realtime Database)**
+- 제품·지점·발주 설정: `hareharePortal/shared/catalog`
+  - `stores[{id,name}]` — 실제 값: `dunsan` 둔산점, `galleria` 갤러리아점, `doan` 도안점, `yuseong` 유성점, `kundae` 건대병원, `dungok` 둔곡점
+  - `products[{id,name,category,price,storeIds,active,orderListed,orderCategories,orderAliases,orderRanks,hiddenStoreIds,...}]`
+- 일자별 발주 기록: `hareharePortal/shared/orders/{YYYY-MM-DD}/{storeId}/{pushKey}`
+  - 레코드: `{ savedAt, rows: { productId: 수량 }, author: { userId, name, role, department, displayName, savedAt }, deleted }`
+  - 같은 날짜·매장의 레코드 중 `savedAt`이 가장 최신인 것(삭제 아님)을 읽습니다. (기존 포털 `orderRecords`와 동일)
+  - 저장은 `push()`로 **새 레코드를 추가**하며 기존 레코드는 덮어쓰지 않습니다. `savedAt`은 이전 레코드보다 1ms 이상 뒤가 되도록 보정합니다.
+- **둔곡점 단독 화면**: 별도 DB가 아니라 같은 `shared/orders`에서 지점을 `dungok` 하나만 필터한 화면입니다. 제품 필터(`hasOrder` 또는 `active && orderListed!==false && !hiddenStoreIds.includes('dungok') && storeIds.includes('dungok')`), 저장 경로(`.../orders/{date}/dungok`)도 동일합니다.
+- **참고**: `hare-order` 프로젝트(`https://hare-order-default-rtdb.firebaseio.com`, `config`/`qty/{date}/{storeId}/{제품명}`)는 예전 별도 내장 앱의 DB이며, 현재 main 포털 메뉴에서는 열리지 않습니다. 공개 클라이언트 설정만 `js/config.js`의 `EXTRA_FIREBASE.hareOrder`에 기록해 두었습니다(쓰기 없음).
+
+**이관된 기능**
+- 날짜 선택(◀ / date / ▶ / 오늘, 기본 오늘 KST), 매장 pill 선택(전체/개별 매장)
+- 전체 현황: 매장별 수량 읽기 전용 표 + 품목별 합계 + 표시 합계(하단 고정) + KPI(총 발주 수량·입력 완료 매장·발주 품목·저장 상태)
+- 매장 입력: 수량 입력, 행별/열별 합계 실시간 갱신, 변경 개수 표시, 변경 취소, 하단 고정 저장 바
+- 품목·분류 검색, 제품명 클릭 시 가격·원산지·알레르기·분류·지점 미리보기, 검색 시 첫 일치 제품의 미니 프리뷰
+- 행 숨김(`hiddenStoreIds`) 제품은 해당 지점에서 제외(읽기 전용 규칙 유지 — 숨김 설정 변경은 미이관)
+- 저장 시 기존 레코드 최신 rows 위에 입력 가능 제품 값을 반영(0 포함), 제품이 중단·판매 지점 아님인 경우 입력 불가
+- 발주표 신규 날짜는 0부터 시작(이월 없음), 경고 없이 이동하지 않도록 미저장 변경 확인
+- 모바일 가로 스크롤 + 첫 열/헤더/합계 고정, 숫자 탭 정렬
+
+**아직 기존 앱(운영 포털)에만 있는 세부 기능**
+- 품목 관리(카테고리/제품 추가·이름 변경·드래그 순서 변경, `orderRanks` 저장)
+- 지점별 숨김 설정 토글(`hiddenStoreIds` 쓰기) 및 숨김 해제 UI
+- 제품 추가 피커(`saveOrderProduct` — `shared/catalog` 트랜잭션)
+- 관리자 전체 데이터 백업/복원(JSON)
+- 기존 앱 열기: 화면 하단의 “기존 운영 포털 열기 ↗” 링크로 main 포털에서 계속 사용 가능
+
+### 7-2. 생산일지 — `js/views/production.js`
+
+**실제 데이터 경로**
+- 새 저장소: `hareharePortal/shared/productionDiary/data`
+  - `catData`: `{ 분류: [제품명...], _deletedItems: { 분류: [{ name, deletedFrom }] } }` (실제 예전 데이터에는 21개 분류)
+  - `inputData`: `{ YYYY-MM-DD: { 분류: { 제품명: { 지점/포장실: 수량 } } } }`
+  - `memos`: `{ YYYY-MM-DD: { "분류__제품명": "메모" } }`
+  - `prices`: `{ 제품명: 판매가 }`
+  - `records`: `[{ date, cat, items, prod, ship, ts }]` (최신 100건)
+  - `savedDays`: 누적 저장 횟수
+  - `unlockedDates`: `{ YYYY-MM-DD: true }` (관리자 잠금 해제 날짜)
+- 실제 조회(2026-12-30) 결과 **새 경로는 비어 있었고(null)**, 예전 원본 `production-log-27c8f-default-rtdb.../data`에 267일치(약 3.9MB)가 있었습니다.
+  - 새 경로에 데이터가 있으면 새 경로를 실시간 구독합니다.
+  - 새 경로가 비어 있으면 예전 원본을 분류/가격/기록/해당 날짜만 REST로 읽어 **읽기 전용으로 표시**하고 상단에 안내 배너를 표시합니다.
+  - 이 상태에서 **[생산일지 저장]**을 누르면 사용자 확인 후 예전 원본 전체를 새 경로로 1회 이관(`set`)하고, 그 날짜의 변경분·메모·기록·savedDays를 함께 저장합니다. (테스트 중에는 쓰지 않았습니다.)
+- 분류별 입력 열(`colsForCat`)은 기존 앱과 동일: 기본 7열(둔산점·갤러리아점·도안점·유성점·건양대점·둔곡점·포장실), `도안(케익)`과 `도안(빵,파이2)`은 열 순서가 다름. 표시명 `마카롱,다쿠아즈`→“선물용 및 다대”, `공방`→“2공장”.
+
+**이관된 기능**
+- 날짜 이동(◀ / date / ▶ / 오늘), 분류 pill 선택(카테고리별 입력 품목 수 표시), 분류 내 품목 검색
+- 품목별 지점 수량 입력, 행 합계·열 합계·분류 합계 실시간, KPI(선택일 전체 합계·현재 분류 합계·입력 품목·누적 저장)
+- 메모 입력/수정(날짜·분류·품목 단위, `memos/{date}/{분류__품목}`)
+- 저장: `inputData/{date}`, `memos/{date}`, `records`(기존 기록과 ts 기준 병합·최신 100건), `savedDays+1`을 한 번에 저장
+- 최근 저장 기록 목록(최신 8건 표시, 전체 100건 보관)
+- 삭제된 품목의 날짜별 유효 처리(`_deletedItems.deletedFrom > 날짜`면 과거 날짜에 표시)
+- 잠금 정책: 오늘(KST)만 자유 수정, 다른 날짜는 잠금. 최고관리자(hare01) 또는 로컬 관리자 비밀번호(`localStorage.adminPw`, 기본 `hare1234`)로 잠금 해제/다시 잠금. (`unlockedDates`는 새 경로일 때 DB에도 저장)
+- 저장 전 미저장 변경 확인, 입력 중에는 원격 갱신 보류(포커스 보호)
+- 모든 품목명을 단일 제품 마스터로 조회: 연결되면 가격·원산지·분류·지점 미리보기, 미연결이면 은은한 “미연결” 배지와 유사 후보 표시
+
+**아직 기존 앱에만 있는 세부 기능**
+- 판매가 편집/저장(현재는 기존 `prices` 또는 마스터 가격을 읽기 전용으로 표시)
+- 품목 목록·항목 수정(추가/이름 변경/순서 드래그/삭제), `catData`·`prices` 쓰기
+- 셀 배경색/제품 색상 강조(`qtyColors`, `productColors`), 마카롱 세부 입력(`macaronDetail`), 고정 색상 규칙
+- 정산/누적 집계 화면, CSV/엑셀 내보내기, 전체 초기화/저장일 초기화
+- 원격 셀 단위 자동 저장(기존 앱은 입력 즉시 REST PATCH) — 새 뷰는 **저장 버튼을 눌렀을 때만** 씁니다(의도된 안전 변경)
+- 관리자 패널의 날짜별 잠금 목록 관리(새 뷰는 현재 날짜 기준 잠금 해제/다시 잠금만 제공)
+- 기존 앱 열기: 화면 하단 “기존 운영 포털 열기 ↗” 링크
+
+## 8. 단일 제품 마스터 조회 레이어 — `js/products.js`
+
+발주표(catalog) 제품 레코드를 기준으로 제품명을 한 곳에서 해석합니다.
+
+| 함수 | 역할 |
+| --- | --- |
+| `buildProductIndex(catalog)` | `id` / 정규화 이름 / 공백·문장부호 제거 키 / `orderAliases` 별칭 인덱스 생성. 같은 이름이 여러 개면 활성·발주표 표시 제품을 대표로 우선 |
+| `resolveProduct(index, 이름)` | 정확 일치 → 별칭 → 공백·문장부호 무시 일치 순으로 조회. 결과에 `id, name, price, category, origin, origins, allergens, stores, storeIds, aliases` 포함. 없으면 `{found:false, suggestions:[...]}` |
+| `searchProducts(index, 검색어, opts)` | 제품명·별칭·카테고리 부분 검색 (검색 입력 미니 프리뷰용) |
+| `getPreview(resolved)` | 화면 표시용 요약(연결 배지, 가격, 원산지, 알레르기, 분류, 지점, 미연결 시 유사 후보) |
+
+- `order.js`: 검색 입력 시 첫 일치 제품의 미니 프리뷰 표시, 제품명 클릭 시 제품 정보 대화상자(가격·분류·원산지·알레르기·상태·지점).
+- `production.js`: 각 품목명을 `resolveProduct`로 해석. 연결되면 미리보기 줄/대화상자에 마스터 정보 표시, 없으면 “미연결” 배지 + 유사 후보. 생산일지 품목을 클릭/포커스하면 미리보기가 갱신됩니다.
+- 운영 데이터 기준 연결 현황과 불일치 목록은 **`data/product-name-audit.md`** 참고 (정확 일치 194개, 공백·문장부호만 다른 51개, 미연결 319개, 발주표에만 있는 고유 이름 309개 — 2026-12-30 읽기 전용 분석).
+
+## 9. 테마 — 화이트/다크 3단(system/light/dark)
+
+- `css/theme.css` 토큰: 라이트 배경 `#f7f8fa` · 카드 `#ffffff` · hairline `#e5e8eb` · 본문 `#191f28` · 보조 `#4e5968` · 힌트 `#8b95a1` · 포인트 에스프레소 브라운 `#7c583c`(호버 `#63452e`, 틴트 `#f4efea`), 다크 배경 `#111318` · 카드 `#1a1e26` · 테두리 `#2a2f3a` · 본문 `#f2f4f6` · 포인트 `#c69c7a`.
+- `js/app.js`: 테마 키 `hare-ws-theme`에 `system` / `light` / `dark` 저장. 기본값 `system`이며 `matchMedia('(prefers-color-scheme: dark)')` 변화를 실시간 반영. 상단 토글을 누르면 system → light → dark 순환. `meta[name="theme-color"]`도 현재 테마 배경에 맞춰 갱신.
+- `index.html` head 인라인 스크립트도 같은 키/규칙으로 첫 페인트 깜빡임을 방지합니다.
+- 공지사항 · 일정표 · 관리자 · 발주표 · 생산일지 · 준비 화면이 모두 같은 카드·버튼·입력·배지·표 컴포넌트 토큰을 사용합니다.
+
+## 10. 검증 상태 (2026-12-30)
+
+- JS 문법(`esprima`) 12개 파일 통과, `index.html` 스크립트 순서·용량(7.8KB)·참조 파일 확인, CSS 중괄호 균형 확인
+- QuickJS 스모크 테스트 73개 통과: 발주 레코드 최신 선택/삭제 무시, 둔곡·전지점 제품 필터, 편집 가능 품목, dirty 계산, 저장 rows·레코드 형식(`savedAt`/`rows`/`author`/`deleted`), 매장별/총합계, 생산일지 분류·유효 품목·합계·메모·기록 병합(최대 100)·저장 payload·예전 원본 이관 병합, 제품 마스터 정확/정규화/별칭/미연결 조회
+- 실제 운영 Firebase는 **읽기만** 수행(공개 메타: catalog, orders 1일치, productionDiary shallow, 예전 production-log 데이터) — **쓰기 테스트 없음**
+- **미검증**: 실제 브라우저에서의 렌더링/터치 동작, 로그인 계정으로의 저장, 3.9MB 예전 생산일지 이관 저장(실행 시 시간·용량), 다크모드 실제 화면 대비. 운영 DB에 저장하기 전에 테스트 계정/백업으로 확인하세요.

@@ -49,6 +49,10 @@
     bulletin: 'hareharePortal/shared/bulletin',
     calendarEvents: 'hareharePortal/shared/calendarEvents',
     catalog: 'hareharePortal/shared/catalog',
+    orders: 'hareharePortal/shared/orders',
+    production: 'hareharePortal/shared/production',
+    productionDiary: 'hareharePortal/shared/productionDiary',
+    productionDiaryData: 'hareharePortal/shared/productionDiary/data',
     identity: 'hareharePortal/identity',
     identityRequests: 'hareharePortal/identity/requests',
     identityProfiles: 'hareharePortal/identity/profiles'
@@ -96,12 +100,35 @@
    * 기존 내장 앱 중 계속 연결해서 쓰는 외부 주소와 데이터베이스 주소.
    * 자세한 설명은 apps/README.md 참고.
    */
+  /*
+   * 별도 Firebase 프로젝트의 공개 클라이언트 설정(비밀키 없음).
+   * - hare-order: 예전 내장 발주표 앱 프로젝트. main 포털 메뉴에서는 더 이상 열지 않고
+   *   현재 발주표는 hare-workspace의 shared/catalog + shared/orders를 사용합니다.
+   * - production-log-27c8f: 예전 생산일지 원본 저장소(REST 읽기 전용 폴백).
+   */
+  var EXTRA_FIREBASE = {
+    hareOrder: {
+      apiKey: 'AIzaSyCGzugccTwvFUcHzwumkPca0erVjXznKaA',
+      authDomain: 'hare-order.firebaseapp.com',
+      databaseURL: 'https://hare-order-default-rtdb.firebaseio.com',
+      projectId: 'hare-order',
+      storageBucket: 'hare-order.firebasestorage.app',
+      messagingSenderId: '119764747020',
+      appId: '1:119764747020:web:4b39a5f72c786b52e37f29'
+    },
+    productionLogLegacy: {
+      databaseURL: 'https://production-log-27c8f-default-rtdb.asia-southeast1.firebasedatabase.app',
+      dataUrl: 'https://production-log-27c8f-default-rtdb.asia-southeast1.firebasedatabase.app/data.json'
+    }
+  };
+
   var LEGACY_APPS = {
     order: {
-      label: '제품 발주표',
+      label: '제품 발주표 (예전 hare-order 앱)',
       url: 'https://harebakery-cmd.github.io/hare-order/',
       databaseURL: 'https://hare-order-default-rtdb.firebaseio.com',
-      projectId: 'hare-order'
+      projectId: 'hare-order',
+      note: '예전 별도 프로젝트 앱입니다. 운영 포털의 현재 발주표는 hare-workspace의 shared/catalog + shared/orders를 쓰며, 이 앱의 config/qty 데이터와는 별개입니다.'
     },
     newProduct: {
       label: '신제품 등록',
@@ -119,12 +146,13 @@
       label: '생산일지 (기존 내장 앱)',
       url: null,
       databaseURL: 'https://hare-workspace-default-rtdb.asia-southeast1.firebasedatabase.app',
-      path: 'hareharePortal/shared/productionDiary'
+      path: 'hareharePortal/shared/productionDiary/data'
     },
     productionLogLegacy: {
       label: '예전 생산일지 기록 (이관 원본)',
       url: 'https://production-log-27c8f-default-rtdb.asia-southeast1.firebasedatabase.app/data.json',
-      databaseURL: 'https://production-log-27c8f-default-rtdb.asia-southeast1.firebasedatabase.app'
+      databaseURL: 'https://production-log-27c8f-default-rtdb.asia-southeast1.firebasedatabase.app',
+      dataPath: 'data'
     }
   };
 
@@ -146,33 +174,16 @@
       group: '발주 · 생산',
       items: [
         {
-          id: 'order', no: 3, label: '제품 발주표(전지점)', view: 'placeholder', externalApp: true,
-          placeholder: {
-            status: 'external',
-            description: '매장별 제품 발주 수량을 입력하는 발주표입니다.',
-            body: '기존 발주 앱(hare-order)으로 바로 연결합니다. 새 포털 안으로의 이관은 다음 단계에서 진행합니다.',
-            url: 'https://harebakery-cmd.github.io/hare-order/',
-            urlLabel: '제품 발주표 앱 열기',
-            source: '기존 발주 앱 · Firebase 프로젝트 hare-order'
-          }
+          id: 'order', no: 3, label: '제품 발주표(전지점)', view: 'order', mode: 'regular',
+          description: '매장별 제품 발주 수량을 입력하고 전 지점 합계를 확인합니다.'
         },
         {
-          id: 'dungok', no: 4, label: '제품 발주표(둔곡점, 단독)', view: 'placeholder',
-          placeholder: {
-            status: 'planned',
-            description: '둔곡점 자체 생산 수량을 따로 입력하는 단독 발주표입니다.',
-            body: '기존에는 포털 안에 내장된 발주표로 제공되었습니다. 새 뼈대에서는 아직 이관 전이며, 현재 운영 포털(main)에서 계속 사용할 수 있습니다.',
-            source: '기존 내장 발주표 · hareharePortal/shared/orders'
-          }
+          id: 'dungok', no: 4, label: '제품 발주표(둔곡점, 단독)', view: 'order', mode: 'dungok',
+          description: '둔곡점 자체 생산 수량만 따로 입력하고 확인합니다.'
         },
         {
-          id: 'production', no: 7, label: '생산일지', view: 'placeholder',
-          placeholder: {
-            status: 'planned',
-            description: '점포별 생산량 · 폐기량 · 출고량을 기록하는 생산일지입니다.',
-            body: '기존에는 포털 안에 내장된 생산일지 앱으로 제공되었습니다. 새 뼈대에서는 아직 이관 전이며, 현재 운영 포털(main)에서 계속 사용할 수 있습니다.',
-            source: '기존 내장 생산일지 · hareharePortal/shared/productionDiary'
-          }
+          id: 'production', no: 7, label: '생산일지', view: 'production',
+          description: '분류별 제품 생산·출고 수량을 일자별로 기록합니다.'
         }
       ]
     },
@@ -285,6 +296,7 @@
     paths: PATHS,
     stores: STORES,
     externalLinks: EXTERNAL_LINKS,
+    extraFirebase: EXTRA_FIREBASE,
     legacyApps: LEGACY_APPS,
     menu: MENU,
     menuItems: MENU_ITEMS,

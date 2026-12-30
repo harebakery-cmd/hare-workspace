@@ -28,37 +28,59 @@
 
   var ROLE_LABELS = { staff: '직원', manager: '매니저', admin: '관리자', super: '최고관리자' };
 
-  /* ---------------- 테마 ---------------- */
-  var THEME_KEY = 'harehare.portal.theme';
-  var SUN_ICON = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/></svg>';
-  var MOON_ICON = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.2 15.1A8.5 8.5 0 0 1 8.9 3.8 8.7 8.7 0 1 0 20.2 15.1Z"/></svg>';
+  /* ---------------- 테마 (system / light / dark 3단) ---------------- */
+  var THEME_KEY = 'hare-ws-theme';
+  var THEME_MODES = ['system', 'light', 'dark'];
+  var THEME_LABELS = { system: '시스템 설정', light: '라이트 모드', dark: '다크 모드' };
+  var SYSTEM_ICON = '<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg>';
+  var SUN_ICON = '<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/></svg>';
+  var MOON_ICON = '<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.2 15.1A8.5 8.5 0 0 1 8.9 3.8 8.7 8.7 0 1 0 20.2 15.1Z"/></svg>';
+  var systemDarkQuery = (window.matchMedia) ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+
+  function effectiveTheme(mode) {
+    if (mode === 'light' || mode === 'dark') return mode;
+    return (systemDarkQuery && systemDarkQuery.matches) ? 'dark' : 'light';
+  }
 
   function applyTheme(mode) {
-    var dark = mode === 'dark';
+    var nextMode = THEME_MODES.indexOf(mode) >= 0 ? mode : 'system';
+    var resolved = effectiveTheme(nextMode);
+    var dark = resolved === 'dark';
     var rootEl = document.documentElement;
-    rootEl.dataset.theme = dark ? 'dark' : 'light';
+    rootEl.dataset.theme = resolved;
+    rootEl.dataset.themeMode = nextMode;
     rootEl.style.colorScheme = dark ? 'dark' : 'light';
     var meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute('content', dark ? '#191614' : '#faf9f6');
+    if (meta) meta.setAttribute('content', dark ? '#111318' : '#f7f8fa');
     if (themeToggle) {
-      themeToggle.setAttribute('aria-label', dark ? '밝은 모드로 전환' : '다크 모드로 전환');
-      themeToggle.setAttribute('aria-pressed', dark ? 'true' : 'false');
-      themeToggle.innerHTML = dark ? SUN_ICON : MOON_ICON;
+      var label = '테마: ' + THEME_LABELS[nextMode] + ' · 클릭하여 전환';
+      themeToggle.setAttribute('aria-label', label);
+      themeToggle.setAttribute('title', label);
+      themeToggle.setAttribute('data-mode', nextMode);
+      themeToggle.innerHTML = nextMode === 'system' ? SYSTEM_ICON : (dark ? MOON_ICON : SUN_ICON);
     }
-    try { localStorage.setItem(THEME_KEY, mode); } catch (e) { /* ignore */ }
+    try { localStorage.setItem(THEME_KEY, nextMode); } catch (e) { /* ignore */ }
   }
 
   function initTheme() {
     var stored = null;
     try { stored = localStorage.getItem(THEME_KEY); } catch (e) { stored = null; }
-    if (stored !== 'dark' && stored !== 'light') {
-      stored = (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light';
-    }
+    if (THEME_MODES.indexOf(stored) < 0) stored = 'system';
     applyTheme(stored);
     if (themeToggle) {
       themeToggle.addEventListener('click', function () {
-        applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
+        var current = document.documentElement.dataset.themeMode || 'system';
+        var next = THEME_MODES[(THEME_MODES.indexOf(current) + 1) % THEME_MODES.length];
+        applyTheme(next);
+        util.toast('테마: ' + THEME_LABELS[next]);
       });
+    }
+    if (systemDarkQuery) {
+      var onSystemChange = function () {
+        if ((document.documentElement.dataset.themeMode || 'system') === 'system') applyTheme('system');
+      };
+      if (systemDarkQuery.addEventListener) systemDarkQuery.addEventListener('change', onSystemChange);
+      else if (systemDarkQuery.addListener) systemDarkQuery.addListener(onSystemChange);
     }
   }
 
@@ -115,6 +137,8 @@
       var items = (group.items || []).map(function (item) {
         var icon = item.view === 'notice' ? '•' :
           item.view === 'calendar' ? '▦' :
+          item.view === 'order' ? '▤' :
+          item.view === 'production' ? '▥' :
           item.view === 'admin' ? '⚙' :
           item.externalApp ? '↗' : '▢';
         return '' +
@@ -219,6 +243,8 @@
     var view = item.view;
     if (view === 'notice' && WS.views.notice) currentCleanup = WS.views.notice.mount(viewEl, item);
     else if (view === 'calendar' && WS.views.calendar) currentCleanup = WS.views.calendar.mount(viewEl, item);
+    else if (view === 'order' && WS.views.order) currentCleanup = WS.views.order.mount(viewEl, item);
+    else if (view === 'production' && WS.views.production) currentCleanup = WS.views.production.mount(viewEl, item);
     else if (view === 'admin' && WS.views.admin) currentCleanup = WS.views.admin.mount(viewEl, item);
     else if (WS.views.placeholder) currentCleanup = WS.views.placeholder.mount(viewEl, item);
 

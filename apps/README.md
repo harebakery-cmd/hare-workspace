@@ -12,9 +12,9 @@
 | --- | --- | --- |
 | 공지사항 (`notice`) | 새 화면 (실제 동작) | `hareharePortal/shared/bulletin` |
 | 일정표(월캘린더) (`calendar`) | 새 화면 (실제 동작) | `hareharePortal/shared/calendarEvents` |
-| 제품 발주표(전지점) (`order`) | 외부 앱 연결 | https://harebakery-cmd.github.io/hare-order/ |
-| 제품 발주표(둔곡점, 단독) (`dungok`) | 준비 화면 (이관 예정) | `hareharePortal/shared/orders` |
-| 생산일지 (`production`) | 준비 화면 (이관 예정) | `hareharePortal/shared/productionDiary` |
+| 제품 발주표(전지점) (`order`) | 새 화면 (실제 동작 · `js/views/order.js`) | `hareharePortal/shared/catalog` + `hareharePortal/shared/orders/{date}/{storeId}/{pushKey}` |
+| 제품 발주표(둔곡점, 단독) (`dungok`) | 새 화면 (실제 동작 · 같은 `order.js`의 dungok 모드) | 같은 `shared/orders`에서 지점 `dungok`만 필터 (별도 DB 아님) |
+| 생산일지 (`production`) | 새 화면 (실제 동작 · `js/views/production.js`) | `hareharePortal/shared/productionDiary/data` (비어 있으면 `production-log-27c8f.../data` 읽기 전용 표시 → 첫 저장 시 이관) |
 | 신제품 등록 (`new-product`) | 외부 앱 연결 | https://harebakery-cmd.github.io/hare-new/ |
 | 배합표 (`recipe`) | 준비 화면 (이관 예정) | 다음 단계 4-테이블 마스터 이관 대상 |
 | 원산지(원라벨 관리) (`origin`) | 외부 앱 연결 (탭 안내) | https://harebakery-cmd.github.io/showcard/ — 상단 "원산지(원라벨)" 탭 |
@@ -31,10 +31,10 @@
 
 | 앱 key | 이름 | base URL (`<base href>`) | 사용하던 Firebase 프로젝트 |
 | --- | --- | --- | --- |
-| `order` | 제품 발주표 | https://harebakery-cmd.github.io/hare-order/ | `hare-order` |
+| `order` | 제품 발주표 (예전 내장 앱 · 현재 메뉴에서 열지 않음) | https://harebakery-cmd.github.io/hare-order/ | `hare-order` (예전 별도 프로젝트 · `config`/`qty/{date}/{storeId}/{제품명}`) |
 | `new` | 신제품 등록 | https://harebakery-cmd.github.io/hare-new/ | `hare-allergen1` |
 | `showcard` | 쇼카드 · 원산지(원라벨) | https://harebakery-cmd.github.io/showcard/ | `hare-allergen1` |
-| `production` | 생산일지 (내장) | 없음 (외부 URL 없음 · 이관 예정) | `hare-workspace` (`hareharePortal/shared/productionDiary`) |
+| `production` | 생산일지 (내장) | 없음 (새 뷰로 이관 완료) | `hare-workspace` (`hareharePortal/shared/productionDiary/data`) + 예전 원본 `production-log-27c8f` |
 
 ## 3. 외부 앱 · 데이터베이스 주소 (4곳)
 
@@ -67,3 +67,12 @@
 | `yuseong` | 유성점 |
 | `kundae` | 건양대병원점 |
 | `dungok` | 둔곡점 |
+
+## 6. 2026-12-30 이관 메모 — 현재 발주표·생산일지의 실제 경로
+
+- **발주표(전지점·둔곡)**는 `hare-order` 프로젝트가 아니라 main 포털의 통합 발주표 데이터(`hareharePortal/shared/catalog` + `hareharePortal/shared/orders/{YYYY-MM-DD}/{storeId}/{pushKey}`)를 사용합니다.
+  - 레코드 예: `{ savedAt, rows: { productId: qty }, author: { userId, name, role, department, displayName, savedAt }, deleted }`
+  - 둔곡점 단독은 같은 경로에서 `storeId = dungok`만 필터한 화면입니다.
+  - `hare-order`(`https://hare-order-default-rtdb.firebaseio.com`, `config` + `qty/{date}/{storeId}/{safeKey(제품명)}`)는 예전 별도 내장 앱 소스에만 남아 있으며, 공개 클라이언트 설정은 `js/config.js`의 `extraFirebase.hareOrder`에 보관합니다.
+- **생산일지**는 `hareharePortal/shared/productionDiary/data`에 저장합니다. 조회 시점에 새 경로는 비어 있었고 예전 원본 `https://production-log-27c8f-default-rtdb.asia-southeast1.firebasedatabase.app/data`에 267일치(약 3.9MB)가 있었습니다. 새 뷰는 새 경로 우선, 비어 있으면 예전 원본 표시, 저장 시 전체 이관 후 변경분 저장입니다.
+- 제품명 불일치 분석은 `data/product-name-audit.md`를 참고하세요.
