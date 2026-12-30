@@ -1,4 +1,4 @@
-const CACHE_NAME = 'hare-ws-v2-preview-v13';
+const CACHE_NAME = 'hare-ws-v2-preview-v14';
 const CACHE_PREFIX = 'hare-ws-v2-preview-';
 const STATIC_ASSETS = [
   './manifest.webmanifest',
