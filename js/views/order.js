@@ -1409,6 +1409,40 @@
       '</div>';
     }
 
+    /* 이름·약칭 편집 중에는 목록을 다시 그리지 않고 해당 행 이름/배지와 푸터만 갱신 (포키스 유지) */
+    function updateManageFooter() {
+      if (!manageDialog) return;
+      var m = state.manage;
+      var cat = getCatalog();
+      var info = manageCategoryOrderInfo(cat, m);
+      var built = buildCatalogPatch(cat.raw, cat.products, m.changes, info);
+      var footInfo = manageDialog.querySelector('#omg-foot-info');
+      if (footInfo) footInfo.textContent = built.paths.length
+        ? ('변경 ' + (built.count ? '제품 ' + built.count + '개 · ' : '') + '필드 ' + built.paths.length + '개')
+        : '변경사항 없음';
+      var saveBtn = manageDialog.querySelector('#omg-save-btn');
+      if (saveBtn) {
+        saveBtn.disabled = !built.paths.length || m.saving;
+        saveBtn.textContent = m.saving ? '저장 중…' : ('변경사항 저장' + (built.count ? ' (' + built.count + ')' : ''));
+      }
+    }
+
+    function refreshManageRowMeta(pid) {
+      if (!manageDialog) return;
+      var m = state.manage;
+      var base = baseProductById(pid);
+      var row = manageDialog.querySelector('.omg-row[data-mid="' + pid + '"]');
+      if (!base || !row) { updateManageFooter(); return; }
+      var applied = applyChange(base, m.changes[pid]);
+      var changed = !!(m.changes[pid] && !isChangeNoop(base, m.changes[pid]));
+      row.classList.toggle('is-changed', changed);
+      var nameLine = row.querySelector('.omg-name-line');
+      if (nameLine) nameLine.innerHTML = '<strong class="omg-name">' + esc(applied.name || applied.id) + '</strong>' + abbrBadgesHtml(applied);
+      var metaEl = row.querySelector('.omg-meta');
+      if (metaEl) metaEl.innerHTML = esc(effectiveCategory(applied)) + ' · ' + esc(applied.id) + (changed ? ' · <em class="omg-changed">변경됨</em>' : '');
+      updateManageFooter();
+    }
+
     function manageRowHtml(p, change, categories, stores, editing) {
       var base = baseProductById(p.id);
       var changed = !!(change && base && !isChangeNoop(base, change));
@@ -2118,7 +2152,7 @@
           var cfFields = {};
           cfFields[cfField] = t.value;
           setManageChange(cfPid, cfFields);
-          renderManage();
+          refreshManageRowMeta(cfPid);
         }
       } else if (t && t.matches && t.matches('[data-order-cat]')) {
         var csPid = t.getAttribute('data-pid');
