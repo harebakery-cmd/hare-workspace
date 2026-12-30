@@ -57,6 +57,13 @@
     var origins = active ? active.origins : (entry.origins || []);
     var originText = active ? active.originText : (origins.length ? origins.join(' / ') : '원산지 미입력');
     var title = entry.canonicalName || entry.name || '';
+    /* 발주표 · 생산일지 약칭 보조 배지 (메인 표시는 항상 고객 판매명 name) */
+    var abbrLabels = [];
+    var abbrOrder = String(entry.orderName || '').trim();
+    var abbrProd = String(entry.productionName || '').trim();
+    if (abbrOrder && abbrOrder !== title && abbrLabels.indexOf(abbrOrder) < 0) abbrLabels.push(abbrOrder);
+    if (abbrProd && abbrProd !== title && abbrLabels.indexOf(abbrProd) < 0) abbrLabels.push(abbrProd);
+    var abbrText = abbrLabels.join(' / ');
     var labelText = active ? active.labelText : (productsLayer && productsLayer.buildOriginLabelText
       ? productsLayer.buildOriginLabelText(title, origins)
       : (title + '\n원산지: ' + originText));
@@ -64,6 +71,8 @@
       canonicalId: entry.canonicalId || entry.id || '',
       id: entry.id || '',
       title: title,
+      displayName: title,
+      abbrText: abbrText,
       categoryText: entry.category || '미분류',
       priceText: productsLayer ? productsLayer.formatPrice(entry.price) : '',
       allergensText: (entry.allergens && String(entry.allergens).trim()) ? String(entry.allergens) : '알레르기 정보 없음',
@@ -127,6 +136,7 @@
       return '<button type="button" class="showcard-result' + (o.selectedId === cid ? ' is-active' : '') + '" data-action="pick" data-canonical-id="' + esc(cid) + '">' +
         '<span class="showcard-result-name">' + esc(canon.canonicalName || canon.name) + '</span>' +
         '<span class="showcard-result-meta">' + esc(canon.category || '미분류') + ' · ' + esc(productsLayer ? productsLayer.formatPrice(canon.price) : '') +
+          (canon.orderName && canon.orderName !== (canon.canonicalName || canon.name) ? ' · 약칭 ' + esc(canon.orderName) : '') +
           (options.length > 1 ? ' · 원산지 버전 ' + options.length + '개' : '') +
           (active && options.length > 1 ? ' · ' + esc(active.shortLabel || active.label) : '') +
         '</span>' +
@@ -178,6 +188,7 @@
           '<h3>' + esc(pv.title) + '</h3>' +
           '<p class="origin-meta">' +
             '<span class="badge badge-muted">' + esc(pv.categoryText) + '</span>' +
+            (pv.abbrText ? '<span class="badge badge-abbr" title="발주표 · 생산일지 약칭">약칭 · ' + esc(pv.abbrText) + '</span>' : '') +
             '<span class="origin-price">' + esc(pv.priceText) + '</span>' +
             (pv.active ? '' : '<span class="badge badge-muted">중단 제품</span>') +
           '</p>' +

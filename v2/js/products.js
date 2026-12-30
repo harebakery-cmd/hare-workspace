@@ -232,11 +232,19 @@
       : [];
     var storeIds = Array.isArray(p.storeIds) ? p.storeIds.slice() : [];
     var price = Number(p.price);
-    var name = String(p.name || '');
+    var name = String(p.name || '').trim();
     var baseName = stripOriginSuffix(name);
+    /* 고객 판매명 = name, 발주표/생산일지 약칭 = 선택 필드 (비면 name 자동 사용) */
+    var orderName = normalizeText(p.orderName);
+    var productionName = normalizeText(p.productionName);
     return {
       id: p.id || '',
       name: name,
+      displayName: name,
+      orderName: orderName,
+      productionName: productionName,
+      orderDisplayName: orderName || name,
+      productionDisplayName: productionName || name,
       baseName: baseName,
       normName: normalizeName(name),
       compact: compactKey(name),
@@ -527,6 +535,25 @@
       });
     });
 
+    /*
+     * 약칭(orderName · productionName) 별칭 인덱스.
+     * 실제 제품명을 먼저 전부 등록한 뒤라, 제품명과 겹치는 약칭은 제품명 쪽이 우선합니다.
+     * 예) 쌀카스테라(p0001)의 orderName '밀봉' → '밀봉' 검색/조회로도 같은 제품(p0001)이 연결됩니다.
+     */
+    entries.forEach(function (e) {
+      var rep = byId[e.canonicalId] || e;
+      [e.orderName, e.productionName].forEach(function (alias) {
+        if (!alias || alias === e.name || alias === rep.name) return;
+        var nkA = normalizeName(alias);
+        if (nkA && !byName[nkA]) byName[nkA] = rep;
+        var ckA = compactKey(alias);
+        if (ckA && !byCompact[ckA]) byCompact[ckA] = rep;
+        if (ckA && !byAlias[ckA]) byAlias[ckA] = rep;
+        var bkA = compactKey(normalizeBrandAlias(alias));
+        if (bkA && !byBrand[bkA]) byBrand[bkA] = rep;
+      });
+    });
+
     var index = {
       catalog: c,
       stores: stores,
@@ -581,7 +608,12 @@
       id: entry.id,
       canonicalId: entry.canonicalId || entry.id,
       name: entry.canonicalName || entry.name,
+      displayName: entry.canonicalName || entry.name,
       rawName: entry.name,
+      orderName: entry.orderName || '',
+      productionName: entry.productionName || '',
+      orderDisplayName: entry.orderName || entry.canonicalName || entry.name,
+      productionDisplayName: entry.productionName || entry.canonicalName || entry.name,
       price: entry.price,
       category: entry.category,
       origin: entry.origin,
@@ -623,6 +655,8 @@
       if (hasDifferentCompoundModifier(q, e.canonicalName || e.name)) continue;
       var score = similarity(q, e.canonicalName || e.name);
       if (score < 0.72 && e.baseName && e.baseName !== e.name) score = Math.max(score, similarity(q, e.baseName));
+      if (e.orderName) score = Math.max(score, similarity(q, e.orderName));
+      if (e.productionName) score = Math.max(score, similarity(q, e.productionName));
       if (e.aliases && e.aliases.length) {
         for (var j = 0; j < e.aliases.length; j++) {
           var aliasName = e.aliases[j];
@@ -734,6 +768,15 @@
           if (an.indexOf(nk) >= 0) { score = 65; matchType = 'alias'; break; }
         }
       }
+      if (!score) {
+        var abbrs = [e.orderName, e.productionName];
+        for (var a = 0; a < abbrs.length; a++) {
+          if (!abbrs[a]) continue;
+          var abn = normalizeName(abbrs[a]);
+          if (abn === nk) { score = 90; matchType = 'alias'; break; }
+          if (abn.indexOf(nk) >= 0) { score = 65; matchType = 'alias'; break; }
+        }
+      }
       if (!score && compactKey(normalizeBrandAlias(name)) === compactKey(normalizeBrandAlias(raw))) {
         score = 88; matchType = 'alias';
       }
@@ -828,6 +871,11 @@
       return {
         linked: false,
         title: resolved && resolved.query ? resolved.query : '',
+        displayName: resolved && resolved.query ? resolved.query : '',
+        orderName: '',
+        productionName: '',
+        orderDisplayName: '',
+        productionDisplayName: '',
         badge: '미연결',
         priceText: '',
         originText: '',
@@ -860,7 +908,12 @@
       id: resolved.id,
       canonicalId: resolved.canonicalId || resolved.id,
       title: resolved.name,
+      displayName: resolved.name,
       rawTitle: resolved.rawName || resolved.name,
+      orderName: resolved.orderName || '',
+      productionName: resolved.productionName || '',
+      orderDisplayName: resolved.orderName || resolved.name,
+      productionDisplayName: resolved.productionName || resolved.name,
       badge: badge,
       priceText: formatPrice(resolved.price),
       originText: originText,

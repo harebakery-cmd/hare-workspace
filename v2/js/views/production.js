@@ -535,7 +535,8 @@
           (sug ? '<span class="preview-item preview-origin">유사 후보 · ' + sug + '</span>' : '');
       }
       return '<span class="badge ' + (resolved && resolved.match === 'exact' ? 'badge-accent' : 'badge-warn') + '">' + esc(pv.badge) + '</span>' +
-        '<strong class="preview-name">' + esc(name) + (pv.title !== name ? ' → ' + esc(pv.title) : '') + '</strong>' +
+        '<strong class="preview-name">' + esc(name) + '</strong>' +
+        (pv.title !== name ? '<span class="preview-item preview-sales-name">고객 판매명 · ' + esc(pv.title) + '</span>' : '') +
         '<span class="preview-item">' + esc(pv.priceText) + '</span>' +
         '<span class="preview-item">' + esc(pv.categoryText) + '</span>' +
         (pv.originLabel ? '<span class="preview-item preview-origin-version">원산지 버전 · ' + esc(pv.originLabel) + '</span>' : '') +
@@ -622,6 +623,9 @@
             (pv.originLabel ? '<div><dt>원산지 버전</dt><dd><span class="badge badge-accent">' + esc(pv.originLabel) + '</span> ' + originOptionChips2 + '</dd></div>' : '') +
             '<div><dt>원산지</dt><dd>' + esc(pv.originText) + '</dd></div>' +
             '<div><dt>이름표 문구</dt><dd><pre class="label-text-preview">' + esc(pv.labelText) + '</pre></dd></div>' +
+            (pv.title !== name || pv.displayName !== name ? '<div><dt>고객 판매명</dt><dd>' + esc(pv.displayName || pv.title) + '</dd></div>' : '') +
+            (pv.orderName ? '<div><dt>발주표 약칭</dt><dd>' + esc(pv.orderName) + '</dd></div>' : '') +
+            (pv.productionName ? '<div><dt>생산일지 약칭</dt><dd>' + esc(pv.productionName) + '</dd></div>' : '') +
             '<div><dt>알레르기</dt><dd>' + esc(pv.allergensText) + '</dd></div>' +
             '<div><dt>지점</dt><dd>' + ((resolved.stores && resolved.stores.length)
               ? '<span class="info-chips">' + resolved.stores.map(function (s) { return '<span class="info-chip">' + esc(s) + '</span>'; }).join('') + '</span>'
@@ -811,12 +815,15 @@
           ? '<span class="price-tag">' + esc(productsLayer ? productsLayer.formatPrice(price) : ('₩' + fmtInt(price))) + '</span>'
           : '';
         var linkBadge = linked ? '' : '<span class="link-badge">미연결</span>';
+        var salesHint = (linked && resolved && resolved.name && resolved.name !== name)
+          ? '<span class="prod-sales-hint" title="고객 판매명">→ ' + esc(resolved.name) + '</span>'
+          : '';
         var memoKey = cat + '__' + name;
         var memoText = typeof state.draftMemos[memoKey] === 'string' ? state.draftMemos[memoKey].trim() : '';
         var rowTotal = 0;
         body += '<tr data-prod-row data-name="' + esc(name) + '">';
         body += '<th scope="row" class="col-name">' +
-          '<button type="button" class="product-link' + (linked ? '' : ' is-unlinked') + '" data-prod-action="product" data-name="' + esc(name) + '" title="' + (linked ? '제품 마스터 정보 보기' : '제품 마스터 미연결 · 유사 후보 보기') + '">' + esc(name) + '</button>' + linkBadge + priceTag +
+          '<button type="button" class="product-link' + (linked ? '' : ' is-unlinked') + '" data-prod-action="product" data-name="' + esc(name) + '" title="' + (linked ? '제품 마스터 정보 보기' : '제품 마스터 미연결 · 유사 후보 보기') + '">' + esc(name) + '</button>' + linkBadge + salesHint + priceTag +
           '</th>';
         cols.forEach(function (col, idx) {
           var v = getCell(state.draftDay, cat, name, col);
