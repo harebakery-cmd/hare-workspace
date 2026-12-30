@@ -50,6 +50,28 @@
     '도안(빵,파이2)': ['도안점', '유성점', '건양대점', '갤러리아점', '둔산점(토)', '둔곡점', '포장실']
   };
 
+  /* 누적 집계 · 결산 · 저장 기록 탭용 상수 */
+  var STORE_SHORT = {
+    '둔산점': '둔산', '갤러리아점': '갤러리아', '도안점': '도안',
+    '유성점': '유성', '건양대점': '건양대', '둔곡점': '둔곡', '포장실': '포장실'
+  };
+  var PERIOD_PRESETS = [
+    { key: 'today', label: '오늘' },
+    { key: '7d', label: '최근 7일' },
+    { key: 'month', label: '이번 달' },
+    { key: 'lastMonth', label: '지난 달' },
+    { key: 'all', label: '전체' },
+    { key: 'custom', label: '직접 기간' }
+  ];
+  var PROD_TABS = [
+    { key: 'daily', label: '일일 입력' },
+    { key: 'accum', label: '누적 집계' },
+    { key: 'settle', label: '결산' },
+    { key: 'records', label: '저장 기록' }
+  ];
+  /* Firebase update 경로 키로 쓸 수 없는 문자 (경로 분리 · 예약 문자) */
+  var PATH_UNSAFE = /[.$#\[\]\/]/;
+
   var DEFAULT_CAT_DATA = {"도안(빵,파이1)": ["크랜베리롤치즈캄파뉴", "콘치즈캄파뉴", "감자치아바타", "올리브치아", "넛츠스틱", "모닝빵", "파이만주", "마늘홀릭", "뽀드득소세지", "야채소세지빵", "명장팥빵", "소금빵", "스트링치즈소금빵", "커피번", "에그타르트", "모카빵", "소보로빵", "팥고구마식빵", "에그소금빵", "무화과치아바타", "바질토마토", "명란소금빵", "올리브베이글", "블루베리베이글", "명란파빵", "양파빵", "쌀캄파뉴", "무가당빵(팥)", "무가당빵(듀럼)", "무가당빵(코코넛)", "올리브맛도리", "피자부어스트", "초코바게트", "모짜파니니", "찹쌀떡 품은 소금빵"], "도안(빵,파이2)": ["못난이녹차인절미", "찹쌀꽈배기", "어니언베이글", "추억의밤모스", "애플데니쉬", "몽블랑", "쑥설기", "츄러스", "쪽파프리글", "생도넛", "갈릭몽블랑", "야끼소바", "우유폭탄", "계절과일팡도르", "화이트롤", "시나몬브레드", "레몬시트롱", "메론크림빵", "초코소라빵", "라구피자", "오키나와", "모구모구 화이트", "모구모구 초코", "말차인절미", "딸기모찌", "초코 산딸기", "계절과일 몽블랑", "계절과일 크로와상", "두바이 쫀득 쿠키", "생크림 모카번", "두바이 에그타르트", "슈크림 붕어빵", "딸기 품은 크붕이", "가나슈 초코 바게트", "식빵러스크(체크만)", "마늘빵(체크만)"], "도안(케익)": ["계절생크림1호", "계절생크림2호", "계절생크림3호", "토끼", "블루베리케익", "쇼콜라하트케익", "키리쉬1호", "키리쉬2호", "키리쉬3호", "딸기밭", "쌀로만든과일밭", "모둠타르트", "초코밭테디", "제리의 치즈케이크", "하레치즈 케이크", "순수우유롤(H)", "순수우유롤(P)", "순수망고롤(H)", "순수망고롤(P)", "미니티라미스", "미니딸기티라미스", "미니망고티라", "미니크림치즈과일타르트", "제리치즈(조각)", "미니 아메르", "더블치즈케이크", "마시멜로우 속 캬또", "꿈씨의포근하레", "미니과일밭", "미니키리쉬", "딸망밭", "두바이 마시멜로우", "두바이 딸기범벅"], "1공장": ["하레치즈", "우유모찌롤", "초코모찌롤", "말차모찌롤", "사브레", "하트", "초코사브레", "곰돌이", "늑구 얼굴, 귀", "미니타르트", "타르트", "몽블랑", "크라상", "애플", "브릴뤠", "만주피", "파이만주", "마롱파이", "밀크스틱", "레몬시트롱", "솔트 휘낭시에", "초코 휘낭시에", "무화과 휘낭시에"], "공방": ["닭가슴살 샐러드", "매콤닭가슴살 샌드위치", "비어햄 샌드위치", "반미 샌드위치", "에그&햄 샌드위치", "에그 샌드위치", "햄 샌드위치", "포카치아 샌드위치", "두부치아바타 버거", "햄치즈 치아바타", "새우바질페스토치아바타", "치키BBQ치아바타", "우유식빵", "하레식빵", "48시간 호밀빵", "통밀빵", "햄에그토스트", "호두과자", "하레치즈", "100%호밀빵", "초코모찌롤", "바게트", "호두바게트", "레몬시트롱", "휘낭시에", "호두찰식빵", "크로와상", "파니니", "어니언베이글", "버터떡"], "마카롱,다쿠아즈": ["마카롱류", "버터롤", "모카롤", "호두파운드", "오렌지파운드", "쇼콜라오랑쥬", "찹쌀카스테라", "팥카스테라", "아몬드캬라멜파운드", "벌꿀카스테라", "우유모찌롤", "초코모찌롤", "말차모찌롤", "파네토네", "호두쉬폰", "쌀쉬폰", "밀봉", "초코우유마들렌", "우유마들렌", "쌀치즈카스테라", "대전샌드 카라멜", "대전샌드 딸기", "밀크스틱", "호두과자", "휘낭시에", "레몬시트롱", "미니당근", "미니초코산딸기", "미니오렌지살구", "미니살라망드", "식빵러스크", "하레러스크", "아그작러스크"], "쿠키,쨈": ["곰돌이쿠키", "하트쿠키", "복샌드쿠키", "말쿠키", "브로드네쥬", "코코넛쿠키", "로얄쇼콜라", "세자무", "샤브레", "초코샤브레", "쉘", "뽀로", "땅콩쿠키", "쇼콜라프로겐트", "치즈스틱", "크랜베리쿠키", "바통", "모카초코칩쿠키", "오트밀초코쿠키", "카페브릭", "메종쿠키", "샤브레티쿠키", "생초콜릿(다크)", "쑥인절미", "하레치즈볼", "병딸기쨈", "쫀득쿠키"], "둔산(빵,파이1)": ["감자치아바타", "올리브치아바타", "미니쌀식빵", "우유식빵", "팡도미", "통밀식빵", "크랜베리식빵", "로겐호밀빵", "공주알밤식빵", "모닝빵", "애플파이", "크로와상", "레몬크로와상", "소금빵", "어니언베이글", "추억의밤모스", "명장팥빵", "버터크림빵", "야채소세지빵", "갈릭토스트", "우유마들렌", "초코우유마들렌", "우유폭탄", "생도넛", "바질소금빵", "야끼소바빵", "감자베이컨", "쌀치즈카스테라", "살라망드", "뽀로", "쉘", "러스크", "생크림커피번", "빵오초코", "명란감자빵", "쨈치즈꼬다리", "완두앙금빵", "초코가나슈빵", "딸기붕어", "슈크림붕어", "딸기모찌", "두바이 에그타르트", "두바이 쫀득 쿠키", "쌀단팥빵"], "둔산(빵,파이2)": ["몽블랑", "못난이녹차인절미", "뽀드득소세지", "마늘홀릭", "파이만주", "플레인스콘", "얼그레이스콘", "찹쌀꽈배기", "고로케", "소보로", "팥도넛", "커피번", "바질토마토", "연탄빵", "에그타르트", "사과크럼블타르트", "쪽파프리글", "어니언크림", "명란소금빵", "리얼우유크림도넛", "시나몬브레드", "단짠단짠양파빵", "블루베리치즈번", "쫀득감자빵", "갈릭소세지데니쉬", "깜빵", "계절과일팡도르", "메론크림빵", "찰옥수수빵", "쌀꽈배기", "태산앙금팥빵", "딸기파이", "고구마듬뿍페스츄리", "월넛크림브레드", "무가담빵", "쌀캄파뉴", "포카치아샌드위치", "모구모구", "초코 모구모구"], "둔산(케익)": ["계절생크림1호", "계절생크림2호", "계절생크림3호", "강아지케이크", "곰돌이케이크", "망고밭", "블루베리케익", "키리쉬1호", "키리쉬2호", "키리쉬3호", "쇼콜라하트케익", "딸기밭", "크림치즈딸기타르트", "쌀로만든딸기밭", "미니망고", "쇼콜라테디", "크럼블레어", "망고케이크", "커피카라멜", "제리의 치즈케이크", "딸기몽블랑", "그래놀라요거트", "생체리초코케이크", "체리치즈(조각)", "피치요거트케이크", "요거! 귤 케이크", "미니! 귤 케이크", "무화과케이크", "초코쏙테디", "딸망밭", "쁘띠초코밭", "쌀과일밭", "모둠타르트", "미니피치", "샤인밭", "미니망고", "미니망고티라", "미니티라", "미니딸기티라", "눈사람", "고백하레"], "갤러리아(빵,파이1)": ["크랜베리롤치즈캄파뉴", "감자치아바타", "올리브치아바타", "쌀식빵", "우유식빵", "팡도미식빵", "공주알밤식빵", "모닝빵", "소금빵", "애플파이", "크로와상", "시나몬 브레드", "마늘홀릭", "어니언크림치즈", "몽블랑", "추억의맘모스빵", "커피번", "통밀식빵", "롱뽀드득 소시지", "햄치즈명란마요", "바질토마토", "단팥빵", "야채소세지빵", "파이만쥬", "에그타르트", "초코 마들렌", "우유 마들렌", "코코팡", "쌀꽈배기", "쪽파프리글", "우유 폭탄", "새우바질페스토치아바타", "치킨BBQ치아바타", "햄치즈 치아바타", "야끼소바", "에그소금빵", "앙버터소금빵", "할라피뇨/페페로니 프레첼", "무화과 치아바타", "소보로빵", "양파빵", "슈크림 브레산", "메론빵", "갈릭 베이컨", "올리브 베이글", "시금치 베이글", "블루베리 베이글"], "갤러리아(빵,파이2)": ["라구피자", "당근라페 샌드위치", "구름빵", "연탄빵", "옥수수빵", "명란바게트", "매콤칠리소세지", "무가당 쌀캄파뉴", "레몬시트롱", "딸기크로와상", "모구모구 화이트", "모구모구 초코", "두바이 쫀득 쿠키", "두바이 에그타르트", "땅콩 쿠키", "바통쿠키"], "갤러리아(케익)": ["계절생크림1호", "계절생크림2호", "키리쉬1호", "키리쉬2호", "딸기밭", "딸망밭", "쌀딸기밭", "블루베리", "초코밭테디", "쇼콜라하트", "미니망고티라미스", "미니티라미스", "미니딸기티라미스", "미니밤티라미스", "딸크치", "초코테디", "치즈테디", "홀케이크", "쁘띠케이크"]};
 
   /* ---------------- 순수 계산 헬퍼 ---------------- */
@@ -361,14 +383,589 @@
     });
   }
 
-  /* 모바일 가로 스크롤 분류 탭: 스크롤 가능 여부 · 오른쪽 끝 도달 여부 (페이드 힌트 제어용) */
-  function catPillsScrollState(strip) {
-    if (!strip || typeof strip.scrollWidth !== 'number' || typeof strip.clientWidth !== 'number') {
-      return { scrollable: false, atEnd: true };
+  /* 분류 바둑판 그리드: 6열 기준으로 마지막 줄 빈 칸 수 (2·3·6열 어디서든 직사각형 유지) */
+  function catGridFillers(count) {
+    var n = Number(count) || 0;
+    if (n <= 0) return 0;
+    var rem = n % 6;
+    return rem === 0 ? 0 : 6 - rem;
+  }
+
+  function uniqueList(list) {
+    var seen = {};
+    var out = [];
+    (list || []).forEach(function (x) {
+      if (seen[x]) return;
+      seen[x] = true;
+      out.push(x);
+    });
+    return out;
+  }
+
+  /* 셀 수량 값: 유한한 양수만 정수로 (기존 getCell과 같은 기준) */
+  function sanitizeCellValue(v) {
+    var n = Number(v);
+    if (!isFinite(n) || n <= 0) return 0;
+    return Math.floor(n);
+  }
+
+  /* inputData에서 유효한 YYYY-MM-DD 날짜 키만, 기간 [from, to] 안에서 정렬해 반환 */
+  function validDateKeys(inputData, from, to) {
+    if (!isObject(inputData)) return [];
+    return Object.keys(inputData).filter(function (k) {
+      if (!util.isValidDateString(k)) return false;
+      if (!isObject(inputData[k])) return false;
+      if (from && k < from) return false;
+      if (to && k > to) return false;
+      return true;
+    }).sort();
+  }
+
+  function prodDataDateRange(inputData) {
+    var keys = validDateKeys(inputData, '', '');
+    if (!keys.length) return null;
+    return { from: keys[0], to: keys[keys.length - 1] };
+  }
+
+  function monthRange(ym) {
+    var last = util.daysInMonth(ym);
+    return { from: ym + '-01', to: ym + '-' + util.pad2(last) };
+  }
+
+  /*
+   * 기간 프리셋 해석
+   *   today · 7d(오늘 포함 7일) · month(이번 달 1일~말일) · lastMonth(지난 달 1일~말일)
+   *   all(입력된 가장 이른 날 ~ 가장 늦은 날) · custom(직접 기간)
+   *   반환: { from, to, invalid? } — 직접 기간이 잘못되면 invalid 문구
+   */
+  function resolvePeriod(preset, opts) {
+    var o = opts || {};
+    var today = o.today || util.todayKST();
+    if (preset === 'today') return { from: today, to: today };
+    if (preset === '7d') return { from: shiftDate(today, -6), to: today };
+    if (preset === 'month') return monthRange(today.slice(0, 7));
+    if (preset === 'lastMonth') return monthRange(util.shiftMonth(today.slice(0, 7), -1));
+    if (preset === 'all') {
+      var range = prodDataDateRange(o.inputData);
+      return range || { from: '', to: '' };
     }
-    var max = strip.scrollWidth - strip.clientWidth;
-    var scrollable = max > 2;
-    return { scrollable: scrollable, atEnd: !scrollable || (strip.scrollLeft || 0) >= max - 2 };
+    if (preset === 'custom') {
+      var f = o.from || '', t = o.to || '';
+      if (!util.isValidDateString(f) || !util.isValidDateString(t)) {
+        return { from: f, to: t, invalid: '시작일과 종료일을 모두 선택해 주세요.' };
+      }
+      if (f > t) return { from: f, to: t, invalid: '종료일이 시작일보다 이전입니다.' };
+      return { from: f, to: t };
+    }
+    return { from: today, to: today };
+  }
+
+  function daysBetweenInclusive(a, b) {
+    if (!util.isValidDateString(a) || !util.isValidDateString(b) || a > b) return 0;
+    var pa = a.split('-'), pb = b.split('-');
+    var da = Date.UTC(Number(pa[0]), Number(pa[1]) - 1, Number(pa[2]));
+    var db = Date.UTC(Number(pb[0]), Number(pb[1]) - 1, Number(pb[2]));
+    return Math.floor((db - da) / 86400000) + 1;
+  }
+
+  /* prices[name] → 양수 판매가 (문자·잘못된 값은 0 = 단가 없음) */
+  function priceValue(prices, name) {
+    if (!isObject(prices)) return 0;
+    var n = Number(prices[name]);
+    if (!isFinite(n) || n <= 0) return 0;
+    return Math.round(n);
+  }
+
+  /* 입력 열 이름 → 지점 합계 버킷 (둔산점(토)는 둔산점에 합산) */
+  function storeForCol(col) {
+    if (COLS.indexOf(col) >= 0) return col;
+    if (col === '둔산점(토)') return '둔산점';
+    return '';
+  }
+
+  function fmtWon(n) {
+    return '₩' + fmtInt(n);
+  }
+
+  function shareText(part, whole) {
+    var p = Number(part) || 0, w = Number(whole) || 0;
+    if (w <= 0) return '0%';
+    return (Math.round((p / w) * 1000) / 10).toFixed(1) + '%';
+  }
+
+  /*
+   * 누적 집계 — 기존 productionDiary 앱 규칙과 동일
+   *   · 기간 내 날짜별 입력을 지점 7개 열(둔산점·갤러리아점·도안점·유성점·건양대점·둔곡점·포장실)로 합산
+   *   · 품목 행은 기간의 가장 이른 날짜 기준 유효 품목(getEffectiveItems)만, 합계 0인 품목은 제외
+   *   · 그 외 입력 열(둔산점(토)·생산·기타 등)과 잘못된 날짜 키는 집계하지 않음 (기존 규칙)
+   */
+  function computeAccum(params) {
+    var p = params || {};
+    var inputData = isObject(p.inputData) ? p.inputData : {};
+    var catData = isObject(p.catData) ? p.catData : {};
+    var category = p.category || '';
+    var dates = validDateKeys(inputData, p.from || '', p.to || '');
+    var allCats = getCategories(catData);
+    var targetCats = category ? [category] : allCats;
+    var sumMap = {};
+    var activeMap = {};
+
+    dates.forEach(function (d) {
+      var day = inputData[d];
+      if (!isObject(day)) return;
+      targetCats.forEach(function (cat) {
+        var prods = day[cat];
+        if (!isObject(prods)) return;
+        Object.keys(prods).forEach(function (name) {
+          var cell = prods[name];
+          if (!isObject(cell)) return;
+          var bucket = null;
+          for (var i = 0; i < COLS.length; i++) {
+            var col = COLS[i];
+            var n = sanitizeCellValue(cell[col]);
+            if (n > 0) {
+              if (!bucket) bucket = sumMap[cat + '|' + name] || (sumMap[cat + '|' + name] = {});
+              bucket[col] = (bucket[col] || 0) + n;
+              activeMap[d] = true;
+            }
+          }
+        });
+      });
+    });
+
+    var earliest = dates.length ? dates[0] : (p.from || '');
+    var storeTotals = {};
+    COLS.forEach(function (c) { storeTotals[c] = 0; });
+    var rows = [];
+    var total = 0;
+
+    targetCats.forEach(function (cat) {
+      var items = uniqueList(getEffectiveItems(catData, cat, earliest));
+      items.forEach(function (name) {
+        var bucket = sumMap[cat + '|' + name];
+        if (!bucket) return;
+        var values = [];
+        var rowTotal = 0;
+        COLS.forEach(function (col) {
+          var v = bucket[col] || 0;
+          values.push(v);
+          rowTotal += v;
+          storeTotals[col] += v;
+        });
+        if (rowTotal <= 0) return;
+        rows.push({ cat: cat, catLabel: getCatDisplayLabel(cat), name: name, values: values, total: rowTotal });
+        total += rowTotal;
+      });
+    });
+
+    return {
+      from: p.from || '', to: p.to || '',
+      dateCount: dates.length,
+      activeDays: Object.keys(activeMap).length,
+      rows: rows,
+      itemCount: rows.length,
+      total: total,
+      storeTotals: storeTotals
+    };
+  }
+
+  /* 누적 집계 표 정렬: key = total | name | cat | 'col:<열이름>' */
+  function sortAccumRows(rows, sort) {
+    var key = (sort && sort.key) || 'total';
+    var dir = (sort && sort.dir) < 0 ? -1 : 1;
+    var colIdx = key.indexOf('col:') === 0 ? COLS.indexOf(key.slice(4)) : -1;
+    return (rows || []).slice().sort(function (a, b) {
+      var av, bv;
+      if (colIdx >= 0) { av = a.values[colIdx]; bv = b.values[colIdx]; }
+      else if (key === 'name') { av = a.name; bv = b.name; }
+      else if (key === 'cat') { av = a.catLabel; bv = b.catLabel; }
+      else { av = a.total; bv = b.total; }
+      if (typeof av === 'string' || typeof bv === 'string') {
+        var cmp = String(av).localeCompare(String(bv), 'ko');
+        if (cmp !== 0) return cmp * dir;
+        return b.total - a.total;
+      }
+      if (av !== bv) return (av - bv) * dir;
+      return String(a.name).localeCompare(String(b.name), 'ko');
+    });
+  }
+
+  /*
+   * 결산 — 기존 productionDiary 앱 규칙과 동일
+   *   · 날짜별 유효 품목(getEffectiveItems(cat, 날짜))마다 그 분류의 입력 열(colsForCat: 포장실 · 둔산점(토) 포함)
+   *     합계 = 수량, 금액 = 수량 × prices[name] (판매가 없으면 0원 · 수량은 포함)
+   *   · 분류별 / 품목별(분류·품목) 합계와 지점별 요약(입력 열 기준, 둔산점(토) → 둔산점)을 함께 반환
+   */
+  function computeSettlement(params) {
+    var p = params || {};
+    var inputData = isObject(p.inputData) ? p.inputData : {};
+    var catData = isObject(p.catData) ? p.catData : {};
+    var prices = isObject(p.prices) ? p.prices : {};
+    var category = p.category || '';
+    var dates = validDateKeys(inputData, p.from || '', p.to || '');
+    var allCats = getCategories(catData);
+    var targetCats = category ? [category] : allCats;
+    var rowMap = {};
+    var rowOrder = [];
+    var storeQty = {};
+    var storeAmount = {};
+    COLS.forEach(function (c) { storeQty[c] = 0; storeAmount[c] = 0; });
+    var activeMap = {};
+
+    dates.forEach(function (d) {
+      var day = inputData[d];
+      if (!isObject(day)) return;
+      targetCats.forEach(function (cat) {
+        var prods = day[cat];
+        if (!isObject(prods)) return;
+        var known = {};
+        uniqueList(getEffectiveItems(catData, cat, d)).forEach(function (n) { known[n] = true; });
+        var cols = colsForCat(cat);
+        Object.keys(prods).forEach(function (name) {
+          if (!known[name]) return;
+          var cell = prods[name];
+          if (!isObject(cell)) return;
+          var qty = 0;
+          var byStore = {};
+          cols.forEach(function (col) {
+            var n = sanitizeCellValue(cell[col]);
+            if (n <= 0) return;
+            qty += n;
+            var store = storeForCol(col);
+            if (store) byStore[store] = (byStore[store] || 0) + n;
+          });
+          if (qty <= 0) return;
+          activeMap[d] = true;
+          var price = priceValue(prices, name);
+          var key = cat + '|' + name;
+          var row = rowMap[key];
+          if (!row) {
+            row = rowMap[key] = { cat: cat, catLabel: getCatDisplayLabel(cat), name: name, price: price, hasPrice: price > 0, qty: 0, amount: 0 };
+            rowOrder.push(key);
+          }
+          row.qty += qty;
+          row.amount += qty * price;
+          Object.keys(byStore).forEach(function (store) {
+            storeQty[store] += byStore[store];
+            storeAmount[store] += byStore[store] * price;
+          });
+        });
+      });
+    });
+
+    var rows = rowOrder.map(function (k) { return rowMap[k]; });
+    var buckets = {};
+    var totalQty = 0, totalAmount = 0, noPriceCount = 0, noPriceQty = 0;
+    rows.forEach(function (r) {
+      var b = buckets[r.cat];
+      if (!b) {
+        b = buckets[r.cat] = { cat: r.cat, catLabel: r.catLabel, qty: 0, amount: 0, itemCount: 0, noPriceCount: 0, noPriceQty: 0 };
+      }
+      b.qty += r.qty;
+      b.amount += r.amount;
+      b.itemCount += 1;
+      totalQty += r.qty;
+      totalAmount += r.amount;
+      if (!r.hasPrice) {
+        b.noPriceCount += 1;
+        b.noPriceQty += r.qty;
+        noPriceCount += 1;
+        noPriceQty += r.qty;
+      }
+    });
+    var cats = targetCats.map(function (c) { return buckets[c]; }).filter(function (x) { return !!x; });
+
+    return {
+      from: p.from || '', to: p.to || '',
+      dateCount: dates.length,
+      activeDays: Object.keys(activeMap).length,
+      rows: rows,
+      cats: cats,
+      storeQty: storeQty,
+      storeAmount: storeAmount,
+      totalQty: totalQty,
+      totalAmount: totalAmount,
+      noPriceCount: noPriceCount,
+      noPriceQty: noPriceQty
+    };
+  }
+
+  /* 결산 품목 표 정렬: key = cat | name | price | qty | amount */
+  function sortSettleRows(rows, sort) {
+    var key = (sort && sort.key) || 'amount';
+    var dir = (sort && sort.dir) < 0 ? -1 : 1;
+    return (rows || []).slice().sort(function (a, b) {
+      var av, bv;
+      if (key === 'name') { av = a.name; bv = b.name; }
+      else if (key === 'cat') { av = a.catLabel; bv = b.catLabel; }
+      else if (key === 'price') { av = a.price; bv = b.price; }
+      else if (key === 'qty') { av = a.qty; bv = b.qty; }
+      else { av = a.amount; bv = b.amount; }
+      if (typeof av === 'string' || typeof bv === 'string') {
+        var cmp = String(av).localeCompare(String(bv), 'ko');
+        if (cmp !== 0) return cmp * dir;
+        return b.amount - a.amount;
+      }
+      if (av !== bv) return (av - bv) * dir;
+      return String(a.name).localeCompare(String(b.name), 'ko');
+    });
+  }
+
+  /* 저장 기록 필터: 날짜 · 분류 · 검색어(분류명 · 날짜 · 저장 시각) */
+  function filterRecords(records, params) {
+    var p = params || {};
+    var list = normalizeRecords(records).slice();
+    list.sort(function (a, b) { return (Number(b && b.ts) || 0) - (Number(a && a.ts) || 0); });
+    var date = p.date || '';
+    var category = p.category || '';
+    var q = String(p.search || '').trim().toLowerCase();
+    return list.filter(function (r) {
+      if (date && String(r.date || '') !== date) return false;
+      if (category && String(r.cat || '') !== category) return false;
+      if (q) {
+        var hay = [String(r.date || ''), String(r.cat || ''), getCatDisplayLabel(r.cat || ''), util.formatDateTime(r.ts)].join(' ').toLowerCase();
+        if (hay.indexOf(q) < 0) return false;
+      }
+      return true;
+    });
+  }
+
+  /* records에 등장하는 분류를 분류 순서대로 반환 (필터 드롭다운용) */
+  function recordCategories(records, catData) {
+    var have = {};
+    normalizeRecords(records).forEach(function (r) { if (r.cat) have[r.cat] = true; });
+    var order = getCategories(catData);
+    var out = order.filter(function (c) { return have[c]; });
+    Object.keys(have).filter(function (c) { return order.indexOf(c) < 0; })
+      .sort(function (a, b) { return String(a).localeCompare(String(b), 'ko'); })
+      .forEach(function (c) { out.push(c); });
+    return out;
+  }
+
+  /* ---------- CSV ---------- */
+
+  function csvCell(value) {
+    var s = String(value === null || value === undefined ? '' : value);
+    if (s.indexOf('"') >= 0 || s.indexOf(',') >= 0 || s.indexOf('\n') >= 0 || s.indexOf('\r') >= 0) {
+      return '"' + s.replace(/"/g, '""') + '"';
+    }
+    return s;
+  }
+
+  /* 행 배열 → UTF-8 BOM 포함 CSV 문자열 (엑셀에서 한글 안 깨짐) */
+  function buildCsv(rows) {
+    return '\uFEFF' + (rows || []).map(function (r) { return r.map(csvCell).join(','); }).join('\r\n') + '\r\n';
+  }
+
+  function sanitizeFilename(s) {
+    return String(s || '').replace(/[\\/:*?"<>|]/g, '_').replace(/\s+/g, ' ').trim();
+  }
+
+  function buildAccumCsvRows(result) {
+    var rows = [['분류', '품목'].concat(COLS).concat(['합계'])];
+    (result && result.rows ? result.rows : []).forEach(function (r) {
+      rows.push([r.catLabel, r.name].concat(r.values).concat([r.total]));
+    });
+    return rows;
+  }
+
+  function buildSettleCsvRows(result) {
+    var rows = [['분류', '품목', '단가', '수량', '금액', '비고']];
+    (result && result.rows ? result.rows : []).forEach(function (r) {
+      rows.push([r.catLabel, r.name, r.hasPrice ? r.price : '', r.qty, r.amount, r.hasPrice ? '' : '단가 없음']);
+    });
+    rows.push([]);
+    rows.push(['[분류별 결산]', '분류', '수량', '금액', '단가 미등록']);
+    rows.push(['', '', '', '', '']);
+    (result && result.cats ? result.cats : []).forEach(function (c) {
+      rows.push(['', c.catLabel, c.qty, c.amount, c.noPriceCount]);
+    });
+    rows.push([]);
+    rows.push(['[지점별 결산]', '지점', '수량', '금액']);
+    COLS.forEach(function (col) {
+      rows.push(['', col, (result && result.storeQty ? result.storeQty[col] : 0) || 0, (result && result.storeAmount ? result.storeAmount[col] : 0) || 0]);
+    });
+    rows.push(['[합계]', '', '', (result && result.totalAmount) || 0]);
+    return rows;
+  }
+
+  /*
+   * 일일 입력 표 CSV 행: 날짜 · 분류 · 제품명 · 판매가 · (분류별 입력 열) · 합계 · 메모
+   *   params.priceOf(name)가 있으면 그 판매가를, 없으면 params.prices[name]를 사용
+   */
+  function buildDailyCsvRows(params) {
+    var p = params || {};
+    var cat = p.category;
+    var cols = colsForCat(cat);
+    var items = uniqueList(getEffectiveItems(p.catData, cat, p.date));
+    var rows = [['날짜', '분류', '제품명', '판매가'].concat(cols).concat(['합계', '메모'])];
+    items.forEach(function (name) {
+      var total = 0;
+      var vals = cols.map(function (col) {
+        var v = getCell(p.draftDay, cat, name, col);
+        total += v;
+        return v;
+      });
+      var price = typeof p.priceOf === 'function' ? Number(p.priceOf(name)) || 0 : priceValue(p.prices, name);
+      var memoKey = cat + '__' + name;
+      var memo = (p.draftMemos && typeof p.draftMemos[memoKey] === 'string') ? p.draftMemos[memoKey].trim() : '';
+      rows.push([p.date, getCatDisplayLabel(cat), name, price > 0 ? price : ''].concat(vals).concat([total, memo]));
+    });
+    return rows;
+  }
+
+  /* ---------- 목록·항목 수정 (catData · prices 최소 patch) ---------- */
+
+  function parsePriceInput(v) {
+    if (v === null || v === undefined) return { ok: true, value: 0 };
+    var s = String(v).trim().replace(/,/g, '');
+    if (!s) return { ok: true, value: 0 };
+    var n = Number(s);
+    if (!isFinite(n) || n < 0) return { ok: false, value: 0 };
+    n = Math.floor(n);
+    return { ok: true, value: n > 0 ? n : 0 };
+  }
+
+  /* 현재 분류의 항목/판매가 드래프트 시작값 */
+  function buildItemsDraft(catData, prices, cat) {
+    var items = uniqueList(Array.isArray(catData && catData[cat]) ? catData[cat] : []);
+    return items.map(function (name) {
+      var p = priceValue(prices, name);
+      return { originalName: name, name: name, price: p > 0 ? String(p) : '' };
+    });
+  }
+
+  /*
+   * 드래프트 → 저장 patch
+   *   · 항목 추가/이름 변경/삭제/판매가 수정을 catData/<분류> · catData/_deletedItems/<분류> · prices/<품목>
+   *     경로의 최소 patch로 구성 (삭제는 { name, deletedFrom: dateKey } 이력 보존)
+   *   · 경로에 쓸 수 없는 문자가 있으면 전체 catData / prices 개체로 대체
+   */
+  function buildItemsPatch(params) {
+    var p = params || {};
+    var cat = String(p.cat || '');
+    var catData = isObject(p.catData) ? p.catData : {};
+    var prices = isObject(p.prices) ? p.prices : {};
+    var draft = Array.isArray(p.draft) ? p.draft : [];
+    var origList = Array.isArray(catData[cat]) ? catData[cat].slice() : [];
+    var origUnique = uniqueList(origList);
+    var errors = [];
+    var newItems = [];
+    var seen = {};
+    var rowsNorm = [];
+
+    draft.forEach(function (row, i) {
+      var name = row && row.name !== undefined ? String(row.name).trim() : '';
+      if (!name) { errors.push((i + 1) + '번째 항목의 제품명이 비어 있습니다.'); return; }
+      if (seen[name]) { errors.push('제품명이 중복됩니다: ' + name); return; }
+      var parsed = parsePriceInput(row ? row.price : '');
+      if (!parsed.ok) { errors.push('“' + name + '”의 판매가는 숫자로 입력해 주세요.'); return; }
+      seen[name] = true;
+      newItems.push(name);
+      rowsNorm.push({ originalName: row && row.originalName ? String(row.originalName) : '', name: name, price: parsed.value });
+    });
+
+    if (errors.length) {
+      return { ok: false, errors: errors, updates: {}, changeCount: 0, summary: [], newItems: [], nextCatData: catData, nextPrices: prices, priceChanged: false, listChanged: false, removedCount: 0 };
+    }
+
+    var nextPrices = clone(prices);
+    var priceChanged = false;
+    var summary = [];
+    var addedRows = 0;
+    /* 원래 있던 이름 중 이번 드래프트에 그대로 남아 있는 것(이름 변경 포함) → 삭제로 보지 않음 */
+    var keptOriginal = {};
+    rowsNorm.forEach(function (row) { if (row.originalName) keptOriginal[row.originalName] = true; });
+
+    rowsNorm.forEach(function (row) {
+      var name = row.name, orig = row.originalName, price = row.price;
+      var origPrice = orig ? priceValue(prices, orig) : 0;
+      if (orig && orig !== name) {
+        if (origPrice > 0 && nextPrices[orig] !== undefined) { delete nextPrices[orig]; priceChanged = true; }
+        if (price > 0) { nextPrices[name] = price; priceChanged = true; }
+        else if (nextPrices[name] !== undefined && priceValue(nextPrices, name) > 0) { delete nextPrices[name]; priceChanged = true; }
+        summary.push('이름 변경 · ' + orig + ' → ' + name + (price > 0 ? ' (' + fmtInt(price) + '원)' : ''));
+      } else if (orig) {
+        if (price !== origPrice) {
+          if (price > 0) nextPrices[name] = price; else delete nextPrices[name];
+          priceChanged = true;
+          summary.push(price > 0 ? ('판매가 수정 · ' + name + ' ' + fmtInt(price) + '원') : ('판매가 삭제 · ' + name));
+        }
+      } else {
+        addedRows += 1;
+        if (price > 0) { nextPrices[name] = price; priceChanged = true; }
+        summary.push('항목 추가 · ' + name + (price > 0 ? ' (' + fmtInt(price) + '원)' : ''));
+      }
+    });
+
+    var removed = origUnique.filter(function (n) { return !keptOriginal[n]; });
+    var listChanged = JSON.stringify(origList) !== JSON.stringify(newItems);
+    var nextCatData = clone(catData);
+    var updates = {};
+    var catSafe = !PATH_UNSAFE.test(cat);
+
+    if (listChanged) {
+      nextCatData[cat] = newItems.slice();
+      if (!addedRows && !removed.length && origList.length > newItems.length) {
+        summary.push('목록 정리 · 중복 항목 정리 (' + origList.length + ' → ' + newItems.length + '개)');
+      }
+    }
+
+    if (removed.length) {
+      var delSrc = (nextCatData._deletedItems && Array.isArray(nextCatData._deletedItems[cat])) ? clone(nextCatData._deletedItems[cat]) : [];
+      var delNames = {};
+      delSrc.forEach(function (d) { if (d && d.name) delNames[d.name] = true; });
+      var dateKey = util.isValidDateString(p.dateKey) ? p.dateKey : util.todayKST();
+      removed.forEach(function (n) {
+        if (!delNames[n]) {
+          delSrc.push({ name: n, deletedFrom: dateKey });
+          delNames[n] = true;
+        }
+        summary.push('항목 삭제 · ' + n + ' (삭제일 ' + dateKey + ' 기록 보존)');
+      });
+      nextCatData._deletedItems = isObject(nextCatData._deletedItems) ? nextCatData._deletedItems : {};
+      nextCatData._deletedItems[cat] = delSrc;
+      if (catSafe) updates['catData/_deletedItems/' + cat] = delSrc;
+    }
+
+    if (listChanged) {
+      if (catSafe) updates['catData/' + cat] = newItems.slice();
+      else updates['catData'] = nextCatData;
+    }
+
+    if (priceChanged) {
+      var priceUpdates = {};
+      var badPriceKey = false;
+      var allKeys = {};
+      Object.keys(prices).forEach(function (k) { allKeys[k] = true; });
+      Object.keys(nextPrices).forEach(function (k) { allKeys[k] = true; });
+      Object.keys(allKeys).forEach(function (k) {
+        var before = priceValue(prices, k);
+        var after = priceValue(nextPrices, k);
+        if (before === after) return;
+        if (PATH_UNSAFE.test(k)) { badPriceKey = true; return; }
+        priceUpdates[k] = after > 0 ? after : null;
+      });
+      if (badPriceKey) {
+        updates['prices'] = nextPrices;
+      } else {
+        Object.keys(priceUpdates).forEach(function (k) { updates['prices/' + k] = priceUpdates[k]; });
+      }
+    }
+
+    return {
+      ok: true,
+      errors: [],
+      updates: updates,
+      changeCount: summary.length,
+      summary: summary,
+      newItems: newItems,
+      nextCatData: nextCatData,
+      nextPrices: nextPrices,
+      priceChanged: priceChanged,
+      listChanged: listChanged,
+      removedCount: removed.length
+    };
   }
 
   /* ---------------- 뷰 ---------------- */
@@ -377,6 +974,7 @@
     var today = util.todayKST();
 
     var state = {
+      tab: 'daily',
       date: today,
       category: '',
       search: '',
@@ -398,6 +996,24 @@
       catalogError: '',
       memoKey: '',
       memoTargetName: '',
+      /* 누적 집계 탭 */
+      accum: { preset: 'month', customFrom: '', customTo: '', category: '', search: '', sort: { key: 'total', dir: -1 } },
+      /* 결산 탭 */
+      settle: { preset: 'month', customFrom: '', customTo: '', category: '', sort: { key: 'amount', dir: -1 } },
+      /* 저장 기록 탭 */
+      rec: { date: '', category: '', search: '' },
+      /* 예전 생산일지 저장소 전체 데이터 캐시 (읽기 전용 · 누적 집계/결산용) */
+      legacyFull: null,
+      legacyFullLoading: false,
+      legacyFullError: '',
+      dataRev: 0,
+      accumMemo: null,
+      settleMemo: null,
+      /* 목록·항목 수정 모달 */
+      itemsCat: '',
+      itemsDraft: null,
+      itemsModalError: '',
+      itemsSaving: false,
       destroyed: false
     };
 
@@ -414,35 +1030,96 @@
         '</div>' +
         '<div class="page-actions" id="prod-head-action"></div>' +
       '</div>' +
-      '<div id="prod-kpis" class="kpi-grid" aria-live="polite"></div>' +
-      '<section class="card data-card">' +
-        '<div class="data-card-head" id="prod-toolbar"></div>' +
-        '<div id="prod-banners" class="banner-wrap"></div>' +
-        '<div id="prod-table"></div>' +
-        '<div class="data-table-foot" id="prod-foot"></div>' +
-      '</section>' +
-      '<div id="prod-actionbar"></div>' +
-      '<section class="card records-card">' +
-        '<header class="card-head">' +
-          '<div><h3>최근 저장 기록</h3><p class="hint">저장 버튼을 누를 때마다 기록이 1건씩 남습니다. 최신 100건까지 보관됩니다.</p></div>' +
-          '<span class="count" id="prod-records-count">0건</span>' +
-        '</header>' +
-        '<div id="prod-records"></div>' +
-      '</section>' +
+      '<div id="prod-tabs" class="prod-tabs" role="tablist" aria-label="생산일지 화면"></div>' +
+      '<div id="prod-panel-daily" class="prod-panel" role="tabpanel" aria-labelledby="prod-tab-daily">' +
+        '<div id="prod-kpis" class="kpi-grid" aria-live="polite"></div>' +
+        '<section class="card data-card">' +
+          '<div class="data-card-head" id="prod-toolbar"></div>' +
+          '<div id="prod-banners" class="banner-wrap"></div>' +
+          '<div id="prod-table"></div>' +
+          '<div class="data-table-foot" id="prod-foot"></div>' +
+        '</section>' +
+        '<div id="prod-actionbar"></div>' +
+      '</div>' +
+      '<div id="prod-panel-accum" class="prod-panel" role="tabpanel" aria-labelledby="prod-tab-accum" hidden>' +
+        '<div id="prod-accum-bar"></div>' +
+        '<div id="prod-accum-kpis" class="kpi-grid kpi-grid-3" aria-live="polite"></div>' +
+        '<div id="prod-accum-stores"></div>' +
+        '<section class="card data-card">' +
+          '<div class="data-card-head prod-agg-head">' +
+            '<div class="data-card-title">' +
+              '<div><h3>품목별 합계</h3><p id="prod-accum-sub" class="hint"></p></div>' +
+              '<button type="button" class="btn btn-sm" data-prod-action="accum-csv">↓ CSV 다운로드</button>' +
+            '</div>' +
+          '</div>' +
+          '<div id="prod-accum-table"></div>' +
+        '</section>' +
+      '</div>' +
+      '<div id="prod-panel-settle" class="prod-panel" role="tabpanel" aria-labelledby="prod-tab-settle" hidden>' +
+        '<div id="prod-settle-bar"></div>' +
+        '<div id="prod-settle-kpis" class="kpi-grid kpi-grid-3" aria-live="polite"></div>' +
+        '<div id="prod-settle-stores"></div>' +
+        '<section class="card data-card">' +
+          '<div class="data-card-head prod-agg-head">' +
+            '<div class="data-card-title">' +
+              '<div><h3>분류별 결산</h3><p id="prod-settle-cat-sub" class="hint"></p></div>' +
+            '</div>' +
+          '</div>' +
+          '<div id="prod-settle-cats"></div>' +
+        '</section>' +
+        '<section class="card data-card">' +
+          '<div class="data-card-head prod-agg-head">' +
+            '<div class="data-card-title">' +
+              '<div><h3>품목별 결산</h3><p id="prod-settle-item-sub" class="hint"></p></div>' +
+              '<button type="button" class="btn btn-sm" data-prod-action="settle-csv">↓ 결산 CSV 다운로드</button>' +
+            '</div>' +
+          '</div>' +
+          '<div id="prod-settle-items"></div>' +
+        '</section>' +
+      '</div>' +
+      '<div id="prod-panel-records" class="prod-panel" role="tabpanel" aria-labelledby="prod-tab-records" hidden>' +
+        '<div id="prod-rec-bar"></div>' +
+        '<section class="card data-card">' +
+          '<div class="data-card-head prod-agg-head">' +
+            '<div class="data-card-title">' +
+              '<div><h3>전체 저장 기록</h3><p id="prod-rec-sub" class="hint"></p></div>' +
+              '<span class="count" id="prod-rec-count">0건</span>' +
+            '</div>' +
+          '</div>' +
+          '<div id="prod-rec-table"></div>' +
+        '</section>' +
+      '</div>' +
       '<dialog id="prod-memo-dialog" class="ws-dialog" aria-label="메모 입력"></dialog>' +
-      '<dialog id="prod-product-dialog" class="ws-dialog product-dialog" aria-label="제품 정보"></dialog>';
+      '<dialog id="prod-product-dialog" class="ws-dialog product-dialog" aria-label="제품 정보"></dialog>' +
+      '<dialog id="prod-items-dialog" class="ws-dialog items-dialog" aria-label="목록·항목 수정"></dialog>';
 
     var headHost = container.querySelector('#prod-head-action');
+    var tabsHost = container.querySelector('#prod-tabs');
     var kpiHost = container.querySelector('#prod-kpis');
     var toolbarHost = container.querySelector('#prod-toolbar');
     var bannerHost = container.querySelector('#prod-banners');
     var tableHost = container.querySelector('#prod-table');
     var footHost = container.querySelector('#prod-foot');
     var actionBarHost = container.querySelector('#prod-actionbar');
-    var recordsHost = container.querySelector('#prod-records');
-    var recordsCountHost = container.querySelector('#prod-records-count');
+    var accumBarHost = container.querySelector('#prod-accum-bar');
+    var accumKpiHost = container.querySelector('#prod-accum-kpis');
+    var accumStoresHost = container.querySelector('#prod-accum-stores');
+    var accumSubHost = container.querySelector('#prod-accum-sub');
+    var accumTableHost = container.querySelector('#prod-accum-table');
+    var settleBarHost = container.querySelector('#prod-settle-bar');
+    var settleKpiHost = container.querySelector('#prod-settle-kpis');
+    var settleStoresHost = container.querySelector('#prod-settle-stores');
+    var settleCatSubHost = container.querySelector('#prod-settle-cat-sub');
+    var settleItemSubHost = container.querySelector('#prod-settle-item-sub');
+    var settleCatsHost = container.querySelector('#prod-settle-cats');
+    var settleItemsHost = container.querySelector('#prod-settle-items');
+    var recBarHost = container.querySelector('#prod-rec-bar');
+    var recSubHost = container.querySelector('#prod-rec-sub');
+    var recCountHost = container.querySelector('#prod-rec-count');
+    var recTableHost = container.querySelector('#prod-rec-table');
     var memoDialog = container.querySelector('#prod-memo-dialog');
     var productDialog = container.querySelector('#prod-product-dialog');
+    var itemsDialog = container.querySelector('#prod-items-dialog');
 
     function isReadOnly() {
       if (state.date === util.todayKST()) return false;
@@ -718,22 +1395,30 @@
       var cat = ensureCategory();
       var cats = currentCategories();
       var status = saveStateInfo();
-      var pills = cats.map(function (c) {
+      var cells = cats.map(function (c) {
         var active = c === cat;
         var stats = computeCategoryStats(state.data.catData, state.draftDay, c, state.date);
-        return '<button type="button" class="cat-pill' + (active ? ' is-active' : '') + '" role="tab" aria-selected="' + (active ? 'true' : 'false') + '" data-prod-action="category" data-category="' + esc(c) + '">' +
-          esc(getCatDisplayLabel(c)) + '<span class="pill-count">' + stats.filled + '</span></button>';
+        return '<button type="button" class="cat-grid-cell' + (active ? ' is-active' : '') + '" role="tab" aria-selected="' + (active ? 'true' : 'false') + '" data-prod-action="category" data-category="' + esc(c) + '" title="' + esc(getCatDisplayLabel(c) + ' · 입력 품목 ' + stats.filled + ' / ' + stats.itemCount) + '">' +
+          '<span class="cat-grid-name">' + esc(getCatDisplayLabel(c)) + '</span>' +
+          '<span class="cat-grid-count">' + stats.filled + '</span></button>';
       }).join('');
+      var fillers = '';
+      var fillerCount = catGridFillers(cats.length);
+      for (var f = 0; f < fillerCount; f++) fillers += '<span class="cat-grid-filler" aria-hidden="true"></span>';
 
       toolbarHost.innerHTML =
-        '<div class="data-card-title">' +
+        '<div class="data-card-title prod-table-head">' +
           '<div>' +
-            '<h3>' + esc(getCatDisplayLabel(cat)) + '</h3>' +
+            '<h3 class="prod-table-title">수량 입력 <small>(단위: 개)</small></h3>' +
             '<p>' + (state.source === 'legacy'
               ? '예전 생산일지 저장소에서 불러온 기록입니다.'
-              : '일자와 분류를 고르고 지점별 수량을 입력하세요.') + '</p>' +
+              : '현재 분류 · ' + esc(getCatDisplayLabel(cat))) + '</p>' +
           '</div>' +
-          '<span class="status-badge ' + badgeClass(status.kind) + '"><span class="status-dot ' + dotClass(status.kind) + '"></span>' + esc(status.text) + '</span>' +
+          '<div class="prod-head-actions">' +
+            '<button type="button" class="btn btn-sm" data-prod-action="edit-items">목록·항목 수정</button>' +
+            '<button type="button" class="btn btn-sm" data-prod-action="export-daily-csv">↓ CSV(엑셀)</button>' +
+            '<span class="status-badge ' + badgeClass(status.kind) + '"><span class="status-dot ' + dotClass(status.kind) + '"></span>' + esc(status.text) + '</span>' +
+          '</div>' +
         '</div>' +
         '<div class="ws-toolbar">' +
           '<div class="ws-toolbar-group">' +
@@ -750,27 +1435,11 @@
             '</label>' +
           '</div>' +
         '</div>' +
-        '<div class="cat-pills-wrap"><div class="cat-pills" role="tablist" aria-label="생산 분류 선택">' + pills + '</div></div>' +
+        '<div class="cat-grid-wrap">' +
+          '<p class="cat-grid-hint">분류 선택 — 칸을 클릭하면 해당 분류 품목만 표시됩니다</p>' +
+          '<div class="cat-grid" role="tablist" aria-label="생산 분류 선택">' + cells + fillers + '</div>' +
+        '</div>' +
         '<div id="prod-preview-strip" class="preview-strip" hidden></div>';
-      syncCatPillOverflow();
-    }
-
-    function syncCatPillOverflow() {
-      var wrap = toolbarHost.querySelector('.cat-pills-wrap');
-      var strip = toolbarHost.querySelector('.cat-pills');
-      if (!wrap || !strip || !wrap.classList) return;
-      function update() {
-        var s = catPillsScrollState(strip);
-        wrap.classList.toggle('is-scrollable', s.scrollable);
-        wrap.classList.toggle('is-at-end', s.atEnd);
-      }
-      if (strip.addEventListener) strip.addEventListener('scroll', update, { passive: true });
-      update();
-    }
-
-    function handleResize() {
-      if (state.destroyed) return;
-      syncCatPillOverflow();
     }
 
     function renderBanners() {
@@ -891,7 +1560,7 @@
 
     function renderFoot() {
       footHost.innerHTML =
-        '<span>저장하면 이 날짜의 수량 · 메모 · 기록 1건 · 누적 저장 횟수가 함께 저장됩니다. 오늘 날짜 이외는 관리자 잠금 해제 후 수정됩니다.</span>' +
+        '<span>저장하면 이 날짜의 수량 · 메모 · 기록 1건 · 누적 저장 횟수가 함께 저장됩니다. 전체 저장 기록은 <strong>저장 기록</strong> 탭에서 볼 수 있습니다.</span>' +
         '<a class="link-quiet" href="' + esc(cfg.mainPortalUrl) + '" target="_blank" rel="noopener noreferrer">기존 운영 포털 열기 ↗</a>';
     }
 
@@ -917,44 +1586,768 @@
         '</div>';
     }
 
-    function renderRecords() {
-      var records = normalizeRecords(state.data.records).slice().sort(function (a, b) {
-        return (Number(b && b.ts) || 0) - (Number(a && a.ts) || 0);
+    /* ---------- 누적 집계 · 결산 · 저장 기록 탭 ---------- */
+
+    function aggInputData() {
+      if (state.source === 'legacy') {
+        return (state.legacyFull && isObject(state.legacyFull.inputData)) ? state.legacyFull.inputData : {};
+      }
+      return isObject(state.data.inputData) ? state.data.inputData : {};
+    }
+
+    function aggPending() {
+      return state.source === 'legacy' && !state.legacyFull;
+    }
+
+    function ensureLegacyFull() {
+      if (state.source !== 'legacy' || state.legacyFull || state.legacyFullLoading) return;
+      state.legacyFullLoading = true;
+      state.legacyFullError = '';
+      fetchJson(LEGACY_FULL_URL).then(function (full) {
+        if (state.destroyed) return;
+        state.legacyFullLoading = false;
+        state.legacyFull = isObject(full) ? full : {};
+        state.dataRev = (state.dataRev || 0) + 1;
+        if (state.tab === 'accum' || state.tab === 'settle') renderAll();
+      }).catch(function (err) {
+        if (state.destroyed) return;
+        state.legacyFullLoading = false;
+        state.legacyFullError = '전체 생산 기록(예전 생산일지 저장소)을 불러오지 못했습니다. ' + (err && err.message ? err.message : '연결 상태를 확인해 주세요.');
+        if (state.tab === 'accum' || state.tab === 'settle') renderAll();
       });
-      if (recordsCountHost) recordsCountHost.textContent = records.length + '건';
-      if (!records.length) {
-        recordsHost.innerHTML = '<div class="empty">아직 저장된 기록이 없습니다.</div>';
+    }
+
+    function currentPeriod(cfg) {
+      return resolvePeriod(cfg.preset, {
+        today: util.todayKST(),
+        inputData: aggInputData(),
+        from: cfg.customFrom,
+        to: cfg.customTo
+      });
+    }
+
+    /* 집계 결과 메모 (검색어 입력·탭 재렌더링마다 전체 기간을 다시 계산하지 않도록) */
+    function accumResultFor(period) {
+      var key = [state.source, state.dataRev || 0, period.from, period.to, state.accum.category].join('|');
+      if (state.accumMemo && state.accumMemo.key === key) return state.accumMemo.result;
+      var result = computeAccum({
+        inputData: aggInputData(),
+        catData: state.data.catData,
+        from: period.from, to: period.to,
+        category: state.accum.category
+      });
+      state.accumMemo = { key: key, result: result };
+      return result;
+    }
+
+    function settleResultFor(period) {
+      var key = [state.source, state.dataRev || 0, period.from, period.to, state.settle.category].join('|');
+      if (state.settleMemo && state.settleMemo.key === key) return state.settleMemo.result;
+      var result = computeSettlement({
+        inputData: aggInputData(),
+        catData: state.data.catData,
+        prices: state.data.prices,
+        from: period.from, to: period.to,
+        category: state.settle.category
+      });
+      state.settleMemo = { key: key, result: result };
+      return result;
+    }
+
+    function setPreset(prefix, preset) {
+      if (!preset) return;
+      var cfg = prefix === 'accum' ? state.accum : state.settle;
+      if (preset === 'custom' && cfg.preset !== 'custom') {
+        var prev = currentPeriod(cfg);
+        cfg.customFrom = (prev && !prev.invalid && prev.from) ? prev.from : (cfg.customFrom || '');
+        cfg.customTo = (prev && !prev.invalid && prev.to) ? prev.to : (cfg.customTo || '');
+      }
+      cfg.preset = preset;
+      if (prefix === 'accum') renderAccumTab(); else renderSettleTab();
+    }
+
+    function toggleSort(prefix, key) {
+      if (!key) return;
+      var cfg = prefix === 'accum' ? state.accum : state.settle;
+      if (cfg.sort && cfg.sort.key === key) cfg.sort.dir = cfg.sort.dir < 0 ? 1 : -1;
+      else cfg.sort = { key: key, dir: (key === 'cat' || key === 'name') ? 1 : -1 };
+      if (prefix === 'accum') renderAccumResults(); else renderSettleResults();
+    }
+
+    function catSelectHtml(selected) {
+      var cats = getCategories(state.data.catData);
+      var opts = '<option value="">전체 분류</option>';
+      cats.forEach(function (c) {
+        opts += '<option value="' + esc(c) + '"' + (selected === c ? ' selected' : '') + '>' + esc(getCatDisplayLabel(c)) + '</option>';
+      });
+      return opts;
+    }
+
+    function periodBarHtml(prefix, cfg, period) {
+      var custom = cfg.preset === 'custom';
+      var pills = PERIOD_PRESETS.map(function (p) {
+        return '<button type="button" class="pill' + (cfg.preset === p.key ? ' is-active' : '') + '" data-prod-action="' + prefix + '-preset" data-preset="' + p.key + '">' + esc(p.label) + '</button>';
+      }).join('');
+      var rangeText = '기간 없음';
+      if (period.invalid) rangeText = '기간 확인 필요';
+      else if (period.from && period.to) {
+        rangeText = (period.from === period.to ? period.from : period.from + ' ~ ' + period.to) +
+          ' · ' + daysBetweenInclusive(period.from, period.to) + '일';
+      }
+      return '<div class="prod-bar-row">' +
+          '<div class="pill-group" role="group" aria-label="기간 선택">' + pills + '</div>' +
+          (custom
+            ? '<div class="prod-custom-range">' +
+                '<input type="date" class="date-input" data-prod-' + prefix + '-from value="' + esc(cfg.customFrom || '') + '" aria-label="시작일">' +
+                '<span class="date-sep">~</span>' +
+                '<input type="date" class="date-input" data-prod-' + prefix + '-to value="' + esc(cfg.customTo || '') + '" aria-label="종료일">' +
+              '</div>'
+            : '') +
+          '<span class="prod-period-label">' + esc(rangeText) + '</span>' +
+        '</div>' +
+        (period.invalid ? '<p class="prod-inline-warn" role="alert">' + esc(period.invalid) + '</p>' : '');
+    }
+
+    function storeCardsHtml(opts) {
+      var o = opts || {};
+      return '<div class="prod-store-cards">' + COLS.map(function (col) {
+        var q = Number(o.qty && o.qty[col]) || 0;
+        var a = Number(o.amount && o.amount[col]) || 0;
+        var big, small;
+        if (o.mode === 'amount') {
+          big = fmtWon(a);
+          small = fmtInt(q) + '개' + (o.grandAmount > 0 ? (' · ' + shareText(a, o.grandAmount)) : '');
+        } else {
+          big = fmtInt(q) + ' 개';
+          small = '총합의 ' + shareText(q, o.grandQty);
+        }
+        return '<div class="prod-store-card' + (col === '포장실' ? ' is-pack' : '') + '">' +
+          '<span class="prod-store-name">' + esc(STORE_SHORT[col] || col) + '</span>' +
+          '<strong class="prod-store-value' + (o.mode === 'amount' ? ' is-amount' : '') + '">' + esc(big) + '</strong>' +
+          '<span class="prod-store-sub">' + esc(small) + '</span>' +
+        '</div>';
+      }).join('') + '</div>';
+    }
+
+    /* --- 누적 집계 --- */
+
+    function renderAccumTab() {
+      var cfg = state.accum;
+      var period = currentPeriod(cfg);
+      accumBarHost.innerHTML =
+        '<div class="prod-bar card">' +
+          periodBarHtml('accum', cfg, period) +
+          '<div class="prod-bar-row">' +
+            '<label class="prod-filter-field"><span>분류</span><select class="prod-select" data-prod-accum-category aria-label="분류 필터">' + catSelectHtml(cfg.category) + '</select></label>' +
+            '<label class="search-box"><span class="sr-only">품목 검색</span><input type="search" class="search-input" data-prod-accum-search placeholder="품목 검색" value="' + esc(cfg.search) + '" autocomplete="off"></label>' +
+            '<span class="prod-bar-hint">기존 누적 집계와 같은 기준 · 지점 7개 열(둔산 · 갤러리아 · 도안 · 유성 · 건양대 · 둔곡 · 포장실) 합산</span>' +
+          '</div>' +
+        '</div>';
+      renderAccumResults(period);
+    }
+
+    function accumSortHead(key, label, cls) {
+      var sort = state.accum.sort || {};
+      var active = sort.key === key;
+      var arrow = active ? (sort.dir < 0 ? ' ↓' : ' ↑') : '';
+      return '<th class="' + cls + '"><button type="button" class="prod-sort-btn' + (active ? ' is-active' : '') + '" data-prod-action="accum-sort" data-key="' + esc(key) + '" title="클릭하면 정렬">' + esc(label) + arrow + '</button></th>';
+    }
+
+    function renderAccumResults(period) {
+      period = period || currentPeriod(state.accum);
+      var cfg = state.accum;
+      if (state.loading) {
+        accumKpiHost.innerHTML = '';
+        accumStoresHost.innerHTML = '';
+        accumSubHost.textContent = '';
+        accumTableHost.innerHTML = '<div class="loading-state">생산일지를 불러오는 중입니다…</div>';
         return;
       }
-      var rows = records.slice(0, 8).map(function (r) {
+      if (aggPending()) {
+        accumKpiHost.innerHTML = '';
+        accumStoresHost.innerHTML = '';
+        accumSubHost.textContent = state.legacyFullError ? '' : '불러오는 중…';
+        accumTableHost.innerHTML = state.legacyFullError
+          ? '<div class="empty is-error">' + esc(state.legacyFullError) + '</div>'
+          : '<div class="loading-state">전체 생산 기록을 불러오는 중입니다…</div>';
+        return;
+      }
+      if (period.invalid) {
+        accumKpiHost.innerHTML = '';
+        accumStoresHost.innerHTML = '';
+        accumSubHost.textContent = '';
+        accumTableHost.innerHTML = '<div class="empty">' + esc(period.invalid) + '</div>';
+        return;
+      }
+      var result = accumResultFor(period);
+      var scopeLabel = cfg.category ? getCatDisplayLabel(cfg.category) : '전체 분류';
+
+      accumKpiHost.innerHTML =
+        '<article class="kpi-card">' +
+          '<p class="kpi-label">집계 일수</p>' +
+          '<p class="kpi-value">' + fmtInt(result.activeDays) + '<small> 일</small></p>' +
+          '<p class="kpi-sub">기간 내 입력 날짜 ' + fmtInt(result.dateCount) + '일 · 수량 입력 기준</p>' +
+        '</article>' +
+        '<article class="kpi-card">' +
+          '<p class="kpi-label">총 생산 합계</p>' +
+          '<p class="kpi-value">' + fmtInt(result.total) + '<small> 개</small></p>' +
+          '<p class="kpi-sub">' + esc(scopeLabel) + ' · 지점·포장실 7개 열 합계</p>' +
+        '</article>' +
+        '<article class="kpi-card">' +
+          '<p class="kpi-label">집계 품목 수</p>' +
+          '<p class="kpi-value">' + fmtInt(result.itemCount) + '<small> 개</small></p>' +
+          '<p class="kpi-sub">수량 1개 이상 · ' + esc(scopeLabel) + '</p>' +
+        '</article>';
+
+      accumStoresHost.innerHTML = result.itemCount
+        ? '<div class="prod-section-head"><h3>지점별 · 포장실별 합계</h3></div>' +
+          storeCardsHtml({ mode: 'qty', qty: result.storeTotals, grandQty: result.total })
+        : '';
+
+      var q = String(cfg.search || '').trim().toLowerCase();
+      var rows = result.rows.filter(function (r) {
+        if (!q) return true;
+        return String(r.name).toLowerCase().indexOf(q) >= 0 || String(r.catLabel).toLowerCase().indexOf(q) >= 0;
+      });
+      var sorted = sortAccumRows(rows, cfg.sort);
+      var visStore = {};
+      COLS.forEach(function (c) { visStore[c] = 0; });
+      var visTotal = 0;
+      var body = sorted.map(function (r) {
+        var cells = r.values.map(function (v, ci) {
+          visStore[COLS[ci]] += v;
+          return '<td class="num-cell' + (v === 0 ? ' is-zero' : '') + '">' + (v > 0 ? fmtInt(v) : '–') + '</td>';
+        }).join('');
+        visTotal += r.total;
         return '<tr>' +
-          '<td>' + esc(r.date || '-') + '</td>' +
-          '<td>' + esc(getCatDisplayLabel(r.cat || '-')) + '</td>' +
-          '<td class="num-cell">' + fmtInt(r.items || 0) + '</td>' +
-          '<td class="num-cell is-total">' + fmtInt(r.ship || 0) + '</td>' +
-          '<td>' + esc(util.formatDateTime(r.ts)) + '</td>' +
+          '<td class="cat-cell">' + esc(r.catLabel) + '</td>' +
+          '<td class="item-cell">' + esc(r.name) + '</td>' + cells +
+          '<td class="num-cell is-total">' + fmtInt(r.total) + '</td>' +
         '</tr>';
       }).join('');
-      recordsHost.innerHTML =
-        '<div class="table-scroll records-scroll">' +
-          '<table class="data-table compact">' +
-            '<thead><tr><th class="col-name">날짜</th><th>분류</th><th>품목수</th><th>출고합계</th><th>저장 시각</th></tr></thead>' +
+      var footCells = COLS.map(function (c) {
+        return '<td class="num-cell">' + (visStore[c] > 0 ? fmtInt(visStore[c]) : '–') + '</td>';
+      }).join('');
+
+      accumSubHost.textContent = period.from + ' ~ ' + period.to + ' · ' + scopeLabel + ' · 품목 ' + fmtInt(result.itemCount) + '개' +
+        (q ? (' · ‘' + cfg.search.trim() + '’ 검색 결과 ' + fmtInt(rows.length) + '개') : '') +
+        (state.source === 'legacy' ? ' · 예전 생산일지 저장소 기준' : '');
+
+      if (!result.itemCount) {
+        accumTableHost.innerHTML = '<div class="empty">선택한 기간에 입력된 수량이 없습니다. 기간이나 분류를 바꿔보세요.</div>';
+        return;
+      }
+      if (!sorted.length) {
+        accumTableHost.innerHTML = '<div class="empty">검색 결과가 없습니다. 검색어를 지워보세요.</div>';
+        return;
+      }
+
+      accumTableHost.innerHTML =
+        '<div class="table-scroll">' +
+          '<table class="data-table prod-agg-table prod-accum-table">' +
+            '<thead><tr>' +
+              accumSortHead('cat', '분류', 'text-head') +
+              accumSortHead('name', '품목', 'text-head') +
+              COLS.map(function (c) { return accumSortHead('col:' + c, STORE_SHORT[c] || c, 'num-head'); }).join('') +
+              accumSortHead('total', '합계', 'num-head') +
+            '</tr></thead>' +
+            '<tbody>' + body + '</tbody>' +
+            '<tfoot><tr>' +
+              '<td class="cat-cell">' + (q ? '검색 합계' : '전체 합계') + '</td><td class="item-cell">' + fmtInt(sorted.length) + '개 품목</td>' +
+              footCells +
+              '<td class="num-cell is-total">' + fmtInt(visTotal) + '</td>' +
+            '</tr></tfoot>' +
+          '</table>' +
+        '</div>';
+    }
+
+    /* --- 결산 --- */
+
+    function renderSettleTab() {
+      var cfg = state.settle;
+      var period = currentPeriod(cfg);
+      settleBarHost.innerHTML =
+        '<div class="prod-bar card">' +
+          periodBarHtml('settle', cfg, period) +
+          '<div class="prod-bar-row">' +
+            '<label class="prod-filter-field"><span>분류</span><select class="prod-select" data-prod-settle-category aria-label="분류 필터">' + catSelectHtml(cfg.category) + '</select></label>' +
+            '<span class="prod-bar-hint">판매가(prices) 기준 단가 × 수량 = 예상 금액 · 판매가가 없는 품목은 수량만 포함하고 금액은 0원 처리</span>' +
+          '</div>' +
+        '</div>';
+      renderSettleResults(period);
+    }
+
+    function settleSortHead(key, label, cls) {
+      var sort = state.settle.sort || {};
+      var active = sort.key === key;
+      var arrow = active ? (sort.dir < 0 ? ' ↓' : ' ↑') : '';
+      return '<th class="' + cls + '"><button type="button" class="prod-sort-btn' + (active ? ' is-active' : '') + '" data-prod-action="settle-sort" data-key="' + esc(key) + '" title="클릭하면 정렬">' + esc(label) + arrow + '</button></th>';
+    }
+
+    function renderSettleResults(period) {
+      period = period || currentPeriod(state.settle);
+      var cfg = state.settle;
+      if (state.loading) {
+        settleKpiHost.innerHTML = '';
+        settleStoresHost.innerHTML = '';
+        settleCatSubHost.textContent = '';
+        settleItemSubHost.textContent = '';
+        settleCatsHost.innerHTML = '<div class="loading-state">생산일지를 불러오는 중입니다…</div>';
+        settleItemsHost.innerHTML = '';
+        return;
+      }
+      if (aggPending()) {
+        settleKpiHost.innerHTML = '';
+        settleStoresHost.innerHTML = '';
+        settleCatSubHost.textContent = state.legacyFullError ? '' : '불러오는 중…';
+        settleItemSubHost.textContent = '';
+        settleCatsHost.innerHTML = state.legacyFullError
+          ? '<div class="empty is-error">' + esc(state.legacyFullError) + '</div>'
+          : '<div class="loading-state">전체 생산 기록을 불러오는 중입니다…</div>';
+        settleItemsHost.innerHTML = '';
+        return;
+      }
+      if (period.invalid) {
+        settleKpiHost.innerHTML = '';
+        settleStoresHost.innerHTML = '';
+        settleCatSubHost.textContent = '';
+        settleItemSubHost.textContent = '';
+        settleCatsHost.innerHTML = '<div class="empty">' + esc(period.invalid) + '</div>';
+        settleItemsHost.innerHTML = '';
+        return;
+      }
+      var result = settleResultFor(period);
+      var scopeLabel = cfg.category ? getCatDisplayLabel(cfg.category) : '전체 분류';
+
+      settleKpiHost.innerHTML =
+        '<article class="kpi-card">' +
+          '<p class="kpi-label">총 예상 금액</p>' +
+          '<p class="kpi-value is-amount" title="' + esc(fmtWon(result.totalAmount)) + '">' + esc(fmtWon(result.totalAmount)) + '</p>' +
+          '<p class="kpi-sub">단가 × 수량 · ' + esc(scopeLabel) + ' · 품목 ' + fmtInt(result.rows.length) + '개</p>' +
+        '</article>' +
+        '<article class="kpi-card">' +
+          '<p class="kpi-label">총 수량</p>' +
+          '<p class="kpi-value">' + fmtInt(result.totalQty) + '<small> 개</small></p>' +
+          '<p class="kpi-sub">지점·포장실 입력 열 합계 (단가 없음 품목 포함)</p>' +
+        '</article>' +
+        '<article class="kpi-card">' +
+          '<p class="kpi-label">단가 미등록 품목</p>' +
+          '<p class="kpi-value">' + fmtInt(result.noPriceCount) + '<small> 개</small></p>' +
+          '<p class="kpi-sub">' + (result.noPriceCount ? ('금액 0원 처리 · 수량 ' + fmtInt(result.noPriceQty) + '개는 합계에 포함') : '모든 품목에 판매가가 등록되어 있습니다') + '</p>' +
+        '</article>';
+
+      settleStoresHost.innerHTML = result.totalQty > 0
+        ? '<div class="prod-section-head"><h3>지점별 결산 요약</h3><p class="hint">입력 열 기준 — 둔산점(토)은 둔산점에 합산됩니다.</p></div>' +
+          storeCardsHtml({ mode: 'amount', qty: result.storeQty, amount: result.storeAmount, grandAmount: result.totalAmount, grandQty: result.totalQty })
+        : '';
+
+      if (!result.rows.length) {
+        settleCatSubHost.textContent = '';
+        settleItemSubHost.textContent = '';
+        settleCatsHost.innerHTML = '<div class="empty">선택한 기간에 결산할 수량이 없습니다. 기간이나 분류를 바꿔보세요.</div>';
+        settleItemsHost.innerHTML = '';
+        return;
+      }
+
+      settleCatSubHost.textContent = period.from + ' ~ ' + period.to + ' · ' + scopeLabel + ' · 판매가(prices) 기준' +
+        (state.source === 'legacy' ? ' · 예전 생산일지 저장소 기준' : '');
+
+      var catRows = result.cats.map(function (c) {
+        return '<tr>' +
+          '<td class="item-cell">' + esc(c.catLabel) + '</td>' +
+          '<td class="num-cell">' + fmtInt(c.itemCount) + '</td>' +
+          '<td class="num-cell">' + fmtInt(c.qty) + '</td>' +
+          '<td class="num-cell is-total">' + esc(fmtWon(c.amount)) + '</td>' +
+          '<td class="num-cell' + (c.noPriceCount ? '' : ' is-zero') + '">' + (c.noPriceCount ? fmtInt(c.noPriceCount) : '–') + '</td>' +
+        '</tr>';
+      }).join('');
+      settleCatsHost.innerHTML =
+        '<div class="table-scroll">' +
+          '<table class="data-table prod-agg-table prod-settle-cats">' +
+            '<thead><tr><th class="text-head">분류</th><th class="num-head">품목 수</th><th class="num-head">수량</th><th class="num-head">예상 금액</th><th class="num-head">단가 미등록</th></tr></thead>' +
+            '<tbody>' + catRows + '</tbody>' +
+            '<tfoot><tr><td class="item-cell">합계</td><td class="num-cell">' + fmtInt(result.rows.length) + '</td><td class="num-cell">' + fmtInt(result.totalQty) + '</td><td class="num-cell is-total">' + esc(fmtWon(result.totalAmount)) + '</td><td class="num-cell">' + fmtInt(result.noPriceCount) + '</td></tr></tfoot>' +
+          '</table>' +
+        '</div>';
+
+      var sorted = sortSettleRows(result.rows, cfg.sort);
+      var itemRows = sorted.map(function (r) {
+        return '<tr>' +
+          '<td class="cat-cell">' + esc(r.catLabel) + '</td>' +
+          '<td class="item-cell">' + esc(r.name) + '</td>' +
+          '<td class="num-cell">' + (r.hasPrice ? esc(fmtWon(r.price)) : '<span class="badge badge-muted">단가 없음</span>') + '</td>' +
+          '<td class="num-cell">' + fmtInt(r.qty) + '</td>' +
+          '<td class="num-cell is-total' + (r.hasPrice ? '' : ' is-muted') + '">' + esc(fmtWon(r.amount)) + '</td>' +
+        '</tr>';
+      }).join('');
+      settleItemSubHost.textContent = '품목 ' + fmtInt(result.rows.length) + '개 · 수량 ' + fmtInt(result.totalQty) + '개 · 금액 ' + fmtWon(result.totalAmount) +
+        (result.noPriceCount ? (' · 단가 없음 ' + fmtInt(result.noPriceCount) + '건(수량 ' + fmtInt(result.noPriceQty) + '개)은 금액 0원 처리') : '') +
+        ' · 열 머리글을 누르면 정렬됩니다.';
+      settleItemsHost.innerHTML =
+        '<div class="table-scroll">' +
+          '<table class="data-table prod-agg-table prod-settle-items">' +
+            '<thead><tr>' +
+              settleSortHead('cat', '분류', 'text-head') +
+              settleSortHead('name', '품목', 'text-head') +
+              settleSortHead('price', '단가', 'num-head') +
+              settleSortHead('qty', '수량', 'num-head') +
+              settleSortHead('amount', '금액', 'num-head') +
+            '</tr></thead>' +
+            '<tbody>' + itemRows + '</tbody>' +
+            '<tfoot><tr><td class="item-cell">합계</td><td></td><td></td><td class="num-cell">' + fmtInt(result.totalQty) + '</td><td class="num-cell is-total">' + esc(fmtWon(result.totalAmount)) + '</td></tr></tfoot>' +
+          '</table>' +
+        '</div>';
+    }
+
+    /* --- 저장 기록 --- */
+
+    function renderRecordsTab() {
+      var cfg = state.rec;
+      var all = normalizeRecords(state.data.records);
+      var cats = recordCategories(all, state.data.catData);
+      var dateVal = util.isValidDateString(cfg.date) ? cfg.date : '';
+      var opts = '<option value="">전체 분류</option>' + cats.map(function (c) {
+        return '<option value="' + esc(c) + '"' + (cfg.category === c ? ' selected' : '') + '>' + esc(getCatDisplayLabel(c)) + '</option>';
+      }).join('');
+      var hasFilter = !!(cfg.date || cfg.category || cfg.search);
+      recBarHost.innerHTML =
+        '<div class="prod-bar card">' +
+          '<div class="prod-bar-row">' +
+            '<label class="prod-filter-field"><span>대상 날짜</span><input type="date" class="date-input" data-prod-rec-date value="' + esc(dateVal) + '" aria-label="기록 대상 날짜 필터"></label>' +
+            '<label class="prod-filter-field"><span>분류</span><select class="prod-select" data-prod-rec-category aria-label="기록 분류 필터">' + opts + '</select></label>' +
+            '<label class="search-box"><span class="sr-only">저장 기록 검색</span><input type="search" class="search-input" data-prod-rec-search placeholder="분류 · 날짜 검색" value="' + esc(cfg.search) + '" autocomplete="off"></label>' +
+            '<button type="button" class="btn btn-sm btn-ghost" data-prod-action="rec-clear"' + (hasFilter ? '' : ' hidden') + '>필터 초기화</button>' +
+          '</div>' +
+        '</div>';
+      renderRecordsTable();
+    }
+
+    function renderRecordsTable() {
+      var cfg = state.rec;
+      var all = normalizeRecords(state.data.records);
+      var list = filterRecords(all, cfg);
+      if (recCountHost) recCountHost.textContent = list.length + '건';
+      if (recSubHost) recSubHost.textContent = '저장 시각 최신순 · 전체 ' + all.length + '건 중 ' + list.length + '건 표시 · 행을 누르면 해당 날짜 · 분류의 일일 입력으로 이동합니다.';
+      if (!all.length) {
+        recTableHost.innerHTML = '<div class="empty">아직 저장된 기록이 없습니다.</div>';
+        return;
+      }
+      if (!list.length) {
+        recTableHost.innerHTML = '<div class="empty">조건에 맞는 저장 기록이 없습니다. 필터를 바꿔보세요.</div>';
+        return;
+      }
+      var rows = list.map(function (r) {
+        var date = String(r.date || '');
+        var cat = String(r.cat || '');
+        return '<tr class="prod-rec-row" data-prod-action="open-record" data-date="' + esc(date) + '" data-cat="' + esc(cat) + '" title="클릭하면 일일 입력으로 이동">' +
+          '<td class="prod-rec-time">' + esc(util.formatDateTime(r.ts)) + '</td>' +
+          '<td class="prod-rec-date">' + esc(date || '-') + '</td>' +
+          '<td class="prod-rec-cat">' + esc(getCatDisplayLabel(cat || '-')) + '</td>' +
+          '<td class="num-cell">' + fmtInt(r.items || 0) + '</td>' +
+          '<td class="num-cell">' + fmtInt(r.prod || 0) + '</td>' +
+          '<td class="num-cell is-total">' + fmtInt(r.ship || 0) + '</td>' +
+          '<td class="prod-rec-go"><span class="btn btn-sm btn-ghost">일일 입력 →</span></td>' +
+        '</tr>';
+      }).join('');
+      recTableHost.innerHTML =
+        '<div class="table-scroll prod-rec-scroll">' +
+          '<table class="data-table prod-agg-table prod-rec-table">' +
+            '<thead><tr>' +
+              '<th class="text-head">저장 시각</th><th class="text-head">대상 날짜</th><th class="text-head">분류</th>' +
+              '<th class="num-head">품목 수</th><th class="num-head">생산 합계</th><th class="num-head">출고 합계</th>' +
+              '<th class="text-head">이동</th>' +
+            '</tr></thead>' +
             '<tbody>' + rows + '</tbody>' +
           '</table>' +
         '</div>';
     }
 
+    function openRecordInDaily(date, cat) {
+      if (!util.isValidDateString(date)) { util.toast('기록에 대상 날짜가 없습니다.', 'error'); return; }
+      if (!confirmDiscard()) return;
+      var cats = currentCategories();
+      var nextCat = (cat && cats.indexOf(cat) >= 0) ? cat : state.category;
+      state.tab = 'daily';
+      state.date = date;
+      state.category = nextCat;
+      state.search = '';
+      state.selectedName = '';
+      state.saveError = '';
+      state.error = '';
+      if (state.source === 'legacy') {
+        state.loading = true;
+        renderAll();
+        loadLegacyDay(date);
+        return;
+      }
+      loadDraftFromData();
+      renderAll();
+    }
+
+    /* --- CSV 다운로드 --- */
+
+    function downloadCsv(filename, csvText) {
+      try {
+        var blob = new Blob([csvText], { type: 'text/csv;charset=utf-8;' });
+        var url = URL.createObjectURL(blob);
+        var a = document.createElement('a');
+        a.href = url;
+        a.download = sanitizeFilename(filename);
+        a.style.display = 'none';
+        document.body.appendChild(a);
+        a.click();
+        setTimeout(function () {
+          try { document.body.removeChild(a); URL.revokeObjectURL(url); } catch (e) { /* ignore */ }
+        }, 400);
+        return true;
+      } catch (e) {
+        return false;
+      }
+    }
+
+    function exportAccumCsv() {
+      var cfg = state.accum;
+      var period = currentPeriod(cfg);
+      if (state.loading || aggPending()) { util.toast('전체 생산 기록을 아직 불러오는 중입니다.', 'error'); return; }
+      if (period.invalid) { util.toast(period.invalid, 'error'); return; }
+      var result = accumResultFor(period);
+      if (!result.rows.length) { util.toast('내보낼 누적 집계가 없습니다.', 'error'); return; }
+      var suffix = period.from === period.to ? period.from : (period.from + '_' + period.to);
+      var ok = downloadCsv('누적집계_' + suffix + '.csv', buildCsv(buildAccumCsvRows(result)));
+      util.toast(ok ? '누적 집계 CSV를 다운로드했습니다. (' + fmtInt(result.rows.length) + '개 품목)' : 'CSV 다운로드에 실패했습니다.', ok ? undefined : 'error');
+    }
+
+    function exportSettleCsv() {
+      var cfg = state.settle;
+      var period = currentPeriod(cfg);
+      if (state.loading || aggPending()) { util.toast('전체 생산 기록을 아직 불러오는 중입니다.', 'error'); return; }
+      if (period.invalid) { util.toast(period.invalid, 'error'); return; }
+      var result = settleResultFor(period);
+      if (!result.rows.length) { util.toast('내보낼 결산 자료가 없습니다.', 'error'); return; }
+      var suffix = period.from === period.to ? period.from : (period.from + '_' + period.to);
+      var ok = downloadCsv('결산_' + suffix + '.csv', buildCsv(buildSettleCsvRows(result)));
+      util.toast(ok ? '결산 CSV를 다운로드했습니다. (품목 ' + fmtInt(result.rows.length) + '개)' : 'CSV 다운로드에 실패했습니다.', ok ? undefined : 'error');
+    }
+
+    function exportDailyCsv() {
+      var cat = ensureCategory();
+      var csvRows = buildDailyCsvRows({
+        date: state.date, category: cat, catData: state.data.catData,
+        draftDay: state.draftDay, draftMemos: state.draftMemos, prices: state.data.prices,
+        priceOf: function (name) { return priceFor(name, resolveName(name)); }
+      });
+      var ok = downloadCsv('생산일지_' + state.date + '_' + getCatDisplayLabel(cat) + '.csv', buildCsv(csvRows));
+      util.toast(ok ? '수량 입력 표 CSV를 다운로드했습니다. (' + fmtInt(csvRows.length - 1) + '개 품목)' : 'CSV 다운로드에 실패했습니다.', ok ? undefined : 'error');
+    }
+
+    /* --- 목록·항목 수정 모달 --- */
+
+    function closeItemsDialog() {
+      if (!itemsDialog) return;
+      if (itemsDialog.open && typeof itemsDialog.close === 'function') itemsDialog.close();
+      else itemsDialog.removeAttribute('open');
+      state.itemsSaving = false;
+      state.itemsModalError = '';
+    }
+
+    function openItemsDialog() {
+      var cat = ensureCategory();
+      state.itemsCat = cat;
+      state.itemsDraft = buildItemsDraft(state.data.catData, state.data.prices, cat);
+      state.itemsModalError = '';
+      renderItemsDialog();
+      if (typeof itemsDialog.showModal === 'function') {
+        if (!itemsDialog.open) itemsDialog.showModal();
+      } else {
+        itemsDialog.setAttribute('open', '');
+      }
+    }
+
+    function itemsPatchNow() {
+      return buildItemsPatch({
+        catData: state.data.catData,
+        prices: state.data.prices,
+        cat: state.itemsCat || state.category,
+        draft: state.itemsDraft || [],
+        dateKey: state.date
+      });
+    }
+
+    function renderItemsDialog() {
+      if (!itemsDialog) return;
+      var cat = state.itemsCat || state.category;
+      var legacy = state.source === 'legacy';
+      var draft = state.itemsDraft || [];
+      var patch = legacy ? { changeCount: 0 } : itemsPatchNow();
+      var noticeHtml = legacy
+        ? '<div class="banner banner-warn"><span>예전 생산일지 저장소에서 불러온 <strong>미이관 상태</strong>입니다. 새 저장소(hareharePortal/shared/productionDiary)로 이관되기 전에는 목록 · 판매가를 저장할 수 없습니다.</span></div>'
+        : '';
+      var errHtml = state.itemsModalError
+        ? '<div class="banner banner-danger" role="alert"><span>' + esc(state.itemsModalError) + '</span></div>'
+        : '';
+      var rowsHtml = draft.map(function (row, idx) {
+        return '<div class="items-edit-row">' +
+          '<span class="items-edit-idx">' + util.pad2(idx + 1) + '</span>' +
+          '<input type="text" class="items-edit-input" data-items-field="name" data-idx="' + idx + '" value="' + esc(row.name) + '" placeholder="제품명" aria-label="' + (idx + 1) + '번째 제품명" maxlength="80"' + (state.itemsSaving ? ' disabled' : '') + '>' +
+          '<input type="text" inputmode="numeric" class="items-edit-input items-edit-price" data-items-field="price" data-idx="' + idx + '" value="' + esc(row.price) + '" placeholder="가격 미입력" aria-label="' + (idx + 1) + '번째 판매가(원)"' + (state.itemsSaving ? ' disabled' : '') + '>' +
+          '<button type="button" class="items-edit-del" data-prod-action="items-remove" data-idx="' + idx + '" aria-label="' + esc((row.name || '새 제품') + ' 삭제') + '"' + (state.itemsSaving ? ' disabled' : '') + '>✕</button>' +
+        '</div>';
+      }).join('');
+      var summaryText = legacy
+        ? ('항목 ' + draft.length + '개 · 조회 전용')
+        : ('항목 ' + draft.length + '개 · 변경 ' + fmtInt(patch.changeCount || 0) + '건');
+      itemsDialog.innerHTML =
+        '<div class="dialog-head">' +
+          '<div>' +
+            '<span class="eyebrow">CATEGORY ITEMS</span>' +
+            '<h3>목록·항목 수정</h3>' +
+            '<p class="dialog-sub">' + esc(getCatDisplayLabel(cat)) + ' · 대상 날짜 ' + esc(state.date) + '</p>' +
+          '</div>' +
+          '<button type="button" class="icon-btn dialog-close" data-prod-action="items-close" aria-label="닫기">✕</button>' +
+        '</div>' +
+        noticeHtml + errHtml +
+        '<div class="items-edit-head"><span></span><span>제품명</span><span>판매가(원)</span><span></span></div>' +
+        '<div class="items-edit-list" id="prod-items-list">' + (rowsHtml || '<div class="empty">이 분류에 등록된 품목이 없습니다. 아래에서 새 제품을 추가하세요.</div>') + '</div>' +
+        '<div class="items-edit-tools">' +
+          '<button type="button" class="btn btn-sm" data-prod-action="items-add"' + (state.itemsSaving ? ' disabled' : '') + '>+ 새 제품 추가</button>' +
+          '<span class="items-edit-summary" id="prod-items-summary" aria-live="polite">' + esc(summaryText) + '</span>' +
+        '</div>' +
+        '<p class="hint">삭제한 제품은 <code>_deletedItems</code>에 ' + esc(state.date) + ' 날짜로 기록되어 지난 날짜 집계에는 그대로 반영됩니다. 판매가는 품목명 기준(prices)으로 저장됩니다.</p>' +
+        '<div class="dialog-actions">' +
+          '<button type="button" class="btn btn-sm btn-ghost" data-prod-action="items-close">닫기</button>' +
+          '<button type="button" class="btn btn-primary btn-sm" data-prod-action="items-save"' + ((legacy || state.itemsSaving || !patch.changeCount) ? ' disabled' : '') + '>' + (state.itemsSaving ? '저장 중…' : '목록·판매가 저장') + '</button>' +
+        '</div>';
+    }
+
+    function updateItemsDraftSummary() {
+      if (!itemsDialog) return;
+      if (state.source === 'legacy') return;
+      var draft = state.itemsDraft || [];
+      var summaryEl = itemsDialog.querySelector('#prod-items-summary');
+      var saveBtn = itemsDialog.querySelector('[data-prod-action="items-save"]');
+      var patch = itemsPatchNow();
+      if (summaryEl) summaryEl.textContent = '항목 ' + draft.length + '개 · 변경 ' + fmtInt(patch.changeCount || 0) + '건';
+      if (saveBtn) saveBtn.disabled = state.itemsSaving || !patch.changeCount;
+    }
+
+    function addItemsDraftRow() {
+      if (state.itemsSaving) return;
+      if (!Array.isArray(state.itemsDraft)) state.itemsDraft = [];
+      state.itemsDraft.push({ originalName: '', name: '', price: '' });
+      renderItemsDialog();
+      var inputs = itemsDialog.querySelectorAll('[data-items-field="name"]');
+      var last = inputs && inputs.length ? inputs[inputs.length - 1] : null;
+      if (last && last.focus) { try { last.focus(); } catch (e) { /* ignore */ } }
+    }
+
+    function removeItemsDraftRow(idx) {
+      if (state.itemsSaving || !Array.isArray(state.itemsDraft)) return;
+      if (!(idx >= 0 && idx < state.itemsDraft.length)) return;
+      state.itemsDraft.splice(idx, 1);
+      renderItemsDialog();
+    }
+
+    function saveItemsEdit() {
+      if (state.itemsSaving) return;
+      if (state.source === 'legacy') {
+        util.toast('예전 저장소(미이관) 상태에서는 목록 · 판매가를 저장할 수 없습니다.', 'error');
+        return;
+      }
+      var patch = itemsPatchNow();
+      if (!patch.ok) {
+        state.itemsModalError = patch.errors.join(' ');
+        renderItemsDialog();
+        return;
+      }
+      if (!patch.changeCount || !Object.keys(patch.updates).length) {
+        util.toast('변경된 내용이 없습니다.', 'error');
+        return;
+      }
+      var updates = patch.updates;
+      if (state.source === 'empty') {
+        /* 새 저장소가 완전히 빈 상태: 기본 분류 전체(catData)가 함께 저장되어야 다음 로드에서 분류가 유지됩니다. */
+        updates = { catData: patch.nextCatData };
+        if (patch.priceChanged) updates.prices = patch.nextPrices;
+      }
+      state.itemsSaving = true;
+      state.itemsModalError = '';
+      renderItemsDialog();
+      var p;
+      try {
+        p = store.update(PROD_DATA_PATH, updates);
+      } catch (err) {
+        state.itemsSaving = false;
+        state.itemsModalError = 'Firebase에 연결하지 못했습니다. ' + (err && err.message ? err.message : '');
+        renderItemsDialog();
+        return;
+      }
+      p.then(function () {
+        if (state.destroyed) return;
+        state.itemsSaving = false;
+        state.data.catData = patch.nextCatData;
+        state.data.prices = patch.nextPrices;
+        state.dataRev = (state.dataRev || 0) + 1;
+        var wasEmpty = state.source === 'empty';
+        if (wasEmpty) {
+          state.source = 'new';
+          subscribeNewData();
+        }
+        closeItemsDialog();
+        util.toast('목록·판매가를 저장했습니다. (변경 ' + patch.changeCount + '건)');
+        renderAll();
+      }).catch(function (err) {
+        if (state.destroyed) return;
+        state.itemsSaving = false;
+        var msg = err && err.message ? err.message : '연결 상태를 확인해 주세요.';
+        if (err && String(err.code || '') === 'PERMISSION_DENIED') {
+          msg = 'Firebase 쓰기 권한이 없습니다. productionDiary 규칙을 확인해 주세요.';
+        }
+        state.itemsModalError = '저장하지 못했습니다. ' + msg;
+        renderItemsDialog();
+      });
+    }
+
+    /* --- 탭 전환 --- */
+
+    function renderTabs() {
+      if (tabsHost) {
+        tabsHost.innerHTML = PROD_TABS.map(function (t) {
+          var active = state.tab === t.key;
+          return '<button type="button" class="prod-tab' + (active ? ' is-active' : '') + '" role="tab" id="prod-tab-' + t.key + '" aria-selected="' + (active ? 'true' : 'false') + '" aria-controls="prod-panel-' + t.key + '" data-prod-action="tab" data-tab="' + t.key + '">' + esc(t.label) + '</button>';
+        }).join('');
+      }
+      PROD_TABS.forEach(function (t) {
+        var panel = container.querySelector('#prod-panel-' + t.key);
+        if (panel) panel.hidden = state.tab !== t.key;
+      });
+    }
+
+    function switchTab(tab) {
+      if (!tab || !PROD_TABS.some(function (t) { return t.key === tab; })) return;
+      if (state.tab === tab) return;
+      state.tab = tab;
+      if (tab === 'accum' || tab === 'settle') ensureLegacyFull();
+      renderAll();
+    }
+
     function renderAll() {
       if (state.destroyed) return;
-      renderHeadAction();
-      renderKpis();
-      renderToolbar();
-      renderBanners();
-      renderTable();
-      renderFoot();
-      renderActionBar();
-      renderRecords();
-      if (!state.loading) updatePreviewStrip(state.selectedName);
+      renderTabs();
+      if (state.tab === 'daily') {
+        renderHeadAction();
+        renderKpis();
+        renderToolbar();
+        renderBanners();
+        renderTable();
+        renderFoot();
+        renderActionBar();
+        if (!state.loading) updatePreviewStrip(state.selectedName);
+        return;
+      }
+      headHost.innerHTML = '';
+      if (state.tab === 'accum') renderAccumTab();
+      else if (state.tab === 'settle') renderSettleTab();
+      else if (state.tab === 'records') renderRecordsTab();
     }
 
     /* 입력 중 포커스 유지: 숫자·합계·상태만 갱신 */
@@ -997,6 +2390,13 @@
       }
       var gc = tableHost.querySelector('[data-prod-grand-total]');
       if (gc) gc.textContent = fmtInt(grand);
+
+      /* 선택된 분류 칸의 입력 품목 수 실시간 갱신 */
+      var gridCount = toolbarHost.querySelector('.cat-grid-cell.is-active .cat-grid-count');
+      if (gridCount) {
+        var curStats = computeCategoryStats(state.data.catData, state.draftDay, state.category, state.date);
+        gridCount.textContent = String(curStats.filled);
+      }
 
       renderHeadAction();
       renderActionBar();
@@ -1111,6 +2511,10 @@
       state.source = 'new';
       state.loading = false;
       state.error = '';
+      state.legacyFull = null;
+      state.legacyFullLoading = false;
+      state.legacyFullError = '';
+      state.dataRev = (state.dataRev || 0) + 1;
     }
 
     function subscribeNewData() {
@@ -1377,6 +2781,7 @@
         else delete state.data.memos[date];
         state.data.records = parts.records;
         state.data.savedDays = parts.savedDays;
+        state.dataRev = (state.dataRev || 0) + 1;
         state.baselineDay = clone(parts.inputDay || {});
         state.draftDay = clone(state.baselineDay);
         state.baselineMemos = clone(parts.memoDay || {});
@@ -1408,6 +2813,7 @@
     function handleClick(e) {
       if (e.target === productDialog) { closeProductDialog(); return; }
       if (e.target === memoDialog) { closeMemoDialog(); return; }
+      if (e.target === itemsDialog) { closeItemsDialog(); return; }
 
       var row = e.target.closest ? e.target.closest('tr[data-prod-row]') : null;
       var btn = e.target.closest ? e.target.closest('[data-prod-action]') : null;
@@ -1435,6 +2841,24 @@
       else if (action === 'save-memo') saveMemoFromDialog();
       else if (action === 'product') openProductDialog(btn.getAttribute('data-name') || '');
       else if (action === 'close-product') closeProductDialog();
+      else if (action === 'tab') switchTab(btn.getAttribute('data-tab') || '');
+      else if (action === 'accum-preset') setPreset('accum', btn.getAttribute('data-preset') || '');
+      else if (action === 'settle-preset') setPreset('settle', btn.getAttribute('data-preset') || '');
+      else if (action === 'accum-sort') toggleSort('accum', btn.getAttribute('data-key') || '');
+      else if (action === 'settle-sort') toggleSort('settle', btn.getAttribute('data-key') || '');
+      else if (action === 'accum-csv') exportAccumCsv();
+      else if (action === 'settle-csv') exportSettleCsv();
+      else if (action === 'open-record') openRecordInDaily(btn.getAttribute('data-date') || '', btn.getAttribute('data-cat') || '');
+      else if (action === 'rec-clear') {
+        state.rec = { date: '', category: '', search: '' };
+        renderRecordsTab();
+      }
+      else if (action === 'edit-items') openItemsDialog();
+      else if (action === 'export-daily-csv') exportDailyCsv();
+      else if (action === 'items-close') closeItemsDialog();
+      else if (action === 'items-add') addItemsDraftRow();
+      else if (action === 'items-remove') removeItemsDraftRow(Number(btn.getAttribute('data-idx')));
+      else if (action === 'items-save') saveItemsEdit();
     }
 
     function handleInput(e) {
@@ -1458,12 +2882,37 @@
         recalcDirty();
         updateLive();
         updatePreviewStrip('');
+      } else if (t.matches('[data-prod-accum-search]')) {
+        state.accum.search = t.value;
+        renderAccumResults();
+      } else if (t.matches('[data-prod-rec-search]')) {
+        state.rec.search = t.value;
+        var clearBtn = recBarHost.querySelector('[data-prod-action="rec-clear"]');
+        if (clearBtn) clearBtn.hidden = !(state.rec.date || state.rec.category || state.rec.search);
+        renderRecordsTable();
+      } else if (t.matches('[data-items-field]')) {
+        var ridx = Number(t.getAttribute('data-idx'));
+        var field = t.getAttribute('data-items-field');
+        var itemRow = state.itemsDraft && state.itemsDraft[ridx];
+        if (itemRow && (field === 'name' || field === 'price')) {
+          itemRow[field] = t.value;
+          updateItemsDraftSummary();
+        }
       }
     }
 
     function handleChange(e) {
       var t = e.target;
-      if (t && t.matches && t.matches('[data-prod-date]')) changeDate(t.value);
+      if (!t || !t.matches) return;
+      if (t.matches('[data-prod-date]')) { changeDate(t.value); return; }
+      if (t.matches('[data-prod-accum-category]')) { state.accum.category = t.value; renderAccumTab(); return; }
+      if (t.matches('[data-prod-settle-category]')) { state.settle.category = t.value; renderSettleTab(); return; }
+      if (t.matches('[data-prod-accum-from]')) { state.accum.customFrom = t.value; renderAccumTab(); return; }
+      if (t.matches('[data-prod-accum-to]')) { state.accum.customTo = t.value; renderAccumTab(); return; }
+      if (t.matches('[data-prod-settle-from]')) { state.settle.customFrom = t.value; renderSettleTab(); return; }
+      if (t.matches('[data-prod-settle-to]')) { state.settle.customTo = t.value; renderSettleTab(); return; }
+      if (t.matches('[data-prod-rec-date]')) { state.rec.date = t.value; renderRecordsTab(); return; }
+      if (t.matches('[data-prod-rec-category]')) { state.rec.category = t.value; renderRecordsTab(); return; }
     }
 
     function handleKeydown(e) {
@@ -1511,7 +2960,6 @@
     container.addEventListener('keydown', handleKeydown);
     container.addEventListener('focusin', handleFocusIn);
     window.addEventListener('beforeunload', handleBeforeUnload);
-    window.addEventListener('resize', handleResize);
 
     catalogUnsub = store.onValue(CATALOG_PATH, function (raw) {
       if (state.destroyed) return;
@@ -1536,7 +2984,6 @@
       container.removeEventListener('keydown', handleKeydown);
       container.removeEventListener('focusin', handleFocusIn);
       window.removeEventListener('beforeunload', handleBeforeUnload);
-      window.removeEventListener('resize', handleResize);
     };
   }
 
@@ -1564,9 +3011,35 @@
       mergeRecords: mergeRecords,
       computeCategoryStats: computeCategoryStats,
       computeDateTotal: computeDateTotal,
-      catPillsScrollState: catPillsScrollState,
       buildProductionSave: buildProductionSave,
-      buildMigrationData: buildMigrationData
+      buildMigrationData: buildMigrationData,
+      /* 확장 탭(누적 집계 · 결산 · 저장 기록) · 바둑판 분류 그리드 · 목록 편집 헬퍼 */
+      STORE_SHORT: STORE_SHORT,
+      PERIOD_PRESETS: PERIOD_PRESETS,
+      PROD_TABS: PROD_TABS,
+      catGridFillers: catGridFillers,
+      uniqueList: uniqueList,
+      validDateKeys: validDateKeys,
+      prodDataDateRange: prodDataDateRange,
+      resolvePeriod: resolvePeriod,
+      daysBetweenInclusive: daysBetweenInclusive,
+      priceValue: priceValue,
+      storeForCol: storeForCol,
+      computeAccum: computeAccum,
+      sortAccumRows: sortAccumRows,
+      computeSettlement: computeSettlement,
+      sortSettleRows: sortSettleRows,
+      filterRecords: filterRecords,
+      recordCategories: recordCategories,
+      csvCell: csvCell,
+      buildCsv: buildCsv,
+      sanitizeFilename: sanitizeFilename,
+      buildAccumCsvRows: buildAccumCsvRows,
+      buildSettleCsvRows: buildSettleCsvRows,
+      buildDailyCsvRows: buildDailyCsvRows,
+      parsePriceInput: parsePriceInput,
+      buildItemsDraft: buildItemsDraft,
+      buildItemsPatch: buildItemsPatch
     }
   };
 })();
