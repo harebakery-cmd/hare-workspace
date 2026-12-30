@@ -76,6 +76,27 @@
   /* Firebase update 경로 키로 쓸 수 없는 문자 (경로 분리 · 예약 문자) */
   var PATH_UNSAFE = /[.$#\[\]\/]/;
 
+  /* ---------- 흐름 유형 (일반 direct / 포장실 경유 packing) ----------
+   * 흐름 설정은 data.flowConfig(분류 단위) · data.itemFlows(분류__품목 단위 예외)에 둔다.
+   *   { mode: 'direct' | 'packing', producers: [...], packer: '도안포장실', distributors: [...] }
+   * 아직 새 저장소로 이관되지 않은 상태(legacy/empty)에서는 localStorage('hare-ws-production-flows')
+   * 미리보기 저장소에만 저장한다. (운영 DB 쓰기 0건)
+   * 수량은 기존 inputData/{date}/{cat}/{item} 아래 하위 키로 저장해 기존 열(둔산점 등)과 절대 겹치지 않는다.
+   *   · prod:{지점}  생산(입고)   · pack:{포장실}  포장   · dist:{지점}  배분(출고)
+   * 잔여 = 생산 합계(prod) − 배분 합계(dist). 포장(pack) 열은 중간 확인용이라 합계에 넣지 않는다.
+   */
+  var FLOW_STORE_KEY = 'hare-ws-production-flows';
+  var FLOW_PREVIEW_VERSION = 2;
+  var FLOW_STORES = ['둔산', '갤러리아', '도안', '유성', '건양대', '둔곡'];
+  var FLOW_PACKERS = ['도안포장실', '둔곡포장실'];
+  var FLOW_COL_SHORT = { '둔산점': '둔산', '갤러리아점': '갤러리아', '도안점': '도안', '유성점': '유성', '건양대점': '건양대', '둔곡점': '둔곡' };
+  var FLOW_SHORT_COL = { '둔산': '둔산점', '갤러리아': '갤러리아점', '도안': '도안점', '유성': '유성점', '건양대': '건양대점', '둔곡': '둔곡점' };
+  var FLOW_MODE_LABEL = { direct: '일반', packing: '포장실 경유' };
+  var FLOW_PRESETS = [
+    { key: 'cookie-doan', label: '쿠키(도안 거점)', producers: ['도안', '둔산', '갤러리아'], packer: '도안포장실', distributors: ['둔산', '갤러리아', '도안', '유성', '건양대', '둔곡'] },
+    { key: 'cookie-dungok', label: '쿠키(둔곡 거점)', producers: ['둔곡'], packer: '둔곡포장실', distributors: ['둔산', '갤러리아', '도안', '유성', '건양대', '둔곡'] }
+  ];
+
   var DEFAULT_CAT_DATA = {"도안(빵,파이1)": ["크랜베리롤치즈캄파뉴", "콘치즈캄파뉴", "감자치아바타", "올리브치아", "넛츠스틱", "모닝빵", "파이만주", "마늘홀릭", "뽀드득소세지", "야채소세지빵", "명장팥빵", "소금빵", "스트링치즈소금빵", "커피번", "에그타르트", "모카빵", "소보로빵", "팥고구마식빵", "에그소금빵", "무화과치아바타", "바질토마토", "명란소금빵", "올리브베이글", "블루베리베이글", "명란파빵", "양파빵", "쌀캄파뉴", "무가당빵(팥)", "무가당빵(듀럼)", "무가당빵(코코넛)", "올리브맛도리", "피자부어스트", "초코바게트", "모짜파니니", "찹쌀떡 품은 소금빵"], "도안(빵,파이2)": ["못난이녹차인절미", "찹쌀꽈배기", "어니언베이글", "추억의밤모스", "애플데니쉬", "몽블랑", "쑥설기", "츄러스", "쪽파프리글", "생도넛", "갈릭몽블랑", "야끼소바", "우유폭탄", "계절과일팡도르", "화이트롤", "시나몬브레드", "레몬시트롱", "메론크림빵", "초코소라빵", "라구피자", "오키나와", "모구모구 화이트", "모구모구 초코", "말차인절미", "딸기모찌", "초코 산딸기", "계절과일 몽블랑", "계절과일 크로와상", "두바이 쫀득 쿠키", "생크림 모카번", "두바이 에그타르트", "슈크림 붕어빵", "딸기 품은 크붕이", "가나슈 초코 바게트", "식빵러스크(체크만)", "마늘빵(체크만)"], "도안(케익)": ["계절생크림1호", "계절생크림2호", "계절생크림3호", "토끼", "블루베리케익", "쇼콜라하트케익", "키리쉬1호", "키리쉬2호", "키리쉬3호", "딸기밭", "쌀로만든과일밭", "모둠타르트", "초코밭테디", "제리의 치즈케이크", "하레치즈 케이크", "순수우유롤(H)", "순수우유롤(P)", "순수망고롤(H)", "순수망고롤(P)", "미니티라미스", "미니딸기티라미스", "미니망고티라", "미니크림치즈과일타르트", "제리치즈(조각)", "미니 아메르", "더블치즈케이크", "마시멜로우 속 캬또", "꿈씨의포근하레", "미니과일밭", "미니키리쉬", "딸망밭", "두바이 마시멜로우", "두바이 딸기범벅"], "1공장": ["하레치즈", "우유모찌롤", "초코모찌롤", "말차모찌롤", "사브레", "하트", "초코사브레", "곰돌이", "늑구 얼굴, 귀", "미니타르트", "타르트", "몽블랑", "크라상", "애플", "브릴뤠", "만주피", "파이만주", "마롱파이", "밀크스틱", "레몬시트롱", "솔트 휘낭시에", "초코 휘낭시에", "무화과 휘낭시에"], "공방": ["닭가슴살 샐러드", "매콤닭가슴살 샌드위치", "비어햄 샌드위치", "반미 샌드위치", "에그&햄 샌드위치", "에그 샌드위치", "햄 샌드위치", "포카치아 샌드위치", "두부치아바타 버거", "햄치즈 치아바타", "새우바질페스토치아바타", "치키BBQ치아바타", "우유식빵", "하레식빵", "48시간 호밀빵", "통밀빵", "햄에그토스트", "호두과자", "하레치즈", "100%호밀빵", "초코모찌롤", "바게트", "호두바게트", "레몬시트롱", "휘낭시에", "호두찰식빵", "크로와상", "파니니", "어니언베이글", "버터떡"], "마카롱,다쿠아즈": ["마카롱류", "버터롤", "모카롤", "호두파운드", "오렌지파운드", "쇼콜라오랑쥬", "찹쌀카스테라", "팥카스테라", "아몬드캬라멜파운드", "벌꿀카스테라", "우유모찌롤", "초코모찌롤", "말차모찌롤", "파네토네", "호두쉬폰", "쌀쉬폰", "밀봉", "초코우유마들렌", "우유마들렌", "쌀치즈카스테라", "대전샌드 카라멜", "대전샌드 딸기", "밀크스틱", "호두과자", "휘낭시에", "레몬시트롱", "미니당근", "미니초코산딸기", "미니오렌지살구", "미니살라망드", "식빵러스크", "하레러스크", "아그작러스크"], "쿠키,쨈": ["곰돌이쿠키", "하트쿠키", "복샌드쿠키", "말쿠키", "브로드네쥬", "코코넛쿠키", "로얄쇼콜라", "세자무", "샤브레", "초코샤브레", "쉘", "뽀로", "땅콩쿠키", "쇼콜라프로겐트", "치즈스틱", "크랜베리쿠키", "바통", "모카초코칩쿠키", "오트밀초코쿠키", "카페브릭", "메종쿠키", "샤브레티쿠키", "생초콜릿(다크)", "쑥인절미", "하레치즈볼", "병딸기쨈", "쫀득쿠키"], "둔산(빵,파이1)": ["감자치아바타", "올리브치아바타", "미니쌀식빵", "우유식빵", "팡도미", "통밀식빵", "크랜베리식빵", "로겐호밀빵", "공주알밤식빵", "모닝빵", "애플파이", "크로와상", "레몬크로와상", "소금빵", "어니언베이글", "추억의밤모스", "명장팥빵", "버터크림빵", "야채소세지빵", "갈릭토스트", "우유마들렌", "초코우유마들렌", "우유폭탄", "생도넛", "바질소금빵", "야끼소바빵", "감자베이컨", "쌀치즈카스테라", "살라망드", "뽀로", "쉘", "러스크", "생크림커피번", "빵오초코", "명란감자빵", "쨈치즈꼬다리", "완두앙금빵", "초코가나슈빵", "딸기붕어", "슈크림붕어", "딸기모찌", "두바이 에그타르트", "두바이 쫀득 쿠키", "쌀단팥빵"], "둔산(빵,파이2)": ["몽블랑", "못난이녹차인절미", "뽀드득소세지", "마늘홀릭", "파이만주", "플레인스콘", "얼그레이스콘", "찹쌀꽈배기", "고로케", "소보로", "팥도넛", "커피번", "바질토마토", "연탄빵", "에그타르트", "사과크럼블타르트", "쪽파프리글", "어니언크림", "명란소금빵", "리얼우유크림도넛", "시나몬브레드", "단짠단짠양파빵", "블루베리치즈번", "쫀득감자빵", "갈릭소세지데니쉬", "깜빵", "계절과일팡도르", "메론크림빵", "찰옥수수빵", "쌀꽈배기", "태산앙금팥빵", "딸기파이", "고구마듬뿍페스츄리", "월넛크림브레드", "무가담빵", "쌀캄파뉴", "포카치아샌드위치", "모구모구", "초코 모구모구"], "둔산(케익)": ["계절생크림1호", "계절생크림2호", "계절생크림3호", "강아지케이크", "곰돌이케이크", "망고밭", "블루베리케익", "키리쉬1호", "키리쉬2호", "키리쉬3호", "쇼콜라하트케익", "딸기밭", "크림치즈딸기타르트", "쌀로만든딸기밭", "미니망고", "쇼콜라테디", "크럼블레어", "망고케이크", "커피카라멜", "제리의 치즈케이크", "딸기몽블랑", "그래놀라요거트", "생체리초코케이크", "체리치즈(조각)", "피치요거트케이크", "요거! 귤 케이크", "미니! 귤 케이크", "무화과케이크", "초코쏙테디", "딸망밭", "쁘띠초코밭", "쌀과일밭", "모둠타르트", "미니피치", "샤인밭", "미니망고", "미니망고티라", "미니티라", "미니딸기티라", "눈사람", "고백하레"], "갤러리아(빵,파이1)": ["크랜베리롤치즈캄파뉴", "감자치아바타", "올리브치아바타", "쌀식빵", "우유식빵", "팡도미식빵", "공주알밤식빵", "모닝빵", "소금빵", "애플파이", "크로와상", "시나몬 브레드", "마늘홀릭", "어니언크림치즈", "몽블랑", "추억의맘모스빵", "커피번", "통밀식빵", "롱뽀드득 소시지", "햄치즈명란마요", "바질토마토", "단팥빵", "야채소세지빵", "파이만쥬", "에그타르트", "초코 마들렌", "우유 마들렌", "코코팡", "쌀꽈배기", "쪽파프리글", "우유 폭탄", "새우바질페스토치아바타", "치킨BBQ치아바타", "햄치즈 치아바타", "야끼소바", "에그소금빵", "앙버터소금빵", "할라피뇨/페페로니 프레첼", "무화과 치아바타", "소보로빵", "양파빵", "슈크림 브레산", "메론빵", "갈릭 베이컨", "올리브 베이글", "시금치 베이글", "블루베리 베이글"], "갤러리아(빵,파이2)": ["라구피자", "당근라페 샌드위치", "구름빵", "연탄빵", "옥수수빵", "명란바게트", "매콤칠리소세지", "무가당 쌀캄파뉴", "레몬시트롱", "딸기크로와상", "모구모구 화이트", "모구모구 초코", "두바이 쫀득 쿠키", "두바이 에그타르트", "땅콩 쿠키", "바통쿠키"], "갤러리아(케익)": ["계절생크림1호", "계절생크림2호", "키리쉬1호", "키리쉬2호", "딸기밭", "딸망밭", "쌀딸기밭", "블루베리", "초코밭테디", "쇼콜라하트", "미니망고티라미스", "미니티라미스", "미니딸기티라미스", "미니밤티라미스", "딸크치", "초코테디", "치즈테디", "홀케이크", "쁘띠케이크"]};
 
   /* ---------------- 순수 계산 헬퍼 ---------------- */
@@ -140,6 +161,7 @@
     var memos = isObject(src.memos) ? clone(src.memos) : {};
     var prices = isObject(src.prices) ? clone(src.prices) : {};
     var unlockedDates = isObject(src.unlockedDates) ? clone(src.unlockedDates) : {};
+    var flows = sanitizeFlows({ flowConfig: src.flowConfig, itemFlows: src.itemFlows });
     var savedDays = Number(src.savedDays);
     if (!isFinite(savedDays) || savedDays < 0) savedDays = 0;
     savedDays = Math.floor(savedDays);
@@ -150,8 +172,238 @@
       prices: prices,
       records: normalizeRecords(src.records),
       savedDays: savedDays,
-      unlockedDates: unlockedDates
+      unlockedDates: unlockedDates,
+      flowConfig: flows.flowConfig,
+      itemFlows: flows.itemFlows
     };
+  }
+
+  /* ---------------- 흐름 유형 순수 헬퍼 ---------------- */
+
+  function defaultFlow() {
+    return { mode: 'direct', producers: [], packer: '', distributors: [] };
+  }
+
+  function defaultPackingFlow() {
+    var p = FLOW_PRESETS[0];
+    return normalizeFlowEntry({ mode: 'packing', producers: p.producers, packer: p.packer, distributors: p.distributors });
+  }
+
+  function pickFlowStores(list) {
+    var out = [];
+    if (!Array.isArray(list)) return out;
+    list.forEach(function (s) {
+      if (FLOW_STORES.indexOf(s) >= 0 && out.indexOf(s) < 0) out.push(s);
+    });
+    return out;
+  }
+
+  function normalizeFlowEntry(entry) {
+    var e = isObject(entry) ? entry : {};
+    var mode = e.mode === 'packing' ? 'packing' : 'direct';
+    var producers = pickFlowStores(e.producers);
+    var packer = (typeof e.packer === 'string' && FLOW_PACKERS.indexOf(e.packer) >= 0) ? e.packer : '';
+    var distributors = pickFlowStores(e.distributors);
+    return { mode: mode, producers: producers, packer: packer, distributors: distributors };
+  }
+
+  function sanitizeFlowConfig(raw) {
+    var out = {};
+    if (!isObject(raw)) return out;
+    Object.keys(raw).forEach(function (k) {
+      if (!k || k.charAt(0) === '_') return;
+      if (!isObject(raw[k])) return;
+      out[k] = normalizeFlowEntry(raw[k]);
+    });
+    return out;
+  }
+
+  function sanitizeItemFlows(raw) {
+    var out = {};
+    if (!isObject(raw)) return out;
+    Object.keys(raw).forEach(function (k) {
+      if (!k || k.indexOf('__') < 0) return;
+      if (!isObject(raw[k])) return;
+      out[k] = normalizeFlowEntry(raw[k]);
+    });
+    return out;
+  }
+
+  function sanitizeFlows(raw) {
+    var src = isObject(raw) ? raw : {};
+    return { flowConfig: sanitizeFlowConfig(src.flowConfig), itemFlows: sanitizeItemFlows(src.itemFlows) };
+  }
+
+  /* 흐름 설정 비교용 시그니처 (모든 필드 정규화된 순서) */
+  function flowSignature(flow) {
+    var n = normalizeFlowEntry(flow);
+    return n.mode + '|' + n.producers.join(',') + '|' + n.packer + '|' + n.distributors.join(',');
+  }
+
+  /* 분류·품목의 유효 흐름: 품목 예외(itemFlows[cat__name]) → 분류 기본(flowConfig[cat]) → 일반 */
+  function resolveFlow(flowCtx, cat, name) {
+    var ctx = isObject(flowCtx) ? flowCtx : {};
+    var fc = isObject(ctx.flowConfig) ? ctx.flowConfig : {};
+    var it = isObject(ctx.itemFlows) ? ctx.itemFlows : {};
+    if (name !== undefined && name !== null && name !== '') {
+      var override = it[cat + '__' + name];
+      if (isObject(override)) return normalizeFlowEntry(override);
+    }
+    if (isObject(fc[cat])) return normalizeFlowEntry(fc[cat]);
+    return defaultFlow();
+  }
+
+  function flowColKeys(flow) {
+    var f = normalizeFlowEntry(flow);
+    if (f.mode !== 'packing') return [];
+    var cols = [];
+    f.producers.forEach(function (s) { cols.push('prod:' + s); });
+    if (f.packer) cols.push('pack:' + f.packer);
+    f.distributors.forEach(function (s) { cols.push('dist:' + s); });
+    return cols;
+  }
+
+  function flowColKind(col) {
+    var s = String(col || '');
+    var i = s.indexOf(':');
+    return i < 0 ? '' : s.slice(0, i);
+  }
+
+  function flowColLabel(col) {
+    var s = String(col || '');
+    var i = s.indexOf(':');
+    return i < 0 ? s : s.slice(i + 1);
+  }
+
+  function flowColAria(col) {
+    var kind = flowColKind(col), label = flowColLabel(col);
+    if (kind === 'prod') return '생산 ' + label;
+    if (kind === 'pack') return '포장 ' + label;
+    if (kind === 'dist') return '배분 ' + label;
+    return label;
+  }
+
+  /* 하루 입력 트리에서 흐름 열(prod/pack/dist) 합계·잔여 계산 */
+  function computeFlowTotals(dayTree, cat, name, flow) {
+    var f = normalizeFlowEntry(flow);
+    var prod = {}, dist = {}, pack = {};
+    var prodTotal = 0, distTotal = 0, packTotal = 0;
+    f.producers.forEach(function (s) {
+      var v = getCell(dayTree, cat, name, 'prod:' + s);
+      prod[s] = v; prodTotal += v;
+    });
+    if (f.packer) {
+      var pv = getCell(dayTree, cat, name, 'pack:' + f.packer);
+      pack[f.packer] = pv; packTotal = pv;
+    }
+    f.distributors.forEach(function (s) {
+      var v = getCell(dayTree, cat, name, 'dist:' + s);
+      dist[s] = v; distTotal += v;
+    });
+    var leftover = prodTotal - distTotal;
+    var status = (prodTotal === 0 && distTotal === 0) ? 'empty'
+      : leftover === 0 ? 'ok' : leftover > 0 ? 'warn' : 'danger';
+    return {
+      flow: f, prod: prod, pack: pack, dist: dist,
+      prodTotal: prodTotal, packTotal: packTotal, distTotal: distTotal,
+      leftover: leftover, status: status
+    };
+  }
+
+  /* 잔여 배지 정보: 0이면 완료(초록/중립) · 양수면 미배분 주의 · 음수면 초과 오류 */
+  function flowLeftoverInfo(totals) {
+    var t = totals || {};
+    var status = t.status || 'empty';
+    var left = Number(t.leftover) || 0;
+    if (status === 'empty') return { kind: 'empty', text: '–', title: '입력 없음' };
+    if (status === 'ok') return { kind: 'ok', text: '완료', title: '생산 합계와 배분 합계가 같습니다 (잔여 0)' };
+    if (status === 'warn') return { kind: 'warn', text: '+' + fmtInt(left) + ' 미배분', title: '생산 합계보다 배분 합계가 ' + fmtInt(left) + '개 적습니다 (미배분)' };
+    return { kind: 'danger', text: '−' + fmtInt(Math.abs(left)) + ' 초과', title: '배분 합계가 생산 합계보다 ' + fmtInt(Math.abs(left)) + '개 많습니다 (초과)' };
+  }
+
+  function flowLeftoverFromTotals(prodTotal, distTotal) {
+    var left = (Number(prodTotal) || 0) - (Number(distTotal) || 0);
+    return flowLeftoverInfo({
+      prodTotal: prodTotal, distTotal: distTotal, leftover: left,
+      status: (prodTotal === 0 && distTotal === 0) ? 'empty' : left === 0 ? 'ok' : left > 0 ? 'warn' : 'danger'
+    });
+  }
+
+  /* 기존 열(둔산점 등) 레거시 입력 합계 — 흐름 전환 전 기록 호환용 */
+  function legacyColsSum(dayTree, cat, name, cols) {
+    var list = cols || COLS;
+    var sum = 0;
+    list.forEach(function (col) { sum += getCell(dayTree, cat, name, col); });
+    return sum;
+  }
+
+  function validateFlowEntry(entry) {
+    var e = normalizeFlowEntry(entry);
+    if (e.mode !== 'packing') return '';
+    if (!e.producers.length) return '생산지(입고)를 1곳 이상 선택해 주세요.';
+    if (!e.packer) return '포장 거점을 선택해 주세요.';
+    if (!e.distributors.length) return '배분 지점을 1곳 이상 선택해 주세요.';
+    return '';
+  }
+
+  /* 분류 단위 흐름 저장값: 기본 일반(필드 없음)은 null로 취급해 불필요한 저장을 막는다 */
+  function flowConfigPatchValue(entry) {
+    if (!isObject(entry)) return null;
+    var n = normalizeFlowEntry(entry);
+    if (n.mode === 'direct' && !n.producers.length && !n.packer && !n.distributors.length) return null;
+    return n;
+  }
+
+  /*
+   * 흐름 설정 최소 patch
+   *   · flowConfig/<분류> · itemFlows/<분류__품목> 경로의 바뀐 키만 업데이트(null = 삭제)
+   *   · 키에 update 경로로 못 쓰는 문자(., $, #, [, ], /)가 있으면 전체 flowConfig / itemFlows로 대체
+   */
+  function buildFlowPatch(before, after) {
+    var b = sanitizeFlows(before);
+    var a = sanitizeFlows(after);
+    var updates = {};
+    var wholeFlow = false, wholeItems = false;
+    var fcKeys = uniqueList(Object.keys(b.flowConfig).concat(Object.keys(a.flowConfig)));
+    fcKeys.forEach(function (k) {
+      var bv = flowConfigPatchValue(b.flowConfig[k]);
+      var av = flowConfigPatchValue(a.flowConfig[k]);
+      if (JSON.stringify(bv) === JSON.stringify(av)) return;
+      if (PATH_UNSAFE.test(k)) { wholeFlow = true; return; }
+      updates['flowConfig/' + k] = av ? clone(av) : null;
+    });
+    if (wholeFlow) updates.flowConfig = Object.keys(a.flowConfig).length ? clone(a.flowConfig) : null;
+    var itKeys = uniqueList(Object.keys(b.itemFlows).concat(Object.keys(a.itemFlows)));
+    itKeys.forEach(function (k) {
+      var bv = b.itemFlows[k] || null;
+      var av = a.itemFlows[k] || null;
+      if (JSON.stringify(bv) === JSON.stringify(av)) return;
+      if (PATH_UNSAFE.test(k)) { wholeItems = true; return; }
+      updates['itemFlows/' + k] = av ? clone(av) : null;
+    });
+    if (wholeItems) updates.itemFlows = Object.keys(a.itemFlows).length ? clone(a.itemFlows) : null;
+    return updates;
+  }
+
+  /* 미이관 미리보기 저장소(localStorage) 읽기/쓰기 */
+  function readPreviewFlows() {
+    try {
+      var raw = localStorage.getItem(FLOW_STORE_KEY);
+      if (!raw) return { flowConfig: {}, itemFlows: {} };
+      return sanitizeFlows(JSON.parse(raw));
+    } catch (e) {
+      return { flowConfig: {}, itemFlows: {} };
+    }
+  }
+
+  function writePreviewFlows(flows) {
+    var s = sanitizeFlows(flows);
+    try {
+      localStorage.setItem(FLOW_STORE_KEY, JSON.stringify({ v: FLOW_PREVIEW_VERSION, flowConfig: s.flowConfig, itemFlows: s.itemFlows }));
+      return true;
+    } catch (e) {
+      return false;
+    }
   }
 
   /* inputData 어느 날짜 · 어느 열이든 해당 분류에 1 이상의 수량이 있는지 (안전 가드) */
@@ -377,30 +629,56 @@
     return list;
   }
 
-  function computeCategoryStats(catData, dayTree, cat, dateKey) {
+  function computeCategoryStats(catData, dayTree, cat, dateKey, flowCtx) {
     var items = getEffectiveItems(catData, cat, dateKey);
     var cols = colsForCat(cat);
     var total = 0;
     var filled = 0;
     var perItem = {};
+    var packingCount = 0, prodTotal = 0, distTotal = 0, leftoverTotal = 0, legacyTotal = 0;
     items.forEach(function (name) {
-      var rowTotal = 0;
-      cols.forEach(function (col) { rowTotal += getCell(dayTree, cat, name, col); });
+      var flow = resolveFlow(flowCtx, cat, name);
+      var legacy = legacyColsSum(dayTree, cat, name, cols);
+      var rowTotal;
+      if (flow.mode === 'packing') {
+        /* 포장실 경유: 생산(prod) 열만 생산 합계에 넣고 포장·배분 열은 이중 계산하지 않는다 */
+        var t = computeFlowTotals(dayTree, cat, name, flow);
+        rowTotal = legacy + t.prodTotal;
+        packingCount++;
+        prodTotal += t.prodTotal;
+        distTotal += t.distTotal;
+        leftoverTotal += (t.prodTotal - t.distTotal);
+        legacyTotal += legacy;
+        if (rowTotal > 0 || t.distTotal > 0 || t.packTotal > 0) filled++;
+      } else {
+        rowTotal = legacy;
+        if (rowTotal > 0) filled++;
+      }
       perItem[name] = rowTotal;
       total += rowTotal;
-      if (rowTotal > 0) filled++;
     });
-    return { items: items, cols: cols, perItem: perItem, total: total, filled: filled, itemCount: items.length };
+    return {
+      items: items, cols: cols, perItem: perItem, total: total, filled: filled, itemCount: items.length,
+      packingCount: packingCount, prodTotal: prodTotal, distTotal: distTotal,
+      leftoverTotal: leftoverTotal, legacyTotal: legacyTotal
+    };
   }
 
-  function computeDateTotal(catData, dayTree, dateKey) {
+  function computeDateTotal(catData, dayTree, dateKey, flowCtx) {
     var cats = getCategories(catData);
     var total = 0;
     cats.forEach(function (cat) {
       var items = getEffectiveItems(catData, cat, dateKey);
       var cols = colsForCat(cat);
       items.forEach(function (name) {
-        cols.forEach(function (col) { total += getCell(dayTree, cat, name, col); });
+        var legacy = legacyColsSum(dayTree, cat, name, cols);
+        var flow = resolveFlow(flowCtx, cat, name);
+        if (flow.mode === 'packing') {
+          var t = computeFlowTotals(dayTree, cat, name, flow);
+          total += legacy + t.prodTotal;
+        } else {
+          total += legacy;
+        }
       });
     });
     return total;
@@ -421,9 +699,10 @@
     var now = Number(p.now) || Date.now();
     var itemsCount = Number(p.itemsCount) || 0;
     var ship = sanitizeQty(p.ship);
+    var prod = sanitizeQty(p.prod);
     var cleanDay = cleanInputDay(p.draftDay);
     var cleanMemos = cleanMemoDay(p.draftMemos);
-    var record = { date: date, cat: cat, items: itemsCount, prod: 0, ship: ship, ts: now };
+    var record = { date: date, cat: cat, items: itemsCount, prod: prod, ship: ship, ts: now };
     var records = mergeRecords(p.remoteRecords, record);
     var savedDays = (Number(p.savedDays) || 0) + 1;
     var updates = {};
@@ -442,7 +721,7 @@
   }
 
   /* 예전 원본 전체를 새 경로로 이관할 때 병합할 데이터 구성 */
-  function buildMigrationData(legacyFull, parts, date, unlockedDates) {
+  function buildMigrationData(legacyFull, parts, date, unlockedDates, flows) {
     var merged = isObject(legacyFull) ? clone(legacyFull) : {};
     if (!isObject(merged.inputData)) merged.inputData = {};
     if (parts.inputDay) merged.inputData[date] = clone(parts.inputDay);
@@ -453,6 +732,12 @@
     merged.records = clone(parts.records);
     merged.savedDays = parts.savedDays;
     merged.unlockedDates = clone(isObject(unlockedDates) ? unlockedDates : {});
+    /* 이관 전 미리보기(localStorage)에 설정한 흐름 설정도 함께 이관 (있는 경우만) */
+    if (isObject(flows)) {
+      var sf = sanitizeFlows(flows);
+      if (Object.keys(sf.flowConfig).length) merged.flowConfig = clone(sf.flowConfig);
+      if (Object.keys(sf.itemFlows).length) merged.itemFlows = clone(sf.itemFlows);
+    }
     /* 빈 중복 분류(둔곡(빵·파이1)·둔곡(빵·파이2))는 수량·기록·메모가 모두 0건일 때만 catData에서 제외해 깨끗하게 이관 */
     if (isObject(merged.catData)) {
       merged.catData = cleanDeprecatedEmptyCats(merged.catData, merged.inputData, merged.records, merged.memos);
@@ -578,20 +863,26 @@
   }
 
   /*
-   * 누적 집계 — 기존 productionDiary 앱 규칙과 동일
+   * 누적 집계 — 기존 productionDiary 앱 규칙과 동일 + 흐름 유형(포장실 경유) 확장
    *   · 기간 내 날짜별 입력을 지점 7개 열(둔산점·갤러리아점·도안점·유성점·건양대점·둔곡점·포장실)로 합산
    *   · 품목 행은 기간의 가장 이른 날짜 기준 유효 품목(getEffectiveItems)만, 합계 0인 품목은 제외
    *   · 그 외 입력 열(둔산점(토)·생산·기타 등)과 잘못된 날짜 키는 집계하지 않음 (기존 규칙)
+   *   · 포장실 경유(packing) 품목: 총 생산 합계는 생산(prod) 열만 + 기존 레거시 열(호환 유지),
+   *     배분(출고) 합계는 배분(dist) 열만 + 기존 레거시 열, 잔여 = 생산 − 배분.
+   *     포장(pack) 열은 중간 확인용이라 합계에 넣지 않는다. (이중 계산 금지)
+   *     지점 열에는 그 지점으로 배분된 수량(+ 레거시)을 보여준다.
    */
   function computeAccum(params) {
     var p = params || {};
     var inputData = isObject(p.inputData) ? p.inputData : {};
     var catData = isObject(p.catData) ? p.catData : {};
+    var flowCtx = { flowConfig: p.flowConfig, itemFlows: p.itemFlows };
     var category = p.category || '';
     var dates = validDateKeys(inputData, p.from || '', p.to || '');
     var allCats = getCategories(catData, inputData);
     var targetCats = category ? [category] : allCats;
     var sumMap = {};
+    var flowMap = {};
     var activeMap = {};
 
     dates.forEach(function (d) {
@@ -603,14 +894,31 @@
         Object.keys(prods).forEach(function (name) {
           var cell = prods[name];
           if (!isObject(cell)) return;
+          var key = cat + '|' + name;
+          var flow = resolveFlow(flowCtx, cat, name);
           var bucket = null;
           for (var i = 0; i < COLS.length; i++) {
             var col = COLS[i];
             var n = sanitizeCellValue(cell[col]);
             if (n > 0) {
-              if (!bucket) bucket = sumMap[cat + '|' + name] || (sumMap[cat + '|' + name] = {});
+              if (!bucket) bucket = sumMap[key] || (sumMap[key] = {});
               bucket[col] = (bucket[col] || 0) + n;
               activeMap[d] = true;
+            }
+          }
+          if (flow.mode === 'packing') {
+            var fb = flowMap[key] || (flowMap[key] = { prod: {}, dist: {}, pack: {} });
+            flow.producers.forEach(function (s) {
+              var pn = sanitizeCellValue(cell['prod:' + s]);
+              if (pn > 0) { fb.prod[s] = (fb.prod[s] || 0) + pn; activeMap[d] = true; }
+            });
+            flow.distributors.forEach(function (s) {
+              var dn = sanitizeCellValue(cell['dist:' + s]);
+              if (dn > 0) { fb.dist[s] = (fb.dist[s] || 0) + dn; activeMap[d] = true; }
+            });
+            if (flow.packer) {
+              var kn = sanitizeCellValue(cell['pack:' + flow.packer]);
+              if (kn > 0) fb.pack[flow.packer] = (fb.pack[flow.packer] || 0) + kn;
             }
           }
         });
@@ -622,23 +930,62 @@
     COLS.forEach(function (c) { storeTotals[c] = 0; });
     var rows = [];
     var total = 0;
+    var distTotalAll = 0;
+    var leftoverAll = 0;
+    var hasPacking = false;
 
     targetCats.forEach(function (cat) {
       var items = uniqueList(getEffectiveItems(catData, cat, earliest));
       items.forEach(function (name) {
-        var bucket = sumMap[cat + '|' + name];
-        if (!bucket) return;
+        var key = cat + '|' + name;
+        var bucket = sumMap[key];
+        var fb = flowMap[key];
+        if (!bucket && !fb) return;
+        var flow = resolveFlow(flowCtx, cat, name);
         var values = [];
-        var rowTotal = 0;
-        COLS.forEach(function (col) {
-          var v = bucket[col] || 0;
-          values.push(v);
-          rowTotal += v;
-          storeTotals[col] += v;
-        });
-        if (rowTotal <= 0) return;
-        rows.push({ cat: cat, catLabel: getCatDisplayLabel(cat), name: name, values: values, total: rowTotal });
-        total += rowTotal;
+        if (flow.mode === 'packing') {
+          var legacyTotal = 0;
+          COLS.forEach(function (col) {
+            var lv = (bucket && bucket[col]) || 0;
+            legacyTotal += lv;
+            var short = FLOW_COL_SHORT[col];
+            var dv = (short && fb && fb.dist[short]) ? fb.dist[short] : 0;
+            values.push(lv + dv);
+          });
+          var prodTotal = 0, distOnly = 0;
+          flow.producers.forEach(function (s) { prodTotal += (fb && fb.prod[s]) || 0; });
+          flow.distributors.forEach(function (s) { distOnly += (fb && fb.dist[s]) || 0; });
+          var rowTotal = legacyTotal + prodTotal;
+          var rowDist = legacyTotal + distOnly;
+          if (rowTotal <= 0 && rowDist <= 0) return;
+          var leftover = prodTotal - distOnly;
+          COLS.forEach(function (col, ci) { storeTotals[col] += values[ci]; });
+          rows.push({
+            cat: cat, catLabel: getCatDisplayLabel(cat), name: name, values: values, total: rowTotal,
+            flow: 'packing', legacyTotal: legacyTotal, prodTotal: prodTotal,
+            distTotal: rowDist, leftover: leftover
+          });
+          total += rowTotal;
+          distTotalAll += rowDist;
+          leftoverAll += leftover;
+          hasPacking = true;
+        } else {
+          if (!bucket) return;
+          var rowTotalD = 0;
+          COLS.forEach(function (col) {
+            var v = bucket[col] || 0;
+            values.push(v);
+            rowTotalD += v;
+            storeTotals[col] += v;
+          });
+          if (rowTotalD <= 0) return;
+          rows.push({
+            cat: cat, catLabel: getCatDisplayLabel(cat), name: name, values: values, total: rowTotalD,
+            flow: 'direct', legacyTotal: rowTotalD, prodTotal: rowTotalD, distTotal: rowTotalD, leftover: 0
+          });
+          total += rowTotalD;
+          distTotalAll += rowTotalD;
+        }
       });
     });
 
@@ -649,11 +996,14 @@
       rows: rows,
       itemCount: rows.length,
       total: total,
-      storeTotals: storeTotals
+      storeTotals: storeTotals,
+      hasPacking: hasPacking,
+      distTotal: distTotalAll,
+      leftoverTotal: leftoverAll
     };
   }
 
-  /* 누적 집계 표 정렬: key = total | name | cat | 'col:<열이름>' */
+  /* 누적 집계 표 정렬: key = total | dist | leftover | name | cat | 'col:<열이름>' */
   function sortAccumRows(rows, sort) {
     var key = (sort && sort.key) || 'total';
     var dir = (sort && sort.dir) < 0 ? -1 : 1;
@@ -663,6 +1013,8 @@
       if (colIdx >= 0) { av = a.values[colIdx]; bv = b.values[colIdx]; }
       else if (key === 'name') { av = a.name; bv = b.name; }
       else if (key === 'cat') { av = a.catLabel; bv = b.catLabel; }
+      else if (key === 'dist') { av = a.distTotal || 0; bv = b.distTotal || 0; }
+      else if (key === 'leftover') { av = a.leftover || 0; bv = b.leftover || 0; }
       else { av = a.total; bv = b.total; }
       if (typeof av === 'string' || typeof bv === 'string') {
         var cmp = String(av).localeCompare(String(bv), 'ko');
@@ -675,9 +1027,11 @@
   }
 
   /*
-   * 결산 — 기존 productionDiary 앱 규칙과 동일
+   * 결산 — 기존 productionDiary 앱 규칙과 동일 + 흐름 유형(포장실 경유) 확장
    *   · 날짜별 유효 품목(getEffectiveItems(cat, 날짜))마다 그 분류의 입력 열(colsForCat: 포장실 · 둔산점(토) 포함)
    *     합계 = 수량, 금액 = 수량 × prices[name] (판매가 없으면 0원 · 수량은 포함)
+   *   · 포장실 경유(packing) 품목: 수량·금액은 생산(prod) 열 + 레거시 열 기준으로만 한 번 계산(이중 계산 없음),
+   *     지점별 요약은 그 지점으로 배분된 dist 열(+ 레거시) 기준. 잔여 = 생산 − 배분.
    *   · 분류별 / 품목별(분류·품목) 합계와 지점별 요약(입력 열 기준, 둔산점(토) → 둔산점)을 함께 반환
    */
   function computeSettlement(params) {
@@ -685,6 +1039,7 @@
     var inputData = isObject(p.inputData) ? p.inputData : {};
     var catData = isObject(p.catData) ? p.catData : {};
     var prices = isObject(p.prices) ? p.prices : {};
+    var flowCtx = { flowConfig: p.flowConfig, itemFlows: p.itemFlows };
     var category = p.category || '';
     var dates = validDateKeys(inputData, p.from || '', p.to || '');
     var allCats = getCategories(catData, inputData);
@@ -695,6 +1050,7 @@
     var storeAmount = {};
     COLS.forEach(function (c) { storeQty[c] = 0; storeAmount[c] = 0; });
     var activeMap = {};
+    var hasPacking = false;
 
     dates.forEach(function (d) {
       var day = inputData[d];
@@ -709,26 +1065,53 @@
           if (!known[name]) return;
           var cell = prods[name];
           if (!isObject(cell)) return;
-          var qty = 0;
+          var flow = resolveFlow(flowCtx, cat, name);
+          var legacyQty = 0;
           var byStore = {};
           cols.forEach(function (col) {
             var n = sanitizeCellValue(cell[col]);
             if (n <= 0) return;
-            qty += n;
+            legacyQty += n;
             var store = storeForCol(col);
             if (store) byStore[store] = (byStore[store] || 0) + n;
           });
-          if (qty <= 0) return;
+          var qty, prodQty = 0, distQty = 0, leftover = 0;
+          if (flow.mode === 'packing') {
+            hasPacking = true;
+            flow.producers.forEach(function (s) { prodQty += sanitizeCellValue(cell['prod:' + s]); });
+            flow.distributors.forEach(function (s) {
+              var n = sanitizeCellValue(cell['dist:' + s]);
+              if (n <= 0) return;
+              distQty += n;
+              var col = FLOW_SHORT_COL[s];
+              if (col) byStore[col] = (byStore[col] || 0) + n;
+            });
+            qty = legacyQty + prodQty;
+            leftover = prodQty - distQty;
+            if (qty <= 0 && distQty <= 0) return;
+          } else {
+            qty = legacyQty;
+            if (qty <= 0) return;
+          }
           activeMap[d] = true;
           var price = priceValue(prices, name);
           var key = cat + '|' + name;
           var row = rowMap[key];
           if (!row) {
-            row = rowMap[key] = { cat: cat, catLabel: getCatDisplayLabel(cat), name: name, price: price, hasPrice: price > 0, qty: 0, amount: 0 };
+            row = rowMap[key] = {
+              cat: cat, catLabel: getCatDisplayLabel(cat), name: name, price: price, hasPrice: price > 0,
+              qty: 0, amount: 0, flow: flow.mode,
+              legacyQty: 0, prodQty: 0, distQty: 0, leftover: 0
+            };
             rowOrder.push(key);
           }
+          if (flow.mode === 'packing') row.flow = 'packing';
           row.qty += qty;
           row.amount += qty * price;
+          row.legacyQty += legacyQty;
+          row.prodQty += prodQty;
+          row.distQty += distQty;
+          row.leftover += leftover;
           Object.keys(byStore).forEach(function (store) {
             storeQty[store] += byStore[store];
             storeAmount[store] += byStore[store] * price;
@@ -740,16 +1123,24 @@
     var rows = rowOrder.map(function (k) { return rowMap[k]; });
     var buckets = {};
     var totalQty = 0, totalAmount = 0, noPriceCount = 0, noPriceQty = 0;
+    var distTotalQty = 0, leftoverQty = 0;
     rows.forEach(function (r) {
       var b = buckets[r.cat];
       if (!b) {
-        b = buckets[r.cat] = { cat: r.cat, catLabel: r.catLabel, qty: 0, amount: 0, itemCount: 0, noPriceCount: 0, noPriceQty: 0 };
+        b = buckets[r.cat] = { cat: r.cat, catLabel: r.catLabel, qty: 0, amount: 0, itemCount: 0, noPriceCount: 0, noPriceQty: 0, hasPacking: false };
       }
       b.qty += r.qty;
       b.amount += r.amount;
       b.itemCount += 1;
+      if (r.flow === 'packing') b.hasPacking = true;
       totalQty += r.qty;
       totalAmount += r.amount;
+      if (r.flow === 'packing') {
+        distTotalQty += r.legacyQty + r.distQty;
+        leftoverQty += r.leftover;
+      } else {
+        distTotalQty += r.qty;
+      }
       if (!r.hasPrice) {
         b.noPriceCount += 1;
         b.noPriceQty += r.qty;
@@ -770,7 +1161,10 @@
       totalQty: totalQty,
       totalAmount: totalAmount,
       noPriceCount: noPriceCount,
-      noPriceQty: noPriceQty
+      noPriceQty: noPriceQty,
+      hasPacking: hasPacking,
+      distTotalQty: distTotalQty,
+      leftoverQty: leftoverQty
     };
   }
 
@@ -846,9 +1240,16 @@
   }
 
   function buildAccumCsvRows(result) {
-    var rows = [['분류', '품목'].concat(COLS).concat(['합계'])];
+    var hasPacking = !!(result && result.hasPacking);
+    var header = ['분류', '품목'].concat(COLS);
+    if (hasPacking) header = header.concat(['배분 합계', '잔여']);
+    header = header.concat(['합계']);
+    var rows = [header];
     (result && result.rows ? result.rows : []).forEach(function (r) {
-      rows.push([r.catLabel, r.name].concat(r.values).concat([r.total]));
+      var row = [r.catLabel, r.name].concat(r.values);
+      if (hasPacking) row = row.concat([r.distTotal || 0, r.leftover || 0]);
+      row.push(r.total);
+      rows.push(row);
     });
     return rows;
   }
@@ -856,7 +1257,12 @@
   function buildSettleCsvRows(result) {
     var rows = [['분류', '품목', '단가', '수량', '금액', '비고']];
     (result && result.rows ? result.rows : []).forEach(function (r) {
-      rows.push([r.catLabel, r.name, r.hasPrice ? r.price : '', r.qty, r.amount, r.hasPrice ? '' : '단가 없음']);
+      var note = [];
+      if (!r.hasPrice) note.push('단가 없음');
+      if (r.flow === 'packing') {
+        note.push('포장실 경유 · 배분 ' + fmtInt((r.legacyQty || 0) + (r.distQty || 0)) + ' · 잔여 ' + fmtInt(r.leftover || 0));
+      }
+      rows.push([r.catLabel, r.name, r.hasPrice ? r.price : '', r.qty, r.amount, note.join(' · ')]);
     });
     rows.push([]);
     rows.push(['[분류별 결산]', '분류', '수량', '금액', '단가 미등록']);
@@ -876,24 +1282,63 @@
   /*
    * 일일 입력 표 CSV 행: 날짜 · 분류 · 제품명 · 판매가 · (분류별 입력 열) · 합계 · 메모
    *   params.priceOf(name)가 있으면 그 판매가를, 없으면 params.prices[name]를 사용
+   *   포장실 경유(packing) 품목이 있으면 그 품목의 흐름 열(생산/포장/배분) + 생산 합계·배분 합계·잔여로 내보낸다.
    */
   function buildDailyCsvRows(params) {
     var p = params || {};
     var cat = p.category;
     var cols = colsForCat(cat);
     var items = uniqueList(getEffectiveItems(p.catData, cat, p.date));
-    var rows = [['날짜', '분류', '제품명', '판매가'].concat(cols).concat(['합계', '메모'])];
-    items.forEach(function (name) {
-      var total = 0;
-      var vals = cols.map(function (col) {
-        var v = getCell(p.draftDay, cat, name, col);
-        total += v;
-        return v;
+    var flowCtx = isObject(p.flows) ? p.flows : { flowConfig: p.flowConfig, itemFlows: p.itemFlows };
+    var flows = items.map(function (name) { return resolveFlow(flowCtx, cat, name); });
+    var hasPacking = flows.some(function (f) { return f.mode === 'packing'; });
+    var hasDirect = flows.some(function (f) { return f.mode !== 'packing'; });
+    var flowCols = [];
+    if (hasPacking) {
+      flows.forEach(function (f) {
+        flowColKeys(f).forEach(function (k) { if (flowCols.indexOf(k) < 0) flowCols.push(k); });
       });
+    }
+    var directCols = (hasPacking && hasDirect) ? cols.slice() : [];
+    var rows;
+    if (!hasPacking) {
+      rows = [['날짜', '분류', '제품명', '판매가'].concat(cols).concat(['합계', '메모'])];
+    } else {
+      rows = [['날짜', '분류', '제품명', '판매가'].concat(flowCols).concat(directCols).concat(['생산 합계', '배분 합계', '잔여', '메모'])];
+    }
+    items.forEach(function (name, idx) {
+      var flow = flows[idx];
       var price = typeof p.priceOf === 'function' ? Number(p.priceOf(name)) || 0 : priceValue(p.prices, name);
       var memoKey = cat + '__' + name;
       var memo = (p.draftMemos && typeof p.draftMemos[memoKey] === 'string') ? p.draftMemos[memoKey].trim() : '';
-      rows.push([p.date, getCatDisplayLabel(cat), name, price > 0 ? price : ''].concat(vals).concat([total, memo]));
+      if (!hasPacking) {
+        var total = 0;
+        var vals = cols.map(function (col) {
+          var v = getCell(p.draftDay, cat, name, col);
+          total += v;
+          return v;
+        });
+        rows.push([p.date, getCatDisplayLabel(cat), name, price > 0 ? price : ''].concat(vals).concat([total, memo]));
+        return;
+      }
+      if (flow.mode === 'packing') {
+        var allowed = flowColKeys(flow);
+        var fvals = flowCols.map(function (k) {
+          return allowed.indexOf(k) >= 0 ? getCell(p.draftDay, cat, name, k) : 0;
+        });
+        var t = computeFlowTotals(p.draftDay, cat, name, flow);
+        var dvals = directCols.map(function () { return 0; });
+        rows.push([p.date, getCatDisplayLabel(cat), name, price > 0 ? price : ''].concat(fvals).concat(dvals).concat([t.prodTotal, t.distTotal, t.leftover, memo]));
+      } else {
+        var fvals0 = flowCols.map(function () { return 0; });
+        var totalD = 0;
+        var dvals2 = directCols.map(function (col) {
+          var v = getCell(p.draftDay, cat, name, col);
+          totalD += v;
+          return v;
+        });
+        rows.push([p.date, getCatDisplayLabel(cat), name, price > 0 ? price : ''].concat(fvals0).concat(dvals2).concat([totalD, totalD, '', memo]));
+      }
     });
     return rows;
   }
@@ -1054,8 +1499,10 @@
 
   /* ---------------- 뷰 ---------------- */
 
-  function mount(container, item) {
+  function mount(container, item, params) {
     var today = util.todayKST();
+    /* 대시보드 등에서 #/production?cat=<분류> 로 바로 열 때 초기 분류 */
+    var initialCat = (params && typeof params.cat === 'string') ? params.cat : '';
 
     var state = {
       tab: 'daily',
@@ -1093,11 +1540,15 @@
       dataRev: 0,
       accumMemo: null,
       settleMemo: null,
+      /* 흐름 유형 미리보기 설정 (미이관 상태: localStorage 'hare-ws-production-flows') */
+      previewFlows: readPreviewFlows(),
       /* 목록·항목 수정 모달 */
       itemsCat: '',
       itemsDraft: null,
       itemsModalError: '',
       itemsSaving: false,
+      /* 흐름 설정 모달 */
+      flowModal: null,
       destroyed: false
     };
 
@@ -1116,7 +1567,6 @@
       '</div>' +
       '<div id="prod-tabs" class="prod-tabs" role="tablist" aria-label="생산일지 화면"></div>' +
       '<div id="prod-panel-daily" class="prod-panel" role="tabpanel" aria-labelledby="prod-tab-daily">' +
-        '<div id="prod-kpis" class="kpi-grid" aria-live="polite"></div>' +
         '<section class="card data-card">' +
           '<div class="data-card-head" id="prod-toolbar"></div>' +
           '<div id="prod-banners" class="banner-wrap"></div>' +
@@ -1175,11 +1625,11 @@
       '</div>' +
       '<dialog id="prod-memo-dialog" class="ws-dialog" aria-label="메모 입력"></dialog>' +
       '<dialog id="prod-product-dialog" class="ws-dialog product-dialog" aria-label="제품 정보"></dialog>' +
-      '<dialog id="prod-items-dialog" class="ws-dialog items-dialog" aria-label="목록·항목 수정"></dialog>';
+      '<dialog id="prod-items-dialog" class="ws-dialog items-dialog" aria-label="목록·항목 수정"></dialog>' +
+      '<dialog id="prod-flow-dialog" class="ws-dialog flow-dialog" aria-label="흐름 설정"></dialog>';
 
     var headHost = container.querySelector('#prod-head-action');
     var tabsHost = container.querySelector('#prod-tabs');
-    var kpiHost = container.querySelector('#prod-kpis');
     var toolbarHost = container.querySelector('#prod-toolbar');
     var bannerHost = container.querySelector('#prod-banners');
     var tableHost = container.querySelector('#prod-table');
@@ -1204,6 +1654,7 @@
     var memoDialog = container.querySelector('#prod-memo-dialog');
     var productDialog = container.querySelector('#prod-product-dialog');
     var itemsDialog = container.querySelector('#prod-items-dialog');
+    var flowDialog = container.querySelector('#prod-flow-dialog');
 
     function isReadOnly() {
       if (state.date === util.todayKST()) return false;
@@ -1222,10 +1673,34 @@
 
     function ensureCategory() {
       var cats = currentCategories();
-      if (!state.category || cats.indexOf(state.category) < 0) {
+      if (initialCat && cats.indexOf(initialCat) >= 0) {
+        /* #/production?cat=<분류> 딥링크: 데이터가 준비되면 해당 분류를 바로 연다 */
+        state.category = initialCat;
+        initialCat = '';
+      } else if (!state.category || cats.indexOf(state.category) < 0) {
         state.category = pickDefaultCategory(cats);
       }
       return state.category;
+    }
+
+    /* 현재 적용 중인 흐름 설정: 새 저장소(new)는 data.flowConfig/itemFlows, 미이관은 기기 미리보기 */
+    function currentFlows() {
+      if (state.source === 'new') {
+        return {
+          flowConfig: isObject(state.data.flowConfig) ? state.data.flowConfig : {},
+          itemFlows: isObject(state.data.itemFlows) ? state.data.itemFlows : {}
+        };
+      }
+      return state.previewFlows || { flowConfig: {}, itemFlows: {} };
+    }
+
+    function flowsStoredOnDevice() {
+      return state.source !== 'new';
+    }
+
+    function hasAnyFlow(flows) {
+      var f = flows || currentFlows();
+      return !!(Object.keys(f.flowConfig || {}).length || Object.keys(f.itemFlows || {}).length);
     }
 
     function pickDefaultCategory(cats) {
@@ -1446,33 +1921,25 @@
       return kind === 'ok' ? 'is-ok' : kind === 'warn' ? 'is-warn' : kind === 'accent' ? 'is-accent' : kind === 'danger' ? 'is-danger' : '';
     }
 
-    function renderKpis() {
+    /* 일일 입력 상단 KPI 카드 → 표 헤더 옆 한 줄 요약 (제품 발주표 order-head-summary와 통일) */
+    function headSummaryText() {
       var cat = ensureCategory();
-      var stats = computeCategoryStats(state.data.catData, state.draftDay, cat, state.date);
-      var dayTotal = computeDateTotal(state.data.catData, state.draftDay, state.date);
-      var records = normalizeRecords(state.data.records);
+      var stats = computeCategoryStats(state.data.catData, state.draftDay, cat, state.date, currentFlows());
+      var text = '입력 ' + stats.filled + '/' + stats.itemCount + ' · 합계 ' + fmtInt(stats.total) + '개';
+      if (stats.packingCount > 0) {
+        text += ' · 포장실 경유 배분 ' + fmtInt(stats.distTotal) + ' · 잔여 ' + fmtInt(stats.leftoverTotal);
+      }
+      return text;
+    }
 
-      kpiHost.innerHTML =
-        '<article class="kpi-card">' +
-          '<p class="kpi-label">선택일 생산 합계</p>' +
-          '<p class="kpi-value">' + fmtInt(dayTotal) + '<small> 개</small></p>' +
-          '<p class="kpi-sub">' + esc(util.formatDateLong(state.date)) + ' · 전체 분류</p>' +
-        '</article>' +
-        '<article class="kpi-card">' +
-          '<p class="kpi-label">현재 분류 합계</p>' +
-          '<p class="kpi-value">' + fmtInt(stats.total) + '<small> 개</small></p>' +
-          '<p class="kpi-sub">' + esc(getCatDisplayLabel(cat)) + '</p>' +
-        '</article>' +
-        '<article class="kpi-card">' +
-          '<p class="kpi-label">입력 품목</p>' +
-          '<p class="kpi-value">' + stats.filled + '<small> / ' + stats.itemCount + '개</small></p>' +
-          '<p class="kpi-sub">선택 분류 · 수량 1개 이상</p>' +
-        '</article>' +
-        '<article class="kpi-card">' +
-          '<p class="kpi-label">누적 저장</p>' +
-          '<p class="kpi-value">' + fmtInt(state.data.savedDays) + '<small> 회</small></p>' +
-          '<p class="kpi-sub">최근 기록 ' + records.length + '건</p>' +
-        '</article>';
+    function updateHeadSummary() {
+      var el = toolbarHost.querySelector('#prod-head-summary');
+      var loadingEl = toolbarHost.querySelector('#prod-head-summary-loading');
+      if (loadingEl) loadingEl.hidden = !state.loading;
+      if (el) {
+        el.hidden = !!state.loading;
+        el.textContent = headSummaryText();
+      }
     }
 
     function renderHeadAction() {
@@ -1485,9 +1952,10 @@
       var cat = ensureCategory();
       var cats = currentCategories();
       var status = saveStateInfo();
+      var flowCtx = currentFlows();
       var cells = cats.map(function (c) {
         var active = c === cat;
-        var stats = computeCategoryStats(state.data.catData, state.draftDay, c, state.date);
+        var stats = computeCategoryStats(state.data.catData, state.draftDay, c, state.date, flowCtx);
         return '<button type="button" class="cat-grid-cell' + (active ? ' is-active' : '') + '" role="tab" aria-selected="' + (active ? 'true' : 'false') + '" data-prod-action="category" data-category="' + esc(c) + '" title="' + esc(getCatDisplayLabel(c) + ' · 입력 품목 ' + stats.filled + ' / ' + stats.itemCount) + '">' +
           '<span class="cat-grid-name">' + esc(getCatDisplayLabel(c)) + '</span>' +
           '<span class="cat-grid-count">' + stats.filled + '</span></button>';
@@ -1495,16 +1963,25 @@
       var fillers = '';
       var fillerCount = catGridFillers(cats.length);
       for (var f = 0; f < fillerCount; f++) fillers += '<span class="cat-grid-filler" aria-hidden="true"></span>';
+      var flowPreviewBadge = (flowsStoredOnDevice() && hasAnyFlow(flowCtx))
+        ? '<span class="badge badge-warn flow-preview-badge" title="미이관 상태에서는 흐름 설정이 이 기기(브라우저)에만 저장됩니다">흐름 · 기기 미리보기</span>'
+        : '';
 
       toolbarHost.innerHTML =
         '<div class="data-card-title prod-table-head">' +
           '<div>' +
-            '<h3 class="prod-table-title">수량 입력 <small>(단위: 개)</small></h3>' +
+            '<div class="prod-title-line">' +
+              '<h3 class="prod-table-title">수량 입력 <small>(단위: 개)</small></h3>' +
+              '<span class="order-head-summary prod-head-summary" id="prod-head-summary" aria-live="polite"' + (state.loading ? ' hidden' : '') + '>' + esc(headSummaryText()) + '</span>' +
+              (state.loading ? '<span class="order-head-summary prod-head-summary" id="prod-head-summary-loading">불러오는 중…</span>' : '') +
+              flowPreviewBadge +
+            '</div>' +
             '<p>' + (state.source === 'legacy'
               ? '예전 생산일지 저장소에서 불러온 기록입니다.'
               : '현재 분류 · ' + esc(getCatDisplayLabel(cat))) + '</p>' +
           '</div>' +
           '<div class="prod-head-actions">' +
+            '<button type="button" class="btn btn-sm" data-prod-action="flow-settings">흐름 설정</button>' +
             '<button type="button" class="btn btn-sm" data-prod-action="edit-items">목록·항목 수정</button>' +
             '<button type="button" class="btn btn-sm" data-prod-action="export-daily-csv">↓ CSV(엑셀)</button>' +
             '<span class="status-badge ' + badgeClass(status.kind) + '"><span class="status-dot ' + dotClass(status.kind) + '"></span>' + esc(status.text) + '</span>' +
@@ -1560,6 +2037,144 @@
 
     /* ---------- 테이블 ---------- */
 
+    function productCellInner(name) {
+      var resolved = resolveName(name);
+      var linked = !!(resolved && resolved.found);
+      var price = priceFor(name, resolved);
+      var priceTag = price > 0
+        ? '<span class="price-tag">' + esc(productsLayer ? productsLayer.formatPrice(price) : ('₩' + fmtInt(price))) + '</span>'
+        : '';
+      var linkBadge = linked ? '' : '<span class="link-badge">미연결</span>';
+      var salesHint = (linked && resolved && resolved.name && resolved.name !== name)
+        ? '<span class="prod-sales-hint" title="고객 판매명">→ ' + esc(resolved.name) + '</span>'
+        : '';
+      return '<button type="button" class="product-link' + (linked ? '' : ' is-unlinked') + '" data-prod-action="product" data-name="' + esc(name) + '" title="' + (linked ? '제품 마스터 정보 보기' : '제품 마스터 미연결 · 유사 후보 보기') + '">' + esc(name) + '</button>' + linkBadge + salesHint + priceTag;
+    }
+
+    function memoCellHtml(cat, name, readOnly) {
+      var memoKey = cat + '__' + name;
+      var memoText = typeof state.draftMemos[memoKey] === 'string' ? state.draftMemos[memoKey].trim() : '';
+      return '<td><button type="button" class="memo-btn' + (memoText ? ' has-memo' : '') + '" data-prod-action="memo" data-name="' + esc(name) + '"' + (readOnly ? ' disabled' : '') + ' title="' + esc(memoText || '메모 입력') + '">' +
+        (memoText ? '<span class="memo-dot"></span>메모' : '메모') + '</button></td>';
+    }
+
+    /* 일반(direct) 표 — 기존과 동일한 지점별 수량 입력 표 (하단 표시 합계 행 없음) */
+    function renderDirectTableHtml(cat, names, cols, readOnly) {
+      var head = '<tr><th class="col-name">제품</th>' +
+        cols.map(function (col, idx) { return '<th data-prod-col-head="' + idx + '">' + esc(col) + '</th>'; }).join('') +
+        '<th>합계</th><th>메모</th></tr>';
+
+      var body = '';
+      names.forEach(function (name) {
+        var rowTotal = 0;
+        var tds = '';
+        cols.forEach(function (col, idx) {
+          var v = getCell(state.draftDay, cat, name, col);
+          rowTotal += v;
+          var dirty = v !== getCell(state.baselineDay, cat, name, col);
+          tds += '<td><input type="number" class="qty-input' + (dirty ? ' is-dirty' : '') + '" min="0" max="' + MAX_QTY + '" step="1" inputmode="numeric" placeholder="0"' +
+            ' value="' + (v > 0 ? v : '') + '" data-prod-input data-cat="' + esc(cat) + '" data-name="' + esc(name) + '" data-col-idx="' + idx + '"' +
+            ' aria-label="' + esc(name + ' ' + col + ' 수량') + '"' + (readOnly ? ' disabled' : '') + '></td>';
+        });
+        body += '<tr data-prod-row data-name="' + esc(name) + '">' +
+          '<th scope="row" class="col-name">' + productCellInner(name) + '</th>' + tds +
+          '<td class="is-total' + (rowTotal === 0 ? ' is-zero' : '') + '" data-prod-row-total>' + (rowTotal > 0 ? fmtInt(rowTotal) : '–') + '</td>' +
+          memoCellHtml(cat, name, readOnly) +
+        '</tr>';
+      });
+
+      return '<div class="table-scroll" data-prod-scroll>' +
+          '<table class="data-table production-table">' +
+            '<thead>' + head + '</thead>' +
+            '<tbody>' + body + '</tbody>' +
+          '</table>' +
+        '</div>';
+    }
+
+    /* 포장실 경유(packing) 3단계 표 — ① 생산(입고) → ② 포장 → ③ 배분(출고) | 잔여 */
+    function renderPackingTableHtml(cat, group, readOnly) {
+      var flow = group.flow;
+      var colDefs = [];
+      var lastKind = '';
+      flowColKeys(flow).forEach(function (key) {
+        var kind = flowColKind(key);
+        var first = kind !== lastKind;
+        lastKind = kind;
+        colDefs.push({ key: key, kind: kind, label: flowColLabel(key), aria: flowColAria(key), first: first });
+      });
+      var prodCount = colDefs.filter(function (c) { return c.kind === 'prod'; }).length;
+      var packCount = colDefs.filter(function (c) { return c.kind === 'pack'; }).length;
+      var distCount = colDefs.filter(function (c) { return c.kind === 'dist'; }).length;
+
+      var groupHead =
+        '<tr class="flow-group-row">' +
+          '<th rowspan="2" class="col-name">제품</th>' +
+          (prodCount ? '<th colspan="' + prodCount + '" class="flow-group-head is-prod flow-group-start">① 생산(입고)</th>' : '') +
+          (packCount ? '<th colspan="' + packCount + '" class="flow-group-head is-pack flow-group-start">② 포장</th>' : '') +
+          (distCount ? '<th colspan="' + distCount + '" class="flow-group-head is-dist flow-group-start">③ 배분(출고)</th>' : '') +
+          '<th rowspan="2" class="flow-sum-head flow-group-start">생산 합계</th>' +
+          '<th rowspan="2" class="flow-sum-head">배분 합계</th>' +
+          '<th rowspan="2" class="flow-sum-head flow-left-head">잔여</th>' +
+          '<th rowspan="2" class="flow-memo-head">메모</th>' +
+        '</tr>';
+      var colHead = '<tr class="flow-col-row">' + colDefs.map(function (c) {
+        return '<th class="flow-col-head is-' + c.kind + (c.first ? ' flow-group-start' : '') + '" title="' + esc(c.aria) + '">' + esc(c.label) + '</th>';
+      }).join('') + '</tr>';
+
+      var flowCtx = currentFlows();
+      var itemFlows = isObject(flowCtx.itemFlows) ? flowCtx.itemFlows : {};
+      var legacyForGroup = 0;
+      var body = '';
+      group.items.forEach(function (name) {
+        var t = computeFlowTotals(state.draftDay, cat, name, flow);
+        legacyForGroup += legacyColsSum(state.draftDay, cat, name, colsForCat(cat));
+        var isOverride = isObject(itemFlows[cat + '__' + name]);
+        var tds = '';
+        colDefs.forEach(function (c) {
+          var v = getCell(state.draftDay, cat, name, c.key);
+          var dirty = v !== getCell(state.baselineDay, cat, name, c.key);
+          tds += '<td class="flow-cell is-' + c.kind + (c.first ? ' flow-group-start' : '') + '">' +
+            '<input type="number" class="qty-input' + (dirty ? ' is-dirty' : '') + '" min="0" max="' + MAX_QTY + '" step="1" inputmode="numeric" placeholder="0"' +
+            ' value="' + (v > 0 ? v : '') + '" data-prod-input data-flow-col="' + esc(c.key) + '" data-cat="' + esc(cat) + '" data-name="' + esc(name) + '"' +
+            ' aria-label="' + esc(name + ' ' + c.aria + ' 수량') + '"' + (readOnly ? ' disabled' : '') + '></td>';
+        });
+        var left = flowLeftoverInfo(t);
+        var leftHtml = left.kind === 'empty'
+          ? '<span class="is-zero">–</span>'
+          : '<span class="flow-badge is-' + left.kind + '" title="' + esc(left.title) + '">' + esc(left.text) + '</span>';
+        body += '<tr data-prod-row data-flow-mode="packing" data-name="' + esc(name) + '">' +
+          '<th scope="row" class="col-name">' + productCellInner(name) +
+            (isOverride ? '<span class="flow-badge is-override" title="이 품목만 다른 흐름으로 설정됨">품목 예외</span>' : '') +
+          '</th>' + tds +
+          '<td class="is-total flow-sum-cell flow-group-start' + (t.prodTotal === 0 ? ' is-zero' : '') + '" data-prod-prod-total>' + (t.prodTotal > 0 ? fmtInt(t.prodTotal) : '–') + '</td>' +
+          '<td class="is-total flow-sum-cell' + (t.distTotal === 0 ? ' is-zero' : '') + '" data-prod-dist-total>' + (t.distTotal > 0 ? fmtInt(t.distTotal) : '–') + '</td>' +
+          '<td class="flow-left-cell" data-prod-leftover>' + leftHtml + '</td>' +
+          memoCellHtml(cat, name, readOnly) +
+        '</tr>';
+      });
+
+      var strip = '<div class="flow-strip" data-flow-signature="' + esc(group.sig) + '">' +
+        '<span class="flow-badge is-pack">포장실 경유</span>' +
+        '<span class="flow-step"><b>① 생산(입고)</b> ' + esc(flow.producers.join(' · ')) + '</span>' +
+        '<span class="flow-arrow" aria-hidden="true">→</span>' +
+        '<span class="flow-step"><b>② 포장</b> ' + esc(flow.packer) + '</span>' +
+        '<span class="flow-arrow" aria-hidden="true">→</span>' +
+        '<span class="flow-step"><b>③ 배분(출고)</b> ' + esc(flow.distributors.join(' · ')) + '</span>' +
+        '<span class="flow-strip-note">잔여 = 생산 합계 − 배분 합계</span>' +
+        (legacyForGroup > 0 ? '<span class="flow-strip-note">이전 방식 입력 ' + fmtInt(legacyForGroup) + '개는 집계·결산에 함께 반영</span>' : '') +
+        (flowsStoredOnDevice() ? '<span class="flow-strip-note flow-preview-note">흐름 설정 · 이 기기 미리보기</span>' : '') +
+      '</div>';
+
+      return '<div class="flow-block">' + strip +
+        '<div class="table-scroll" data-prod-scroll>' +
+          '<table class="data-table production-table flow-table">' +
+            '<thead>' + groupHead + colHead + '</thead>' +
+            '<tbody>' + body + '</tbody>' +
+          '</table>' +
+        '</div>' +
+      '</div>';
+    }
+
     function renderTable() {
       if (state.loading) {
         tableHost.innerHTML = '<div class="loading-state">생산일지를 불러오는 중입니다…</div>';
@@ -1590,62 +2205,35 @@
         return;
       }
 
-      var head = '<tr><th class="col-name">제품</th>' +
-        cols.map(function (col, idx) { return '<th data-prod-col-head="' + idx + '">' + esc(col) + '</th>'; }).join('') +
-        '<th>합계</th><th>메모</th></tr>';
-
-      var body = '';
+      /* 흐름 유형에 따라 일반 표 · 포장실 경유 3단계 표(같은 흐름끼리 묶어서)로 나눠 그린다 */
+      var flowCtx = currentFlows();
+      var directNames = [];
+      var packingGroups = [];
       visible.forEach(function (name) {
-        var resolved = resolveName(name);
-        var linked = !!(resolved && resolved.found);
-        var price = priceFor(name, resolved);
-        var priceTag = price > 0
-          ? '<span class="price-tag">' + esc(productsLayer ? productsLayer.formatPrice(price) : ('₩' + fmtInt(price))) + '</span>'
-          : '';
-        var linkBadge = linked ? '' : '<span class="link-badge">미연결</span>';
-        var salesHint = (linked && resolved && resolved.name && resolved.name !== name)
-          ? '<span class="prod-sales-hint" title="고객 판매명">→ ' + esc(resolved.name) + '</span>'
-          : '';
-        var memoKey = cat + '__' + name;
-        var memoText = typeof state.draftMemos[memoKey] === 'string' ? state.draftMemos[memoKey].trim() : '';
-        var rowTotal = 0;
-        body += '<tr data-prod-row data-name="' + esc(name) + '">';
-        body += '<th scope="row" class="col-name">' +
-          '<button type="button" class="product-link' + (linked ? '' : ' is-unlinked') + '" data-prod-action="product" data-name="' + esc(name) + '" title="' + (linked ? '제품 마스터 정보 보기' : '제품 마스터 미연결 · 유사 후보 보기') + '">' + esc(name) + '</button>' + linkBadge + salesHint + priceTag +
-          '</th>';
-        cols.forEach(function (col, idx) {
-          var v = getCell(state.draftDay, cat, name, col);
-          rowTotal += v;
-          var dirty = v !== getCell(state.baselineDay, cat, name, col);
-          body += '<td><input type="number" class="qty-input' + (dirty ? ' is-dirty' : '') + '" min="0" max="' + MAX_QTY + '" step="1" inputmode="numeric" placeholder="0"' +
-            ' value="' + (v > 0 ? v : '') + '" data-prod-input data-cat="' + esc(cat) + '" data-name="' + esc(name) + '" data-col-idx="' + idx + '"' +
-            ' aria-label="' + esc(name + ' ' + col + ' 수량') + '"' + (readOnly ? ' disabled' : '') + '></td>';
-        });
-        body += '<td class="is-total' + (rowTotal === 0 ? ' is-zero' : '') + '" data-prod-row-total>' + (rowTotal > 0 ? fmtInt(rowTotal) : '–') + '</td>';
-        body += '<td><button type="button" class="memo-btn' + (memoText ? ' has-memo' : '') + '" data-prod-action="memo" data-name="' + esc(name) + '"' + (readOnly ? ' disabled' : '') + ' title="' + esc(memoText || '메모 입력') + '">' +
-          (memoText ? '<span class="memo-dot"></span>메모' : '메모') + '</button></td>';
-        body += '</tr>';
+        var flow = resolveFlow(flowCtx, cat, name);
+        if (flow.mode === 'packing') {
+          var sig = flowSignature(flow);
+          var g = null;
+          for (var gi = 0; gi < packingGroups.length; gi++) {
+            if (packingGroups[gi].sig === sig) { g = packingGroups[gi]; break; }
+          }
+          if (!g) { g = { sig: sig, flow: flow, items: [] }; packingGroups.push(g); }
+          g.items.push(name);
+        } else {
+          directNames.push(name);
+        }
       });
 
-      var stats = computeCategoryStats(state.data.catData, state.draftDay, cat, state.date);
-      var footCols = '';
-      cols.forEach(function (col, idx) {
-        var sum = 0;
-        visible.forEach(function (name) { sum += getCell(state.draftDay, cat, name, col); });
-        footCols += '<td data-prod-col-total="' + idx + '">' + fmtInt(sum) + '</td>';
+      var html = '';
+      var mixed = packingGroups.length > 0 && directNames.length > 0;
+      packingGroups.forEach(function (g) {
+        html += renderPackingTableHtml(cat, g, readOnly);
       });
-      var shownTotal = 0;
-      visible.forEach(function (name) { shownTotal += stats.perItem[name] || 0; });
-
-      tableHost.innerHTML =
-        '<div class="table-scroll" data-prod-scroll>' +
-          '<table class="data-table production-table">' +
-            '<thead>' + head + '</thead>' +
-            '<tbody>' + body + '</tbody>' +
-            '<tfoot><tr><th scope="row">표시 합계</th>' + footCols +
-              '<td class="is-total" data-prod-grand-total>' + fmtInt(shownTotal) + '</td><td></td></tr></tfoot>' +
-          '</table>' +
-        '</div>';
+      if (directNames.length) {
+        html += (mixed ? '<div class="flow-strip is-direct"><span class="flow-badge is-direct">일반</span><span class="flow-step">지점별 수량을 바로 입력합니다.</span></div>' : '') +
+          renderDirectTableHtml(cat, directNames, cols, readOnly);
+      }
+      tableHost.innerHTML = html;
     }
 
     function renderFoot() {
@@ -1718,27 +2306,35 @@
 
     /* 집계 결과 메모 (검색어 입력·탭 재렌더링마다 전체 기간을 다시 계산하지 않도록) */
     function accumResultFor(period) {
-      var key = [state.source, state.dataRev || 0, period.from, period.to, state.accum.category].join('|');
+      var f = currentFlows();
+      var flowSig = JSON.stringify(f.flowConfig || {}) + JSON.stringify(f.itemFlows || {});
+      var key = [state.source, state.dataRev || 0, period.from, period.to, state.accum.category, flowSig].join('|');
       if (state.accumMemo && state.accumMemo.key === key) return state.accumMemo.result;
       var result = computeAccum({
         inputData: aggInputData(),
         catData: state.data.catData,
         from: period.from, to: period.to,
-        category: state.accum.category
+        category: state.accum.category,
+        flowConfig: f.flowConfig,
+        itemFlows: f.itemFlows
       });
       state.accumMemo = { key: key, result: result };
       return result;
     }
 
     function settleResultFor(period) {
-      var key = [state.source, state.dataRev || 0, period.from, period.to, state.settle.category].join('|');
+      var f = currentFlows();
+      var flowSig = JSON.stringify(f.flowConfig || {}) + JSON.stringify(f.itemFlows || {});
+      var key = [state.source, state.dataRev || 0, period.from, period.to, state.settle.category, flowSig].join('|');
       if (state.settleMemo && state.settleMemo.key === key) return state.settleMemo.result;
       var result = computeSettlement({
         inputData: aggInputData(),
         catData: state.data.catData,
         prices: state.data.prices,
         from: period.from, to: period.to,
-        category: state.settle.category
+        category: state.settle.category,
+        flowConfig: f.flowConfig,
+        itemFlows: f.itemFlows
       });
       state.settleMemo = { key: key, result: result };
       return result;
@@ -1871,6 +2467,7 @@
       }
       var result = accumResultFor(period);
       var scopeLabel = cfg.category ? getCatDisplayLabel(cfg.category) : '전체 분류';
+      var hasPacking = !!result.hasPacking;
 
       accumKpiHost.innerHTML =
         '<article class="kpi-card">' +
@@ -1881,7 +2478,9 @@
         '<article class="kpi-card">' +
           '<p class="kpi-label">총 생산 합계</p>' +
           '<p class="kpi-value">' + fmtInt(result.total) + '<small> 개</small></p>' +
-          '<p class="kpi-sub">' + esc(scopeLabel) + ' · 지점·포장실 7개 열 합계</p>' +
+          '<p class="kpi-sub">' + esc(scopeLabel) + (hasPacking
+            ? ' · 생산 열만 집계 · 배분 ' + fmtInt(result.distTotal) + ' · 잔여 ' + fmtInt(result.leftoverTotal)
+            : ' · 지점·포장실 7개 열 합계') + '</p>' +
         '</article>' +
         '<article class="kpi-card">' +
           '<p class="kpi-label">집계 품목 수</p>' +
@@ -1890,7 +2489,9 @@
         '</article>';
 
       accumStoresHost.innerHTML = result.itemCount
-        ? '<div class="prod-section-head"><h3>지점별 · 포장실별 합계</h3></div>' +
+        ? '<div class="prod-section-head"><h3>지점별 · 포장실별 합계</h3>' +
+            (hasPacking ? '<p class="hint">포장실 경유 품목은 그 지점으로 배분된 수량(+ 기존 입력) 기준입니다.</p>' : '') +
+          '</div>' +
           storeCardsHtml({ mode: 'qty', qty: result.storeTotals, grandQty: result.total })
         : '';
 
@@ -1902,16 +2503,24 @@
       var sorted = sortAccumRows(rows, cfg.sort);
       var visStore = {};
       COLS.forEach(function (c) { visStore[c] = 0; });
-      var visTotal = 0;
+      var visTotal = 0, visDist = 0, visLeft = 0;
       var body = sorted.map(function (r) {
         var cells = r.values.map(function (v, ci) {
           visStore[COLS[ci]] += v;
           return '<td class="num-cell' + (v === 0 ? ' is-zero' : '') + '">' + (v > 0 ? fmtInt(v) : '–') + '</td>';
         }).join('');
         visTotal += r.total;
+        var extra = '';
+        if (hasPacking) {
+          var isPack = r.flow === 'packing';
+          visDist += r.distTotal || 0;
+          visLeft += r.leftover || 0;
+          extra = '<td class="num-cell' + ((r.distTotal || 0) === 0 ? ' is-zero' : '') + '">' + ((r.distTotal || 0) > 0 ? fmtInt(r.distTotal) : '–') + '</td>' +
+            '<td class="num-cell flow-left-cell' + (isPack ? '' : ' is-zero') + '">' + (isPack ? flowLeftoverFromTotals(r.total - (r.legacyTotal || 0), r.distTotal - (r.legacyTotal || 0)).text : '–') + '</td>';
+        }
         return '<tr>' +
           '<td class="cat-cell">' + esc(r.catLabel) + '</td>' +
-          '<td class="item-cell">' + esc(r.name) + '</td>' + cells +
+          '<td class="item-cell">' + esc(r.name) + (r.flow === 'packing' ? ' <span class="flow-badge is-pack">포장실 경유</span>' : '') + '</td>' + cells + extra +
           '<td class="num-cell is-total">' + fmtInt(r.total) + '</td>' +
         '</tr>';
       }).join('');
@@ -1939,12 +2548,19 @@
               accumSortHead('cat', '분류', 'text-head') +
               accumSortHead('name', '품목', 'text-head') +
               COLS.map(function (c) { return accumSortHead('col:' + c, STORE_SHORT[c] || c, 'num-head'); }).join('') +
-              accumSortHead('total', '합계', 'num-head') +
+              (hasPacking
+                ? accumSortHead('dist', '배분 합계', 'num-head') + accumSortHead('leftover', '잔여', 'num-head')
+                : '') +
+              accumSortHead('total', hasPacking ? '생산 합계' : '합계', 'num-head') +
             '</tr></thead>' +
             '<tbody>' + body + '</tbody>' +
             '<tfoot><tr>' +
               '<td class="cat-cell">' + (q ? '검색 합계' : '전체 합계') + '</td><td class="item-cell">' + fmtInt(sorted.length) + '개 품목</td>' +
               footCells +
+              (hasPacking
+                ? '<td class="num-cell">' + (visDist > 0 ? fmtInt(visDist) : '–') + '</td>' +
+                  '<td class="num-cell">' + (visLeft !== 0 ? (visLeft > 0 ? '+' : '−') + fmtInt(Math.abs(visLeft)) : '–') + '</td>'
+                : '') +
               '<td class="num-cell is-total">' + fmtInt(visTotal) + '</td>' +
             '</tr></tfoot>' +
           '</table>' +
@@ -2008,17 +2624,20 @@
       }
       var result = settleResultFor(period);
       var scopeLabel = cfg.category ? getCatDisplayLabel(cfg.category) : '전체 분류';
+      var hasPacking = !!result.hasPacking;
 
       settleKpiHost.innerHTML =
         '<article class="kpi-card">' +
           '<p class="kpi-label">총 예상 금액</p>' +
           '<p class="kpi-value is-amount" title="' + esc(fmtWon(result.totalAmount)) + '">' + esc(fmtWon(result.totalAmount)) + '</p>' +
-          '<p class="kpi-sub">단가 × 수량 · ' + esc(scopeLabel) + ' · 품목 ' + fmtInt(result.rows.length) + '개</p>' +
+          '<p class="kpi-sub">단가 × 수량 · ' + esc(scopeLabel) + ' · 품목 ' + fmtInt(result.rows.length) + '개' + (hasPacking ? ' · 포장실 경유는 생산 기준' : '') + '</p>' +
         '</article>' +
         '<article class="kpi-card">' +
           '<p class="kpi-label">총 수량</p>' +
           '<p class="kpi-value">' + fmtInt(result.totalQty) + '<small> 개</small></p>' +
-          '<p class="kpi-sub">지점·포장실 입력 열 합계 (단가 없음 품목 포함)</p>' +
+          '<p class="kpi-sub">' + (hasPacking
+            ? '생산 기준 합계 (단가 없음 포함) · 배분 ' + fmtInt(result.distTotalQty) + ' · 잔여 ' + fmtInt(result.leftoverQty)
+            : '지점·포장실 입력 열 합계 (단가 없음 품목 포함)') + '</p>' +
         '</article>' +
         '<article class="kpi-card">' +
           '<p class="kpi-label">단가 미등록 품목</p>' +
@@ -2027,7 +2646,11 @@
         '</article>';
 
       settleStoresHost.innerHTML = result.totalQty > 0
-        ? '<div class="prod-section-head"><h3>지점별 결산 요약</h3><p class="hint">입력 열 기준 — 둔산점(토)은 둔산점에 합산됩니다.</p></div>' +
+        ? '<div class="prod-section-head"><h3>지점별 결산 요약</h3><p class="hint">' +
+            (hasPacking
+              ? '입력 열 기준 — 둔산점(토)은 둔산점에 합산 · 포장실 경유 품목은 배분(출고) 기준입니다.'
+              : '입력 열 기준 — 둔산점(토)은 둔산점에 합산됩니다.') +
+          '</p></div>' +
           storeCardsHtml({ mode: 'amount', qty: result.storeQty, amount: result.storeAmount, grandAmount: result.totalAmount, grandQty: result.totalQty })
         : '';
 
@@ -2040,11 +2663,12 @@
       }
 
       settleCatSubHost.textContent = period.from + ' ~ ' + period.to + ' · ' + scopeLabel + ' · 판매가(prices) 기준' +
+        (hasPacking ? ' · 포장실 경유는 생산 기준 금액' : '') +
         (state.source === 'legacy' ? ' · 예전 생산일지 저장소 기준' : '');
 
       var catRows = result.cats.map(function (c) {
         return '<tr>' +
-          '<td class="item-cell">' + esc(c.catLabel) + '</td>' +
+          '<td class="item-cell">' + esc(c.catLabel) + (c.hasPacking ? ' <span class="flow-badge is-pack">포장실 경유</span>' : '') + '</td>' +
           '<td class="num-cell">' + fmtInt(c.itemCount) + '</td>' +
           '<td class="num-cell">' + fmtInt(c.qty) + '</td>' +
           '<td class="num-cell is-total">' + esc(fmtWon(c.amount)) + '</td>' +
@@ -2062,15 +2686,20 @@
 
       var sorted = sortSettleRows(result.rows, cfg.sort);
       var itemRows = sorted.map(function (r) {
+        var isPack = r.flow === 'packing';
+        var packNote = isPack
+          ? '<span class="flow-sub">배분 ' + fmtInt((r.legacyQty || 0) + (r.distQty || 0)) + ' · 잔여 ' + (r.leftover > 0 ? '+' : '') + fmtInt(r.leftover || 0) + '</span>'
+          : '';
         return '<tr>' +
-          '<td class="cat-cell">' + esc(r.catLabel) + '</td>' +
-          '<td class="item-cell">' + esc(r.name) + '</td>' +
+          '<td class="cat-cell">' + esc(r.catLabel) + (isPack ? ' <span class="flow-badge is-pack">포장실 경유</span>' : '') + '</td>' +
+          '<td class="item-cell">' + esc(r.name) + packNote + '</td>' +
           '<td class="num-cell">' + (r.hasPrice ? esc(fmtWon(r.price)) : '<span class="badge badge-muted">단가 없음</span>') + '</td>' +
           '<td class="num-cell">' + fmtInt(r.qty) + '</td>' +
           '<td class="num-cell is-total' + (r.hasPrice ? '' : ' is-muted') + '">' + esc(fmtWon(r.amount)) + '</td>' +
         '</tr>';
       }).join('');
       settleItemSubHost.textContent = '품목 ' + fmtInt(result.rows.length) + '개 · 수량 ' + fmtInt(result.totalQty) + '개 · 금액 ' + fmtWon(result.totalAmount) +
+        (hasPacking ? ' · 포장실 경유 품목은 생산 기준 금액으로 중복 없이 한 번만 계산' : '') +
         (result.noPriceCount ? (' · 단가 없음 ' + fmtInt(result.noPriceCount) + '건(수량 ' + fmtInt(result.noPriceQty) + '개)은 금액 0원 처리') : '') +
         ' · 열 머리글을 누르면 정렬됩니다.';
       settleItemsHost.innerHTML =
@@ -2221,9 +2850,11 @@
 
     function exportDailyCsv() {
       var cat = ensureCategory();
+      var f = currentFlows();
       var csvRows = buildDailyCsvRows({
         date: state.date, category: cat, catData: state.data.catData,
         draftDay: state.draftDay, draftMemos: state.draftMemos, prices: state.data.prices,
+        flowConfig: f.flowConfig, itemFlows: f.itemFlows,
         priceOf: function (name) { return priceFor(name, resolveName(name)); }
       });
       var ok = downloadCsv('생산일지_' + state.date + '_' + getCatDisplayLabel(cat) + '.csv', buildCsv(csvRows));
@@ -2397,6 +3028,226 @@
       });
     }
 
+    /* --- 흐름 설정 모달 (분류 기본 흐름 + 개별 품목 예외) --- */
+
+    function closeFlowDialog() {
+      if (!flowDialog) return;
+      if (flowDialog.open && typeof flowDialog.close === 'function') flowDialog.close();
+      else flowDialog.removeAttribute('open');
+      state.flowModal = null;
+    }
+
+    function openFlowDialog() {
+      if (!flowDialog) return;
+      var cat = ensureCategory();
+      var draft = clone(sanitizeFlows(currentFlows()));
+      if (!isObject(draft.flowConfig[cat])) draft.flowConfig[cat] = defaultFlow();
+      else draft.flowConfig[cat] = normalizeFlowEntry(draft.flowConfig[cat]);
+      state.flowModal = { cat: cat, draft: draft, error: '', saving: false };
+      renderFlowDialog();
+      if (typeof flowDialog.showModal === 'function') {
+        if (!flowDialog.open) flowDialog.showModal();
+      } else {
+        flowDialog.setAttribute('open', '');
+      }
+    }
+
+    function flowDraftEntry(scope, itemName) {
+      var m = state.flowModal;
+      if (!m || !m.draft) return null;
+      if (scope === 'item') {
+        var k = m.cat + '__' + itemName;
+        return isObject(m.draft.itemFlows[k]) ? normalizeFlowEntry(m.draft.itemFlows[k]) : null;
+      }
+      if (!isObject(m.draft.flowConfig[m.cat])) m.draft.flowConfig[m.cat] = defaultFlow();
+      return normalizeFlowEntry(m.draft.flowConfig[m.cat]);
+    }
+
+    function flowDraftSet(scope, itemName, entry) {
+      var m = state.flowModal;
+      if (!m || !m.draft) return;
+      var n = normalizeFlowEntry(entry);
+      if (scope === 'item') m.draft.itemFlows[m.cat + '__' + itemName] = n;
+      else m.draft.flowConfig[m.cat] = n;
+    }
+
+    function flowEditorHtml(scope, itemName, entry) {
+      var f = normalizeFlowEntry(entry);
+      var itemAttr = esc(itemName || '');
+      var presets = '<div class="flow-preset-row">' +
+        '<span class="flow-preset-label">빠른 프리셋</span>' +
+        FLOW_PRESETS.map(function (p) {
+          return '<button type="button" class="pill flow-preset-btn" data-prod-action="flow-apply-preset" data-flow-scope="' + scope + '" data-flow-item="' + itemAttr + '" data-preset="' + esc(p.key) + '" title="생산 ' + esc(p.producers.join('·')) + ' → ' + esc(p.packer) + ' → 배분 6곳">' + esc(p.label) + '</button>';
+        }).join('') +
+      '</div>';
+      function chipGroup(field, label, hint) {
+        var isPacker = field === 'packer';
+        var selected = isPacker ? (f.packer ? [f.packer] : []) : (f[field] || []);
+        var opts = isPacker ? FLOW_PACKERS : FLOW_STORES;
+        var inputType = isPacker ? 'radio' : 'checkbox';
+        var attrs = isPacker
+          ? ' name="flow-packer-' + scope + '-' + esc(itemName || 'cat') + '" data-flow-packer'
+          : ' data-flow-check data-flow-field="' + field + '"';
+        return '<div class="flow-field"><span class="flow-field-label">' + label + (hint ? ' <small>' + hint + '</small>' : '') + '</span><div class="flow-chip-group">' +
+          opts.map(function (o) {
+            var on = selected.indexOf(o) >= 0;
+            return '<label class="flow-chip' + (on ? ' is-on' : '') + '"><input type="' + inputType + '"' + attrs + ' data-flow-scope="' + scope + '" data-flow-item="' + itemAttr + '" value="' + esc(o) + '"' + (on ? ' checked' : '') + '><span>' + esc(o) + '</span></label>';
+          }).join('') +
+        '</div></div>';
+      }
+      return '<div class="flow-editor">' + presets +
+        chipGroup('producers', '① 생산(입고)', '복수 선택') +
+        chipGroup('packer', '② 포장 거점', '단일 선택') +
+        chipGroup('distributors', '③ 배분(출고)', '복수 선택') +
+      '</div>';
+    }
+
+    function renderFlowDialog() {
+      if (!flowDialog) return;
+      var m = state.flowModal;
+      if (!m || !m.draft) { flowDialog.innerHTML = ''; return; }
+      var cat = m.cat;
+      var catEntry = normalizeFlowEntry(m.draft.flowConfig[cat] || defaultFlow());
+      var items = getEffectiveItems(state.data.catData, cat, state.date);
+      var before = sanitizeFlows(currentFlows());
+      var updates = buildFlowPatch(before, m.draft);
+      var changeCount = Object.keys(updates).length;
+      var notice = flowsStoredOnDevice()
+        ? '<div class="banner banner-warn"><span>지금은 <strong>미이관(예전 생산일지 저장소)</strong> 상태라 흐름 설정이 <strong>이 기기(브라우저) 미리보기</strong>에만 저장됩니다. 운영 데이터베이스에는 쓰지 않습니다.</span></div>'
+        : '';
+      var errHtml = m.error ? '<div class="banner banner-danger" role="alert"><span>' + esc(m.error) + '</span></div>' : '';
+
+      var catEditor = '<div class="flow-section">' +
+        '<div class="flow-section-head">' +
+          '<div><span class="eyebrow">CATEGORY FLOW</span><h4>분류 기본 흐름 · ' + esc(getCatDisplayLabel(cat)) + '</h4></div>' +
+          '<div class="flow-mode-toggle" role="group" aria-label="분류 흐름 유형">' +
+            '<button type="button" class="flow-mode-btn' + (catEntry.mode === 'direct' ? ' is-active' : '') + '" data-prod-action="flow-set-mode" data-flow-scope="cat" data-mode="direct" aria-pressed="' + (catEntry.mode === 'direct' ? 'true' : 'false') + '">일반</button>' +
+            '<button type="button" class="flow-mode-btn' + (catEntry.mode === 'packing' ? ' is-active' : '') + '" data-prod-action="flow-set-mode" data-flow-scope="cat" data-mode="packing" aria-pressed="' + (catEntry.mode === 'packing' ? 'true' : 'false') + '">포장실 경유</button>' +
+          '</div>' +
+        '</div>' +
+        (catEntry.mode === 'packing'
+          ? '<p class="flow-mode-desc">수량 입력 표가 <strong>① 생산(입고) → ② 포장 → ③ 배분(출고)</strong> 3단계와 <strong>잔여</strong> 자동 계산으로 바뀝니다.</p>' + flowEditorHtml('cat', '', catEntry)
+          : '<p class="flow-mode-desc">일반 — 기존처럼 지점별 수량을 바로 입력합니다. (기본값 · 기존 입력과 100% 동일)</p>') +
+      '</div>';
+
+      var itemRows = items.map(function (name) {
+        var ov = m.draft.itemFlows[cat + '__' + name];
+        var isOv = isObject(ov);
+        var ovNorm = isOv ? normalizeFlowEntry(ov) : null;
+        var modeVal = isOv ? ovNorm.mode : '';
+        return '<div class="flow-item-row">' +
+          '<div class="flow-item-line">' +
+            '<span class="flow-item-name">' + esc(name) + '</span>' +
+            '<select class="prod-select flow-item-select" data-flow-mode-select data-flow-item="' + esc(name) + '" aria-label="' + esc(name + ' 흐름 유형') + '">' +
+              '<option value=""' + (modeVal === '' ? ' selected' : '') + '>분류 기본값 따름 (' + esc(FLOW_MODE_LABEL[catEntry.mode]) + ')</option>' +
+              '<option value="direct"' + (modeVal === 'direct' ? ' selected' : '') + '>일반 (바로 지점)</option>' +
+              '<option value="packing"' + (modeVal === 'packing' ? ' selected' : '') + '>포장실 경유</option>' +
+            '</select>' +
+          '</div>' +
+          (modeVal === 'packing' ? '<div class="flow-item-editor">' + flowEditorHtml('item', name, ovNorm) + '</div>' : '') +
+        '</div>';
+      }).join('');
+
+      var itemsSection = '<div class="flow-section">' +
+        '<div class="flow-section-head"><div><span class="eyebrow">ITEM OVERRIDES</span><h4>개별 품목 예외</h4></div><span class="count">' + items.length + '품목</span></div>' +
+        '<p class="flow-mode-desc">비워두면 분류 기본 흐름을 따릅니다. 특정 품목만 다르게 쓰고 싶을 때만 바꿔 주세요.</p>' +
+        '<div class="flow-item-list">' + (itemRows || '<div class="empty">이 분류에 등록된 품목이 없습니다.</div>') + '</div>' +
+      '</div>';
+
+      flowDialog.innerHTML =
+        '<div class="dialog-head">' +
+          '<div>' +
+            '<span class="eyebrow">FLOW SETTINGS</span>' +
+            '<h3>흐름 설정</h3>' +
+            '<p class="dialog-sub">' + esc(getCatDisplayLabel(cat)) + ' · 대상 날짜 ' + esc(state.date) + '</p>' +
+          '</div>' +
+          '<button type="button" class="icon-btn dialog-close" data-prod-action="flow-close" aria-label="닫기">✕</button>' +
+        '</div>' +
+        notice + errHtml + catEditor + itemsSection +
+        '<div class="dialog-actions flow-dialog-actions">' +
+          '<span class="flow-change-count" id="prod-flow-change" aria-live="polite">변경 ' + fmtInt(changeCount) + '건</span>' +
+          '<button type="button" class="btn btn-sm btn-ghost" data-prod-action="flow-close"' + (m.saving ? ' disabled' : '') + '>취소</button>' +
+          '<button type="button" class="btn btn-primary btn-sm" data-prod-action="flow-save"' + ((m.saving || !changeCount) ? ' disabled' : '') + '>' + (m.saving ? '저장 중…' : '흐름 설정 저장') + '</button>' +
+        '</div>';
+    }
+
+    function saveFlowSettings() {
+      var m = state.flowModal;
+      if (!m || !m.draft || m.saving) return;
+      var cat = m.cat;
+      var draft = sanitizeFlows(m.draft);
+      var errors = [];
+      if (isObject(draft.flowConfig[cat])) {
+        var ce = validateFlowEntry(draft.flowConfig[cat]);
+        if (ce) errors.push(getCatDisplayLabel(cat) + ' · ' + ce);
+      }
+      Object.keys(draft.itemFlows).forEach(function (k) {
+        if (k.indexOf(cat + '__') !== 0) return;
+        var ie = validateFlowEntry(draft.itemFlows[k]);
+        if (ie) errors.push(k.slice(cat.length + 2) + ' · ' + ie);
+      });
+      if (errors.length) {
+        m.error = errors.join(' ');
+        renderFlowDialog();
+        return;
+      }
+      var before = sanitizeFlows(currentFlows());
+      var updates = buildFlowPatch(before, draft);
+      if (!Object.keys(updates).length) {
+        util.toast('변경된 흐름 설정이 없습니다.', 'error');
+        return;
+      }
+
+      if (state.source === 'new') {
+        /* 새 저장소: flowConfig · itemFlows 최소 patch로 저장 */
+        m.saving = true;
+        m.error = '';
+        renderFlowDialog();
+        var p;
+        try {
+          p = store.update(PROD_DATA_PATH, updates);
+        } catch (err) {
+          m.saving = false;
+          m.error = 'Firebase에 연결하지 못했습니다. ' + (err && err.message ? err.message : '');
+          renderFlowDialog();
+          return;
+        }
+        p.then(function () {
+          if (state.destroyed) return;
+          state.data.flowConfig = clone(draft.flowConfig);
+          state.data.itemFlows = clone(draft.itemFlows);
+          state.dataRev = (state.dataRev || 0) + 1;
+          state.flowModal = null;
+          closeFlowDialog();
+          util.toast('흐름 설정을 저장했습니다.');
+          renderAll();
+        }).catch(function (err) {
+          if (state.destroyed || !state.flowModal) return;
+          state.flowModal.saving = false;
+          var msg = err && err.message ? err.message : '연결 상태를 확인해 주세요.';
+          if (err && String(err.code || '') === 'PERMISSION_DENIED') {
+            msg = 'Firebase 쓰기 권한이 없습니다. productionDiary 규칙을 확인해 주세요.';
+          }
+          state.flowModal.error = '저장하지 못했습니다. ' + msg;
+          renderFlowDialog();
+        });
+        return;
+      }
+
+      /* 미이관(legacy/empty): 이 기기 localStorage 미리보기 저장만 — 운영 DB 쓰기 0건 */
+      var ok = writePreviewFlows(draft);
+      if (!ok) {
+        m.error = '이 브라우저에 설정을 저장하지 못했습니다. 저장 공간을 확인해 주세요.';
+        renderFlowDialog();
+        return;
+      }
+      state.previewFlows = draft;
+      state.flowModal = null;
+      closeFlowDialog();
+      util.toast('흐름 설정을 이 기기 미리보기에 저장했습니다. (미이관 상태라 운영 DB에는 저장하지 않습니다)');
+      renderAll();
+    }
+
     /* --- 탭 전환 --- */
 
     function renderTabs() {
@@ -2425,7 +3276,6 @@
       renderTabs();
       if (state.tab === 'daily') {
         renderHeadAction();
-        renderKpis();
         renderToolbar();
         renderBanners();
         renderTable();
@@ -2440,51 +3290,68 @@
       else if (state.tab === 'records') renderRecordsTab();
     }
 
-    /* 입력 중 포커스 유지: 숫자·합계·상태만 갱신 */
+    /* 입력 중 포커스 유지: 숫자·합계·상태만 갱신 (하단 표시 합계 행 없음) */
     function updateLive() {
       recalcDirty();
-      renderKpis();
+      updateHeadSummary();
 
       var rows = tableHost.querySelectorAll('tr[data-prod-row]');
-      var colsLen = colsForCat(state.category).length;
-      var colTotals = [];
-      for (var c = 0; c < colsLen; c++) colTotals.push(0);
-      var grand = 0;
+      var cols = colsForCat(state.category);
       for (var i = 0; i < rows.length; i++) {
         var tr = rows[i];
         var inputs = tr.querySelectorAll('input[data-prod-input]');
-        var rowTotal = 0;
+        var rowTotal = 0, prodTotal = 0, distTotal = 0;
+        var isPackingRow = tr.getAttribute('data-flow-mode') === 'packing';
         for (var j = 0; j < inputs.length; j++) {
           var inp = inputs[j];
+          var flowCol = inp.getAttribute('data-flow-col');
           var idx = Number(inp.getAttribute('data-col-idx'));
+          var col = flowCol || cols[idx];
+          if (!col) continue;
           var v = sanitizeQty(inp.value === '' ? 0 : inp.value);
           rowTotal += v;
-          if (idx >= 0 && idx < colsLen) colTotals[idx] += v;
+          if (isPackingRow) {
+            var kind = flowColKind(flowCol);
+            if (kind === 'prod') prodTotal += v;
+            else if (kind === 'dist') distTotal += v;
+          }
           var cat = inp.getAttribute('data-cat');
           var name = inp.getAttribute('data-name');
-          var baseV = getCell(state.baselineDay, cat, name, colsForCat(cat)[idx]);
-          var isDirty = v !== baseV;
-          if (isDirty) inp.classList.add('is-dirty');
+          var baseV = getCell(state.baselineDay, cat, name, col);
+          if (v !== baseV) inp.classList.add('is-dirty');
           else inp.classList.remove('is-dirty');
         }
-        grand += rowTotal;
-        var cell = tr.querySelector('[data-prod-row-total]');
-        if (cell) {
-          cell.textContent = rowTotal > 0 ? fmtInt(rowTotal) : '–';
-          cell.classList.toggle('is-zero', rowTotal === 0);
+        if (isPackingRow) {
+          var pCell = tr.querySelector('[data-prod-prod-total]');
+          if (pCell) {
+            pCell.textContent = prodTotal > 0 ? fmtInt(prodTotal) : '–';
+            pCell.classList.toggle('is-zero', prodTotal === 0);
+          }
+          var dCell = tr.querySelector('[data-prod-dist-total]');
+          if (dCell) {
+            dCell.textContent = distTotal > 0 ? fmtInt(distTotal) : '–';
+            dCell.classList.toggle('is-zero', distTotal === 0);
+          }
+          var lCell = tr.querySelector('[data-prod-leftover]');
+          if (lCell) {
+            var left = flowLeftoverFromTotals(prodTotal, distTotal);
+            lCell.innerHTML = left.kind === 'empty'
+              ? '<span class="is-zero">–</span>'
+              : '<span class="flow-badge is-' + left.kind + '" title="' + esc(left.title) + '">' + esc(left.text) + '</span>';
+          }
+        } else {
+          var cell = tr.querySelector('[data-prod-row-total]');
+          if (cell) {
+            cell.textContent = rowTotal > 0 ? fmtInt(rowTotal) : '–';
+            cell.classList.toggle('is-zero', rowTotal === 0);
+          }
         }
       }
-      for (var k = 0; k < colsLen; k++) {
-        var fc = tableHost.querySelector('tfoot td[data-prod-col-total="' + k + '"]');
-        if (fc) fc.textContent = fmtInt(colTotals[k]);
-      }
-      var gc = tableHost.querySelector('[data-prod-grand-total]');
-      if (gc) gc.textContent = fmtInt(grand);
 
       /* 선택된 분류 칸의 입력 품목 수 실시간 갱신 */
       var gridCount = toolbarHost.querySelector('.cat-grid-cell.is-active .cat-grid-count');
       if (gridCount) {
-        var curStats = computeCategoryStats(state.data.catData, state.draftDay, state.category, state.date);
+        var curStats = computeCategoryStats(state.data.catData, state.draftDay, state.category, state.date, currentFlows());
         gridCount.textContent = String(curStats.filled);
       }
 
@@ -2547,7 +3414,6 @@
       recalcDirty();
       renderTable();
       updateLive();
-      renderKpis();
     }
 
     /* ---------- 잠금 해제 / 다시 잠금 ---------- */
@@ -2769,7 +3635,6 @@
       state.dirtyMemos = 0;
       renderTable();
       updateLive();
-      renderKpis();
       util.toast('변경사항을 되돌렸습니다.');
     }
 
@@ -2779,14 +3644,18 @@
       recalcDirty();
       if (totalDirty() === 0) { util.toast('변경된 내용이 없습니다.', 'error'); return; }
       var cat = ensureCategory();
-      var stats = computeCategoryStats(state.data.catData, state.draftDay, cat, state.date);
+      var curFlows = currentFlows();
+      var stats = computeCategoryStats(state.data.catData, state.draftDay, cat, state.date, curFlows);
+      var hasPackingItems = stats.packingCount > 0;
       var parts = buildProductionSave({
         date: state.date,
         category: cat,
         draftDay: state.draftDay,
         draftMemos: state.draftMemos,
         itemsCount: stats.itemCount,
-        ship: stats.total,
+        /* 포장실 경유 품목이 있으면 생산 합계(prod)와 배분(출고) 합계(ship)를 나눠 기록한다 */
+        prod: hasPackingItems ? stats.total : 0,
+        ship: hasPackingItems ? (stats.total - stats.leftoverTotal) : stats.total,
         savedDays: state.data.savedDays,
         remoteRecords: state.data.records,
         now: Date.now()
@@ -2804,11 +3673,12 @@
         state.migrating = true;
         state.saveError = '';
         renderHeadAction();
-        renderKpis();
+        updateHeadSummary();
         renderActionBar();
         fetchJson(LEGACY_FULL_URL).then(function (full) {
           if (state.destroyed) return null;
-          var merged = buildMigrationData(full, parts, date, state.data.unlockedDates);
+          /* 이 기기 미리보기에 설정해 둔 흐름 설정도 함께 이관 */
+          var merged = buildMigrationData(full, parts, date, state.data.unlockedDates, curFlows);
           return store.set(PROD_DATA_PATH, merged).then(function () {
             if (state.destroyed) return;
             state.saving = false;
@@ -2843,7 +3713,7 @@
       state.saving = true;
       state.saveError = '';
       renderHeadAction();
-      renderKpis();
+      updateHeadSummary();
       renderActionBar();
 
       var updates = parts.updates;
@@ -2904,6 +3774,7 @@
       if (e.target === productDialog) { closeProductDialog(); return; }
       if (e.target === memoDialog) { closeMemoDialog(); return; }
       if (e.target === itemsDialog) { closeItemsDialog(); return; }
+      if (e.target === flowDialog) { closeFlowDialog(); return; }
 
       var row = e.target.closest ? e.target.closest('tr[data-prod-row]') : null;
       var btn = e.target.closest ? e.target.closest('[data-prod-action]') : null;
@@ -2949,6 +3820,41 @@
       else if (action === 'items-add') addItemsDraftRow();
       else if (action === 'items-remove') removeItemsDraftRow(Number(btn.getAttribute('data-idx')));
       else if (action === 'items-save') saveItemsEdit();
+      else if (action === 'flow-settings') openFlowDialog();
+      else if (action === 'flow-close') closeFlowDialog();
+      else if (action === 'flow-save') saveFlowSettings();
+      else if (action === 'flow-set-mode') setFlowDraftMode(btn.getAttribute('data-flow-scope') === 'item' ? 'item' : 'cat', btn.getAttribute('data-flow-item') || '', btn.getAttribute('data-mode') === 'packing' ? 'packing' : 'direct');
+      else if (action === 'flow-apply-preset') applyFlowPreset(btn.getAttribute('data-flow-scope') === 'item' ? 'item' : 'cat', btn.getAttribute('data-flow-item') || '', btn.getAttribute('data-preset') || '');
+    }
+
+    function setFlowDraftMode(scope, itemName, mode) {
+      var m = state.flowModal;
+      if (!m || !m.draft) return;
+      if (scope === 'item') {
+        var k = m.cat + '__' + itemName;
+        var curE = isObject(m.draft.itemFlows[k]) ? normalizeFlowEntry(m.draft.itemFlows[k]) : defaultFlow();
+        var hasFields = curE.producers.length > 0 || !!curE.packer || curE.distributors.length > 0;
+        var base = (mode === 'packing' && !hasFields) ? defaultPackingFlow() : curE;
+        flowDraftSet('item', itemName, { mode: mode, producers: base.producers, packer: base.packer, distributors: base.distributors });
+      } else {
+        var curC = flowDraftEntry('cat', '');
+        var hasC = curC.producers.length > 0 || !!curC.packer || curC.distributors.length > 0;
+        var baseC = (mode === 'packing' && !hasC) ? defaultPackingFlow() : curC;
+        flowDraftSet('cat', '', { mode: mode, producers: baseC.producers, packer: baseC.packer, distributors: baseC.distributors });
+      }
+      m.error = '';
+      renderFlowDialog();
+    }
+
+    function applyFlowPreset(scope, itemName, presetKey) {
+      var m = state.flowModal;
+      if (!m || !m.draft) return;
+      var preset = null;
+      FLOW_PRESETS.forEach(function (p) { if (p.key === presetKey) preset = p; });
+      if (!preset) return;
+      flowDraftSet(scope, itemName, { mode: 'packing', producers: preset.producers.slice(), packer: preset.packer, distributors: preset.distributors.slice() });
+      m.error = '';
+      renderFlowDialog();
     }
 
     function handleInput(e) {
@@ -2958,8 +3864,8 @@
         if (isReadOnly()) return;
         var cat = t.getAttribute('data-cat');
         var name = t.getAttribute('data-name');
-        var idx = Number(t.getAttribute('data-col-idx'));
-        var col = colsForCat(cat)[idx];
+        var flowCol = t.getAttribute('data-flow-col');
+        var col = flowCol || colsForCat(cat)[Number(t.getAttribute('data-col-idx'))];
         if (!col) return;
         var raw = t.value;
         var n = raw === '' ? 0 : sanitizeQty(raw);
@@ -3003,6 +3909,59 @@
       if (t.matches('[data-prod-settle-to]')) { state.settle.customTo = t.value; renderSettleTab(); return; }
       if (t.matches('[data-prod-rec-date]')) { state.rec.date = t.value; renderRecordsTab(); return; }
       if (t.matches('[data-prod-rec-category]')) { state.rec.category = t.value; renderRecordsTab(); return; }
+
+      /* ---- 흐름 설정 모달 ---- */
+      if (t.matches('[data-flow-mode-select]')) {
+        var m = state.flowModal;
+        if (!m || !m.draft) return;
+        var itemName = t.getAttribute('data-flow-item') || '';
+        var key = m.cat + '__' + itemName;
+        var val = t.value;
+        if (val === '') {
+          delete m.draft.itemFlows[key];
+        } else if (val === 'direct') {
+          var prevD = isObject(m.draft.itemFlows[key]) ? normalizeFlowEntry(m.draft.itemFlows[key]) : defaultFlow();
+          m.draft.itemFlows[key] = normalizeFlowEntry({ mode: 'direct', producers: prevD.producers, packer: prevD.packer, distributors: prevD.distributors });
+        } else if (val === 'packing') {
+          var prevP = isObject(m.draft.itemFlows[key]) ? normalizeFlowEntry(m.draft.itemFlows[key]) : null;
+          if (prevP && (prevP.producers.length || prevP.packer || prevP.distributors.length)) {
+            m.draft.itemFlows[key] = normalizeFlowEntry({ mode: 'packing', producers: prevP.producers, packer: prevP.packer, distributors: prevP.distributors });
+          } else {
+            m.draft.itemFlows[key] = defaultPackingFlow();
+          }
+        }
+        m.error = '';
+        renderFlowDialog();
+        return;
+      }
+      if (t.matches('[data-flow-check]')) {
+        var m2 = state.flowModal;
+        if (!m2 || !m2.draft) return;
+        var scope = t.getAttribute('data-flow-scope') === 'item' ? 'item' : 'cat';
+        var fItem = t.getAttribute('data-flow-item') || '';
+        var field = t.getAttribute('data-flow-field') || '';
+        var entry = flowDraftEntry(scope, fItem);
+        if (!entry) return;
+        var list = Array.isArray(entry[field]) ? entry[field].slice() : [];
+        var at = list.indexOf(t.value);
+        if (t.checked) { if (at < 0) list.push(t.value); } else if (at >= 0) list.splice(at, 1);
+        flowDraftSet(scope, fItem, { mode: 'packing', producers: field === 'producers' ? list : entry.producers, packer: entry.packer, distributors: field === 'distributors' ? list : entry.distributors });
+        m2.error = '';
+        renderFlowDialog();
+        return;
+      }
+      if (t.matches('[data-flow-packer]')) {
+        var m3 = state.flowModal;
+        if (!m3 || !m3.draft) return;
+        var scope3 = t.getAttribute('data-flow-scope') === 'item' ? 'item' : 'cat';
+        var fItem3 = t.getAttribute('data-flow-item') || '';
+        var entry3 = flowDraftEntry(scope3, fItem3);
+        if (!entry3) return;
+        flowDraftSet(scope3, fItem3, { mode: 'packing', producers: entry3.producers, packer: t.value, distributors: entry3.distributors });
+        m3.error = '';
+        renderFlowDialog();
+        return;
+      }
     }
 
     function handleKeydown(e) {
@@ -3133,7 +4092,34 @@
       buildDailyCsvRows: buildDailyCsvRows,
       parsePriceInput: parsePriceInput,
       buildItemsDraft: buildItemsDraft,
-      buildItemsPatch: buildItemsPatch
+      buildItemsPatch: buildItemsPatch,
+      /* 흐름 유형(일반 / 포장실 경유) 헬퍼 */
+      FLOW_STORE_KEY: FLOW_STORE_KEY,
+      FLOW_STORES: FLOW_STORES,
+      FLOW_PACKERS: FLOW_PACKERS,
+      FLOW_PRESETS: FLOW_PRESETS,
+      FLOW_MODE_LABEL: FLOW_MODE_LABEL,
+      defaultFlow: defaultFlow,
+      defaultPackingFlow: defaultPackingFlow,
+      normalizeFlowEntry: normalizeFlowEntry,
+      sanitizeFlowConfig: sanitizeFlowConfig,
+      sanitizeItemFlows: sanitizeItemFlows,
+      sanitizeFlows: sanitizeFlows,
+      flowSignature: flowSignature,
+      resolveFlow: resolveFlow,
+      flowColKeys: flowColKeys,
+      flowColKind: flowColKind,
+      flowColLabel: flowColLabel,
+      flowColAria: flowColAria,
+      computeFlowTotals: computeFlowTotals,
+      flowLeftoverInfo: flowLeftoverInfo,
+      flowLeftoverFromTotals: flowLeftoverFromTotals,
+      legacyColsSum: legacyColsSum,
+      validateFlowEntry: validateFlowEntry,
+      flowConfigPatchValue: flowConfigPatchValue,
+      buildFlowPatch: buildFlowPatch,
+      readPreviewFlows: readPreviewFlows,
+      writePreviewFlows: writePreviewFlows
     }
   };
 })();

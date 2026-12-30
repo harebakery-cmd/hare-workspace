@@ -30,10 +30,25 @@
 
   var NOTICE_LIMIT = 3;
   var CAL_WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
+  /* 예전 생산일지 저장소(production-log-27c8f) — 새 경로가 비어 있을 때 오늘 기록·분류를 읽기 전용으로 불러온다 */
+  var LEGACY = (cfg.extraFirebase && cfg.extraFirebase.productionLogLegacy) || {};
+  var LEGACY_DB_URL = LEGACY.databaseURL || 'https://production-log-27c8f-default-rtdb.asia-southeast1.firebasedatabase.app';
+  var LEGACY_BASE = LEGACY_DB_URL + '/data';
+
+  function fetchJson(url) {
+    return fetch(url, { cache: 'no-store' }).then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json();
+    });
+  }
 
   function fmtInt(n) {
     var num = Math.round(Number(n) || 0);
     return String(num).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  }
+
+  function isObject(v) {
+    return !!(v && typeof v === 'object' && !Array.isArray(v));
   }
 
   function shiftDate(dateStr, delta) {
@@ -172,36 +187,82 @@
   }
 
   /*
-   * summarizeProduction(rawData, today)
-   * rawData: shared/productionDiary/data 값
-   * 새 경로가 비어 있으면 hasNewData=false (예전 DB 안내 유지)
+   * summarizeProduction(rawData, today, legacy)
+   * rawData: shared/productionDiary/data 값 · legacy: { catData, inputData:{today:dayTree}, records } (예전 DB 읽기 전용)
+   * 새 경로가 비어 있으면 legacy로 오늘의 분류별 등록 현황을 요약한다.
+   *   · 상단: 입력 완료(오늘 저장 기록 있음) 분류 x / 분류 수 (빈 중복 분류 제외 기준)
+   *   · 분류별: records에서 오늘(KST) + 해당 분류(cat)의 가장 최신 ts 타임스탬프를 매칭
+   *     status: 'done'(등록 완료 + HH:mm) | 'typing'(수량은 있고 저장 전) | 'none'(미입력 · 아직 입력 전)
    */
-  function summarizeProduction(rawData, today) {
+  function summarizeProduction(rawData, today, legacy) {
     var ph = productionHelpers();
     var dateKey = today || util.todayKST();
-    if (!ph || !ph.hasProdData(rawData)) {
-      return { hasNewData: false, total: 0, itemCount: 0, savedDays: 0, date: dateKey };
+    var empty = {
+      hasData: false, hasNewData: false, source: 'none', total: 0, itemCount: 0, savedDays: 0,
+      date: dateKey, categories: [], doneCount: 0, catCount: 0, inputCount: 0
+    };
+    if (!ph) return empty;
+    var hasNew = ph.hasProdData(rawData);
+    var srcRaw = null, source = 'none';
+    if (hasNew) { srcRaw = rawData; source = 'new'; }
+    else if (isObject(legacy) && (isObject(legacy.catData) || isObject(legacy.inputData) || Array.isArray(legacy.records))) {
+      srcRaw = legacy; source = 'legacy';
     }
-    var data = ph.normalizeProdData(rawData);
-    var dayTree = (data.inputData && data.inputData[dateKey]) || {};
-    var total = ph.computeDateTotal(data.catData, dayTree, dateKey);
-    var itemCount = 0;
-    var cats = ph.getCategories(data.catData);
-    cats.forEach(function (cat) {
-      var items = ph.getEffectiveItems(data.catData, cat, dateKey);
-      var cols = ph.colsForCat(cat);
-      items.forEach(function (name) {
-        var sum = 0;
-        cols.forEach(function (col) { sum += ph.getCell(dayTree, cat, name, col); });
-        if (sum > 0) itemCount++;
-      });
+    if (!srcRaw) return empty;
+
+    var data = ph.normalizeProdData(srcRaw);
+    var inputData = data.inputData || {};
+    var dayTree = isObject(inputData[dateKey]) ? inputData[dateKey] : {};
+    var flowCtx = { flowConfig: data.flowConfig, itemFlows: data.itemFlows };
+    var cats = ph.getCategories(data.catData, inputData);
+    var recs = Array.isArray(data.records) ? data.records : [];
+    var latestByCat = {};
+    recs.forEach(function (r) {
+      if (!r || String(r.date || '') !== dateKey || !r.cat) return;
+      var ts = Number(r.ts) || 0;
+      if (ts <= 0) return;
+      if (!latestByCat[r.cat] || ts > latestByCat[r.cat]) latestByCat[r.cat] = ts;
     });
+
+    var total = 0, itemCount = 0, doneCount = 0, inputCount = 0;
+    var categories = cats.map(function (cat) {
+      var stats = ph.computeCategoryStats(data.catData, dayTree, cat, dateKey, flowCtx);
+      var qty = stats.total;
+      var hasInput = stats.filled > 0;
+      var savedAt = latestByCat[cat] || 0;
+      var saved = savedAt > 0;
+      var stamp = saved ? formatSavedStamp(savedAt, dateKey) : '';
+      var status = saved ? 'done' : (hasInput ? 'typing' : 'none');
+      total += qty;
+      itemCount += stats.filled;
+      if (saved) doneCount++;
+      if (hasInput) inputCount++;
+      return {
+        cat: cat,
+        label: (ph.getCatDisplayLabel ? ph.getCatDisplayLabel(cat) : cat),
+        qty: qty,
+        filled: stats.filled,
+        itemCount: stats.itemCount,
+        hasInput: hasInput,
+        saved: saved,
+        savedAt: saved ? savedAt : '',
+        stamp: stamp,
+        status: status
+      };
+    });
+
     return {
-      hasNewData: true,
+      hasData: true,
+      hasNewData: hasNew,
+      source: source,
       total: total,
       itemCount: itemCount,
       savedDays: data.savedDays,
-      date: dateKey
+      date: dateKey,
+      categories: categories,
+      catCount: cats.length,
+      doneCount: doneCount,
+      inputCount: inputCount
     };
   }
 
@@ -334,19 +395,21 @@
 
   function productionSummaryHtml(sum, opts) {
     var o = opts || {};
+    var today = o.today || util.todayKST();
     var head =
       '<div class="dash-card-head">' +
         '<div>' +
-          '<span class="eyebrow">PRODUCTION</span>' +
+          '<span class="eyebrow">TODAY · PRODUCTION</span>' +
           '<h3>생산일지 요약</h3>' +
+          '<p class="hint">' + esc(util.formatDateLong(today)) + ' 기준 · 분류 카드를 누르면 해당 분류 생산일지로 이동합니다.</p>' +
         '</div>' +
         '<a class="link-quiet dash-link" href="#/production">생산일지 →</a>' +
       '</div>';
     if (o.loading) return head + '<div class="empty dash-empty">생산일지를 불러오는 중입니다…</div>';
     if (o.error) return head + '<div class="empty dash-empty">' + esc(o.error) + '</div>';
 
-    var s = sum || { hasNewData: false, total: 0, itemCount: 0, savedDays: 0 };
-    if (!s.hasNewData) {
+    var s = sum || { hasData: false };
+    if (!s.hasData) {
       return head +
         '<div class="dash-prod-empty">' +
           '<p class="dash-note">새 생산일지 경로가 아직 비어 있어 <strong>예전 생산일지 DB</strong> 기록을 사용 중입니다.</p>' +
@@ -354,22 +417,33 @@
           '<a class="btn btn-sm" href="#/production">생산일지 열기</a>' +
         '</div>';
     }
-    return head +
-      '<div class="dash-prod-kpis">' +
-        '<div class="dash-kpi">' +
-          '<span class="dash-kpi-label">오늘 생산 합계</span>' +
-          '<strong class="dash-kpi-value">' + fmtInt(s.total) + '<small> 개</small></strong>' +
-        '</div>' +
-        '<div class="dash-kpi">' +
-          '<span class="dash-kpi-label">입력 품목</span>' +
-          '<strong class="dash-kpi-value">' + fmtInt(s.itemCount) + '<small> 개</small></strong>' +
-        '</div>' +
-        '<div class="dash-kpi">' +
-          '<span class="dash-kpi-label">누적 저장</span>' +
-          '<strong class="dash-kpi-value">' + fmtInt(s.savedDays) + '<small> 회</small></strong>' +
-        '</div>' +
-      '</div>' +
-      '<p class="hint">' + esc(util.formatDateLong(s.date)) + ' 기준 · 누르면 생산일지로 이동합니다.</p>';
+
+    var kpis =
+      '<div class="dash-order-progress">' +
+        '<span class="dash-kpi-label">입력 완료 분류</span>' +
+        '<strong class="dash-kpi-value">' + (s.doneCount || 0) + '<small> / ' + (s.catCount || 0) + '분류</small></strong>' +
+      '</div>';
+
+    var cards = (s.categories || []).map(function (c) {
+      var kind = c.status === 'done' ? 'ok' : c.status === 'typing' ? 'warn' : 'muted';
+      var label = c.status === 'done' ? '등록 완료' : c.status === 'typing' ? '입력 중' : '미입력';
+      var cls = statusClass(kind);
+      var bodyText = c.status === 'done'
+        ? (c.stamp || '등록됨')
+        : c.status === 'typing'
+          ? ('저장 전 · ' + fmtInt(c.qty) + '개')
+          : '아직 입력 전';
+      var href = '#/production?cat=' + encodeURIComponent(c.cat);
+      return '<a class="dash-prod-chip' + (c.status === 'done' ? ' is-filled' : '') + '" href="' + esc(href) + '" data-cat="' + esc(c.cat) + '" title="' + esc(c.label) + ' 생산일지 열기">' +
+        '<span class="dash-store-top">' +
+          '<strong>' + esc(c.label) + '</strong>' +
+          '<span class="status-badge ' + cls + '"><span class="status-dot ' + cls + '"></span>' + esc(label) + '</span>' +
+        '</span>' +
+        '<span class="dash-store-time">' + esc(bodyText) + '</span>' +
+      '</a>';
+    }).join('');
+
+    return head + kpis + '<div class="dash-prod-grid">' + cards + '</div>';
   }
 
   function originSummaryHtml(sum) {
@@ -488,7 +562,7 @@
       cal: { viewMonth: today.slice(0, 7), selected: today },
       catalog: { loading: true, error: '', raw: null, index: null },
       orders: { loading: true, error: '', raw: null },
-      production: { loading: true, error: '', raw: null },
+      production: { loading: true, error: '', raw: null, legacy: null, legacyLoading: false, legacyError: '' },
       notices: { loading: true, error: '', rows: [] },
       events: { loading: true, error: '', rows: [] }
     };
@@ -525,10 +599,57 @@
 
     function renderProduction() {
       if (!prodHost || state.destroyed) return;
-      var summary = state.production.error ? null : summarizeProduction(state.production.raw, state.today);
+      var p = state.production;
+      var summary = null;
+      var loading = p.loading;
+      var error = p.error || '';
+      if (!loading && !error) {
+        summary = summarizeProduction(p.raw, state.today, p.legacy);
+        if (!summary.hasData && p.legacyLoading) loading = true;
+      }
       prodHost.innerHTML = productionSummaryHtml(summary, {
-        loading: state.production.loading,
-        error: state.production.error
+        loading: loading,
+        error: error,
+        today: state.today
+      });
+    }
+
+    /* 새 저장소가 비어 있으면 예전 생산일지 DB(production-log-27c8f)의 분류·오늘 기록·오늘 입력을 읽기 전용 GET으로 불러온다 */
+    var legacyRequested = false;
+    function ensureLegacyProduction() {
+      if (legacyRequested || state.destroyed) return;
+      legacyRequested = true;
+      state.production.legacyLoading = true;
+      state.production.legacyError = '';
+      renderProduction();
+      var encDay = encodeURIComponent(state.today);
+      Promise.all([
+        fetchJson(LEGACY_BASE + '/catData.json').catch(function () { return null; }),
+        fetchJson(LEGACY_BASE + '/records.json').catch(function () { return null; }),
+        fetchJson(LEGACY_BASE + '/inputData/' + encDay + '.json').catch(function () { return null; })
+      ]).then(function (res) {
+        if (state.destroyed) return;
+        var catData = res[0], records = res[1], dayTree = res[2];
+        if (!isObject(catData) && !isObject(records) && !isObject(dayTree)) {
+          state.production.legacyLoading = false;
+          state.production.legacy = null;
+          renderProduction();
+          return;
+        }
+        var inputData = {};
+        if (isObject(dayTree)) inputData[state.today] = dayTree;
+        state.production.legacy = {
+          catData: isObject(catData) ? catData : {},
+          inputData: inputData,
+          records: records || []
+        };
+        state.production.legacyLoading = false;
+        renderProduction();
+      }).catch(function (err) {
+        if (state.destroyed) return;
+        state.production.legacyLoading = false;
+        state.production.legacyError = err && err.message ? err.message : '';
+        renderProduction();
       });
     }
 
@@ -623,11 +744,13 @@
 
     var offProduction = store.onValue(cfg.paths.productionDiaryData, function (raw) {
       if (state.destroyed) return;
-      state.production = { loading: false, error: '', raw: raw };
+      state.production = { loading: false, error: '', raw: raw, legacy: null, legacyLoading: false, legacyError: '' };
+      var ph = productionHelpers();
+      if (ph && !ph.hasProdData(raw)) ensureLegacyProduction();
       renderProduction();
     }, function (err) {
       if (state.destroyed) return;
-      state.production = { loading: false, error: friendlyError(err, '생산일지를 불러오지 못했습니다.'), raw: null };
+      state.production = { loading: false, error: friendlyError(err, '생산일지를 불러오지 못했습니다.'), raw: null, legacy: null, legacyLoading: false, legacyError: '' };
       renderProduction();
     });
 

@@ -2489,3 +2489,98 @@ button, input, select, textarea { font: inherit; color: inherit; }
   .omg-confirm-actions .btn { flex: 1; min-height: 44px; }
   .dash-order-progress { width: 100%; justify-content: space-between; }
 }
+
+/* ---------- 생산일지: 흐름 유형 (일반 / 포장실 경유 3단계 표) ---------- */
+.prod-title-line { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; }
+.prod-head-summary { font-variant-numeric: tabular-nums; }
+.flow-preview-badge { flex: none; }
+
+.flow-strip { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; padding: 9px 14px; border-bottom: 1px solid var(--line); background: var(--surface-2); font-size: 12px; color: var(--ink-soft); }
+.flow-strip.is-direct { border-top: 1px solid var(--line); }
+.flow-step b { font-weight: 700; color: var(--ink); margin-right: 3px; }
+.flow-arrow { color: var(--muted); font-size: 11px; }
+.flow-strip-note { color: var(--muted); font-size: 11.5px; }
+.flow-preview-note { font-weight: 600; }
+
+.flow-badge { display: inline-flex; align-items: center; justify-content: center; padding: 2px 7px; border-radius: 999px; font-size: 10.5px; font-weight: 700; line-height: 1.5; white-space: nowrap; border: 1px solid transparent; }
+.flow-badge.is-ok { background: var(--ok-soft); color: var(--ok); }
+.flow-badge.is-warn { background: var(--warning-soft); color: var(--warning); }
+.flow-badge.is-danger { background: var(--danger-soft); color: var(--danger); }
+.flow-badge.is-pack { background: var(--info-soft); color: var(--info); }
+.flow-badge.is-direct { background: var(--surface-3); color: var(--muted); }
+.flow-badge.is-override { margin-left: 4px; background: var(--accent-soft); color: var(--accent-strong); }
+.flow-sub { display: block; margin-top: 2px; color: var(--muted); font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+.data-table.flow-table { min-width: 1260px; }
+.data-table.flow-table thead th.col-name,
+.data-table.flow-table tbody th.col-name { width: 220px; min-width: 220px; max-width: 220px; }
+.data-table.flow-table thead th.flow-sum-head { width: 82px; }
+.data-table.flow-table thead th.flow-left-head { width: 98px; }
+.data-table.flow-table thead th.flow-memo-head { width: 78px; }
+.data-table.flow-table thead tr.flow-col-row th:last-child { width: auto; }
+.data-table.flow-table thead tr.flow-group-row th.flow-group-head { padding: 7px 8px; text-align: center; vertical-align: middle; font-size: 11.5px; font-weight: 700; letter-spacing: .02em; color: var(--ink-soft); background: var(--surface-2); border-bottom: 1px solid var(--line); }
+.data-table.flow-table thead tr.flow-group-row th.flow-group-head.is-prod { color: var(--accent-strong); }
+.data-table.flow-table thead tr.flow-group-row th.flow-group-head.is-pack { color: var(--info); }
+.data-table.flow-table thead tr.flow-group-row th.flow-group-head.is-dist { color: var(--ok); }
+.data-table.flow-table thead tr.flow-col-row th.flow-col-head { padding: 6px 6px 8px; text-align: center; vertical-align: middle; font-size: 11.5px; font-weight: 600; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.data-table.flow-table thead tr.flow-group-row th.col-name { vertical-align: middle; }
+.data-table.flow-table th.flow-group-start,
+.data-table.flow-table td.flow-group-start { border-left: 1px solid var(--line-strong); }
+.data-table.flow-table td.flow-cell { padding: 6px 4px; text-align: center; }
+.data-table.flow-table td.flow-sum-cell { font-variant-numeric: tabular-nums; }
+.data-table.flow-table td.flow-left-cell { text-align: center; }
+.data-table.flow-table .flow-left-cell .is-zero { color: var(--muted); }
+
+/* 흐름 설정 모달 */
+.flow-dialog { width: min(700px, calc(100vw - 24px)); }
+.flow-dialog .banner { margin-bottom: 10px; }
+.flow-section { padding: 14px 0 4px; border-top: 1px solid var(--line); }
+.flow-section:first-of-type { border-top: 0; padding-top: 0; }
+.flow-section-head { display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: 8px 12px; }
+.flow-section-head h4 { margin: 2px 0 0; font-size: 14.5px; letter-spacing: -.01em; }
+.flow-mode-desc { margin: 8px 0 10px; color: var(--muted); font-size: 12px; line-height: 1.55; }
+.flow-mode-toggle { display: inline-flex; padding: 3px; border-radius: 10px; background: var(--surface-3); gap: 2px; }
+.flow-mode-btn { min-height: 32px; padding: 5px 14px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); font-size: 12.5px; font-weight: 600; cursor: pointer; }
+.flow-mode-btn:hover { color: var(--ink); }
+.flow-mode-btn.is-active { background: var(--surface); color: var(--ink); font-weight: 700; box-shadow: var(--shadow); }
+.flow-editor { display: flex; flex-direction: column; gap: 10px; margin-bottom: 8px; }
+.flow-preset-row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.flow-preset-label { color: var(--muted); font-size: 11.5px; font-weight: 700; }
+.flow-preset-btn { min-height: 30px; padding: 4px 11px; font-size: 12px; }
+.flow-field { display: flex; flex-direction: column; gap: 5px; }
+.flow-field-label { color: var(--ink-soft); font-size: 12px; font-weight: 700; }
+.flow-field-label small { margin-left: 4px; color: var(--muted); font-weight: 600; font-size: 10.5px; }
+.flow-chip-group { display: flex; flex-wrap: wrap; gap: 6px; }
+.flow-chip { display: inline-flex; align-items: center; gap: 5px; padding: 5px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--ink-soft); font-size: 12px; font-weight: 600; cursor: pointer; }
+.flow-chip input { margin: 0; accent-color: var(--accent); }
+.flow-chip.is-on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-strong); }
+.flow-item-list { display: flex; flex-direction: column; gap: 6px; max-height: 34dvh; overflow-y: auto; padding-right: 2px; margin-top: 4px; }
+.flow-item-row { border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface-2); padding: 7px 10px; }
+.flow-item-line { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.flow-item-name { font-size: 12.5px; font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.flow-item-select { max-width: 190px; height: 30px; font-size: 12px; }
+.flow-item-editor { margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--line); }
+.flow-dialog-actions { align-items: center; }
+.flow-change-count { margin-right: auto; color: var(--muted); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
+@media (max-width: 600px) {
+  .data-table.flow-table { min-width: 1120px; }
+  .data-table.flow-table thead th.col-name,
+  .data-table.flow-table tbody th.col-name { width: 150px; min-width: 150px; max-width: 150px; }
+  .flow-item-select { max-width: 150px; }
+}
+
+/* ---------- 대시보드 생산일지 요약 (입력 완료 분류 + 등록 시각 타임스탬프) ---------- */
+.dash-grid > #dash-production { grid-column: 1 / -1; }
+.dash-grid > #dash-origin { grid-column: 1 / -1; }
+.dash-prod-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.dash-prod-chip { display: flex; flex-direction: column; gap: 3px; min-width: 0; padding: 9px 11px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface-2); color: var(--ink); text-decoration: none; transition: border-color .15s ease, background .15s ease, transform .15s ease; }
+.dash-prod-chip:hover { border-color: var(--accent); background: var(--surface); transform: translateY(-1px); }
+.dash-prod-chip.is-filled { border-color: var(--line-strong); }
+.dash-prod-chip .status-badge { flex: none; padding: 3px 7px; font-size: 10.5px; }
+.dash-prod-chip .dash-store-time { font-size: 13.5px; }
+.dash-prod-chip:not(.is-filled) .dash-store-time { color: var(--muted); font-weight: 600; }
+@media (max-width: 700px) {
+  .dash-grid > #dash-production,
+  .dash-grid > #dash-origin { grid-column: auto; }
+  .dash-prod-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
