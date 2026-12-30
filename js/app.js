@@ -134,7 +134,9 @@
         return;
       }
 
-      var items = (group.items || []).map(function (item) {
+      var items = (group.items || []).filter(function (item) {
+        return !item.hiddenInSidebar;
+      }).map(function (item) {
         var icon = item.view === 'dashboard' ? '⌂' :
           item.view === 'notice' ? '•' :
           item.view === 'calendar' ? '▦' :
@@ -316,12 +318,16 @@
       });
     }
 
+    /* 좌상단 브랜드 로고(하레하레 워크스페이스) → 대시보드 홈 (#/dashboard) */
     var homeBtn = document.getElementById('home-btn');
     if (homeBtn) {
-      homeBtn.addEventListener('click', function () {
+      homeBtn.addEventListener('click', function (e) {
+        closeSidebar();
         var target = '#/' + cfg.defaultRoute;
-        if (location.hash === target) renderRoute();
-        else location.hash = target;
+        if (location.hash === target) {
+          e.preventDefault();
+          renderRoute();
+        }
       });
     }
 

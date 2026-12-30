@@ -20,7 +20,7 @@ hare-workspace/  (branch: clean-skeleton)
 │   ├── app.js                 해시 라우터 · 사이드메뉴 렌더링 · 로그인 영역 · 3단 테마 · 모바일 메뉴
 │   └── views/
 │       ├── notice.js          공지사항 (hareharePortal/shared/bulletin)
-│       ├── calendar.js        일정표 · 월캘린더 (hareharePortal/shared/calendarEvents)
+│       ├── calendar.js        캘린더 · 월캘린더 (hareharePortal/shared/calendarEvents)
 │       ├── order.js           제품 발주표(전지점·둔곡점 단독) (shared/catalog + shared/orders)
 │       ├── production.js      생산일지 (shared/productionDiary/data, 비어 있으면 예전 production-log 원본 읽기 전용)
 │       ├── dashboard.js       대시보드 (기본 첫 화면) — 오늘의 발주·생산·원산지·공지·일정 요약 (읽기 전용)
@@ -60,9 +60,9 @@ hare-workspace/  (branch: clean-skeleton)
 
 | 번호 | 그룹 | 메뉴 | id | 새 뼈대 화면 |
 | --- | --- | --- | --- | --- |
-| — | 기본 | **대시보드** | `dashboard` | 새 화면 (**기본 첫 화면**) — 오늘의 발주 요약(매장 6곳 미니 카드), 생산일지 요약, 다중 원산지 현황, 공지사항 최신 3건, 다가오는 일정(7일) · 읽기 전용 |
+| — | (사이드메뉴 미노출) | **대시보드** | `dashboard` | 새 화면 (**기본 첫 화면**) — 오늘의 발주 요약(매장 6곳 미니 카드), 캘린더(다가오는 일정, 상단), 생산일지 요약, 다중 원산지 현황, 공지사항 최신 3건 · 읽기 전용 |
 | 1 | 기본 | 공지사항 | `notice` | 새 화면 (실제 동작 · `shared/bulletin`) |
-| 2 | 기본 | 일정표(월캘린더) | `calendar` | 새 화면 (실제 동작 · `shared/calendarEvents`) |
+| 2 | 기본 | 캘린더 | `calendar` | 새 화면 (실제 동작 · `shared/calendarEvents`) |
 | 3 | 발주 · 생산 | 제품 발주표(전지점) | `order` | 새 화면 (실제 동작 · `shared/catalog` + `shared/orders`) · `#/order?store=dunsan` 매장 바로 진입 |
 | 4 | 발주 · 생산 | 제품 발주표(둔곡점, 단독) | `dungok` | 새 화면 (실제 동작 · `order.js`의 dungok 모드, 같은 `shared/orders`에서 지점만 dungok 필터) |
 | 7 | 발주 · 생산 | 생산일지 | `production` | 새 화면 (실제 동작 · `shared/productionDiary/data`, 비어 있으면 예전 `production-log-27c8f` 원본 표시) |
@@ -81,6 +81,7 @@ hare-workspace/  (branch: clean-skeleton)
 
 - **외부링크** 그룹은 접이식(`<details>`) 그룹이고 모든 링크는 `target="_blank" rel="noopener noreferrer"`로 새 탭에서 엽니다.
 - **관리자** 그룹(게시판 관리)은 `hare01`(최고관리자)이거나 `role === 'admin' && active === true`인 승인된 관리자에게만 보입니다.
+- **대시보드**는 `hiddenInSidebar: true`라서 사이드메뉴에는 보이지 않지만 기본 첫 화면(`defaultRoute: 'dashboard'`)이고, 좌상단 브랜드 로고(`H` 마크 + `HARE,HARE WORKSPACE`, `<a href="#/dashboard">`)를 누르면 언제든 대시보드로 이동합니다(모바일 메뉴는 자동 닫힘). 따라서 사이드메뉴 `기본` 그룹은 `공지사항` → `캘린더` 순서로 시작합니다.
 - 라우트는 해시 방식입니다: `#/dashboard`(빈 해시·`#/`도 대시보드), `#/notice`, `#/calendar`, `#/order`, `#/order?store=dunsan`, `#/dungok?store=dungok`, `#/origin`, `#/showcard`, `#/admin-board` …
 
 ## 3. 아이디 + 비밀번호 간편 로그인 동작 원리
@@ -150,7 +151,7 @@ hare01            → harebakery@gmail.com     (기존 adminEmail 매핑 그대�
 | `identity/profiles .write`: 최고관리자 UID만 | `approveRequest`, `setProfileActive` 모두 `isRoot` 확인 후에만 호출 | ✅ 준수 |
 | `identity/requests/$uid` 삭제 | root가 승인/거절 시 `remove()` (삭제에는 `.validate` 미적용) | ✅ 준수 |
 | `shared/bulletin` read/write true | 공지사항 읽기/쓰기. 로그인 계정만 작성, 수정·삭제는 관리자(`admin`/`super`) 또는 작성자 (기존 포털과 동일한 UI 규칙) | ✅ 준수 (규칙 변경 없음) |
-| `shared/calendarEvents` read true · write 최고관리자 | 일정표 읽기. 일정 등록·수정·삭제 버튼은 `hare01`에게만 표시 | ✅ 준수 |
+| `shared/calendarEvents` read true · write 최고관리자 | 캘린더 읽기. 일정 등록·수정·삭제 버튼은 `hare01`에게만 표시 | ✅ 준수 |
 | `shared/ticker` read true · write 최고관리자 | 공지사항 상단에 전달사항 읽기 전용 표시 (관리는 아직 미이관) | ✅ 준수 |
 | `shared/catalog` | 발주표·생산일지가 제품 마스터로 읽기 (규칙 `.read: true`) | ✅ 준수 (규칙 변경 없음) |
 | `shared/orders` | 발주표 저장: `shared/orders/{date}/{storeId}/{pushKey}`에 **새 레코드만 push** + set. `savedAt`(문자열≤40자) · `rows`(양의 정수 수량, 최소 1개 키) · `store` 6곳 중 하나 · `date` YYYY-MM-DD 조건을 그대로 충족 | ✅ 준수 (규칙 변경 없음) |
@@ -304,7 +305,7 @@ python3 -m http.server 8080
 - `css/theme.css` 토큰: 라이트 배경 `#f7f8fa` · 카드 `#ffffff` · hairline `#e5e8eb` · 본문 `#191f28` · 보조 `#4e5968` · 힌트 `#8b95a1` · 포인트 에스프레소 브라운 `#7c583c`(호버 `#63452e`, 틴트 `#f4efea`), 다크 배경 `#111318` · 카드 `#1a1e26` · 테두리 `#2a2f3a` · 본문 `#f2f4f6` · 포인트 `#c69c7a`.
 - `js/app.js`: 테마 키 `hare-ws-theme`에 `system` / `light` / `dark` 저장. 기본값 `system`이며 `matchMedia('(prefers-color-scheme: dark)')` 변화를 실시간 반영. 상단 토글을 누르면 system → light → dark 순환. `meta[name="theme-color"]`도 현재 테마 배경에 맞춰 갱신.
 - `index.html` head 인라인 스크립트도 같은 키/규칙으로 첫 페인트 깜빡임을 방지합니다.
-- 공지사항 · 일정표 · 관리자 · 발주표 · 생산일지 · 준비 화면이 모두 같은 카드·버튼·입력·배지·표 컴포넌트 토큰을 사용합니다.
+- 공지사항 · 캘린더 · 관리자 · 발주표 · 생산일지 · 준비 화면이 모두 같은 카드·버튼·입력·배지·표 컴포넌트 토큰을 사용합니다.
 
 ## 10. 검증 상태 (2026-12-30)
 
@@ -315,12 +316,13 @@ python3 -m http.server 8080
 
 ## 11. 대시보드 · 원산지 · 쇼카드 (2026-12-30 추가)
 
-### 11-1. 대시보드 — `js/views/dashboard.js` (기본 첫 화면 `#/dashboard`)
+### 11-1. 대시보드 — `js/views/dashboard.js` (기본 첫 화면 `#/dashboard`, 사이드메뉴 미노출)
 - 상단 인사·오늘 날짜(KST) + 빠른 이동 버튼(`발주표(전지점)`, `발주표(둔곡)`, `생산일지`, `원산지·원라벨`)
 - **오늘의 발주 요약**: 총 발주 수량 · 입력 완료 매장(`x / 6`) · 발주 가능 품목 수 + 매장 6곳 미니 카드(오늘 입력 여부 · 수량 · 누르면 `#/order?store=…` 또는 `#/dungok?store=dungok`로 이동) + `전체 발주 현황 →` 링크. 모두 `shared/catalog` · `shared/orders/{오늘}` 읽기 전용
+- **캘린더 카드(다가오는 일정, 오늘~7일)**: `오늘의 발주 요약`과 나란히 상단 배치(데스크톱 3열 그리드에서 발주 요약 옆, 2열에서는 발주 요약 아래, 모바일에서는 맨 위) + `캘린더 보기 →` 링크(`#/calendar`)
 - **생산일지 요약**: 오늘 생산 합계 · 입력 품목 수 · 누적 저장(`savedDays`, 회). 새 경로(`shared/productionDiary/data`)가 비어 있으면 예전 생산일지 DB 안내를 유지하고 생산일지 화면으로 연결
 - **원산지 현황**: 다중 원산지 관리 제품 수(운영 기준 35개) — 누르면 `#/origin`
-- **공지사항 최신 3건**(`shared/bulletin`) · **다가오는 일정**(오늘부터 7일, `shared/calendarEvents`) — 각각 `#/notice` · `#/calendar`로 이동
+- **공지사항 최신 3건**(`shared/bulletin`) — `#/notice`로 이동
 - 실패·비로그인(권한 거부) 시에도 오류 없이 깔끔한 빈 상태 문구만 표시하고, 운영 DB 쓰기는 없습니다.
 
 ### 11-2. 원산지(원라벨 관리) — `js/views/origin.js`

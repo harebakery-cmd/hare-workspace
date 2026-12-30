@@ -11,7 +11,7 @@
 | 메뉴 (id) | 새 뼈대 연결 | 주소 / 데이터 경로 |
 | --- | --- | --- |
 | 공지사항 (`notice`) | 새 화면 (실제 동작) | `hareharePortal/shared/bulletin` |
-| 일정표(월캘린더) (`calendar`) | 새 화면 (실제 동작) | `hareharePortal/shared/calendarEvents` |
+| 캘린더 (`calendar`) | 새 화면 (실제 동작) | `hareharePortal/shared/calendarEvents` |
 | 제품 발주표(전지점) (`order`) | 새 화면 (실제 동작 · `js/views/order.js`) | `hareharePortal/shared/catalog` + `hareharePortal/shared/orders/{date}/{storeId}/{pushKey}` |
 | 제품 발주표(둔곡점, 단독) (`dungok`) | 새 화면 (실제 동작 · 같은 `order.js`의 dungok 모드) | 같은 `shared/orders`에서 지점 `dungok`만 필터 (별도 DB 아님) |
 | 생산일지 (`production`) | 새 화면 (실제 동작 · `js/views/production.js`) | `hareharePortal/shared/productionDiary/data` (비어 있으면 `production-log-27c8f.../data` 읽기 전용 표시 → 첫 저장 시 이관) |

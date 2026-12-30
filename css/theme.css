@@ -172,13 +172,21 @@ button, input, select, textarea { font: inherit; color: inherit; }
   align-items: center;
   gap: 10px;
   width: 100%;
-  padding: 2px;
+  padding: 4px;
+  margin: -4px;
   border: 0;
+  border-radius: var(--radius-sm);
   background: none;
   color: var(--ink);
   text-align: left;
+  text-decoration: none;
   cursor: pointer;
+  transition: background .15s ease, transform .15s ease;
 }
+.brand:hover { background: var(--surface-2); }
+.brand:hover .brand-mark { background: var(--accent-strong); }
+.brand:active { transform: translateY(1px); }
+.brand:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 .brand-mark {
   width: 34px;
@@ -192,6 +200,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
   font-size: 17px;
   font-weight: 800;
   letter-spacing: -.02em;
+  transition: background .15s ease;
 }
 
 .brand-text { display: flex; flex-direction: column; line-height: 1.15; }
@@ -955,7 +964,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .notice-body { margin-top: 18px; color: var(--ink-soft); font-size: 14.5px; line-height: 1.8; white-space: pre-wrap; overflow-wrap: anywhere; }
 .notice-actions { display: flex; gap: 8px; margin-top: 22px; padding-top: 16px; border-top: 1px solid var(--line); }
 
-/* ---------- 일정표 ---------- */
+/* ---------- 캘린더 ---------- */
 .cal-layout { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(300px, 1fr); gap: 14px; align-items: start; }
 .cal-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
 .cal-nav { display: flex; align-items: center; gap: 8px; }
@@ -1536,6 +1545,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
 @media (max-width: 700px) {
   .dash-grid { grid-template-columns: 1fr; }
   .dash-span-2 { grid-column: auto; }
+  /* 모바일에서는 캘린더 카드를 가장 위로 */
+  .dash-grid > #dash-calendar { order: -1; }
   .dash-store-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .showcard-cards { grid-template-columns: 1fr; }
   .page-head .page-actions { justify-content: flex-start; }

@@ -159,6 +159,7 @@
   /*
    * 확정된 사이드메뉴 구성 · 순서
    * - view: 'dashboard' | 'notice' | 'calendar' | 'order' | 'production' | 'origin' | 'showcard' | 'admin' | 'placeholder'
+   * - hiddenInSidebar: true 인 항목은 라우팅/페이지 제목에는 쓰이지만 사이드메뉴에는 표시하지 않습니다(대시보드).
    * - 외부링크 그룹은 별도 collapsible 그룹으로 렌더링합니다.
    * - 관리자 그룹은 승인된 관리자(hare01 또는 role==='admin' && active===true)에게만 보입니다.
    */
@@ -166,9 +167,9 @@
     {
       group: '기본',
       items: [
-        { id: 'dashboard', label: '대시보드', view: 'dashboard', description: '오늘의 발주·생산·원산지·공지·일정 요약을 한눈에 확인합니다.' },
+        { id: 'dashboard', label: '대시보드', view: 'dashboard', hiddenInSidebar: true, description: '오늘의 발주·생산·원산지·공지·일정 요약을 한눈에 확인합니다.' },
         { id: 'notice', no: 1, label: '공지사항', view: 'notice' },
-        { id: 'calendar', no: 2, label: '일정표(월캘린더)', view: 'calendar' }
+        { id: 'calendar', no: 2, label: '캘린더', view: 'calendar' }
       ]
     },
     {
