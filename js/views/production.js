@@ -361,6 +361,16 @@
     });
   }
 
+  /* 모바일 가로 스크롤 분류 탭: 스크롤 가능 여부 · 오른쪽 끝 도달 여부 (페이드 힌트 제어용) */
+  function catPillsScrollState(strip) {
+    if (!strip || typeof strip.scrollWidth !== 'number' || typeof strip.clientWidth !== 'number') {
+      return { scrollable: false, atEnd: true };
+    }
+    var max = strip.scrollWidth - strip.clientWidth;
+    var scrollable = max > 2;
+    return { scrollable: scrollable, atEnd: !scrollable || (strip.scrollLeft || 0) >= max - 2 };
+  }
+
   /* ---------------- 뷰 ---------------- */
 
   function mount(container, item) {
@@ -740,8 +750,27 @@
             '</label>' +
           '</div>' +
         '</div>' +
-        '<div class="cat-pills" role="tablist" aria-label="생산 분류 선택">' + pills + '</div>' +
+        '<div class="cat-pills-wrap"><div class="cat-pills" role="tablist" aria-label="생산 분류 선택">' + pills + '</div></div>' +
         '<div id="prod-preview-strip" class="preview-strip" hidden></div>';
+      syncCatPillOverflow();
+    }
+
+    function syncCatPillOverflow() {
+      var wrap = toolbarHost.querySelector('.cat-pills-wrap');
+      var strip = toolbarHost.querySelector('.cat-pills');
+      if (!wrap || !strip || !wrap.classList) return;
+      function update() {
+        var s = catPillsScrollState(strip);
+        wrap.classList.toggle('is-scrollable', s.scrollable);
+        wrap.classList.toggle('is-at-end', s.atEnd);
+      }
+      if (strip.addEventListener) strip.addEventListener('scroll', update, { passive: true });
+      update();
+    }
+
+    function handleResize() {
+      if (state.destroyed) return;
+      syncCatPillOverflow();
     }
 
     function renderBanners() {
@@ -1482,6 +1511,7 @@
     container.addEventListener('keydown', handleKeydown);
     container.addEventListener('focusin', handleFocusIn);
     window.addEventListener('beforeunload', handleBeforeUnload);
+    window.addEventListener('resize', handleResize);
 
     catalogUnsub = store.onValue(CATALOG_PATH, function (raw) {
       if (state.destroyed) return;
@@ -1506,6 +1536,7 @@
       container.removeEventListener('keydown', handleKeydown);
       container.removeEventListener('focusin', handleFocusIn);
       window.removeEventListener('beforeunload', handleBeforeUnload);
+      window.removeEventListener('resize', handleResize);
     };
   }
 
@@ -1533,6 +1564,7 @@
       mergeRecords: mergeRecords,
       computeCategoryStats: computeCategoryStats,
       computeDateTotal: computeDateTotal,
+      catPillsScrollState: catPillsScrollState,
       buildProductionSave: buildProductionSave,
       buildMigrationData: buildMigrationData
     }
