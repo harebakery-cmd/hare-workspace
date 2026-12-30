@@ -459,6 +459,7 @@
         '<strong class="preview-name">' + esc(pv.title) + '</strong>' +
         '<span class="preview-item">' + esc(pv.priceText) + '</span>' +
         '<span class="preview-item">' + esc(pv.categoryText) + '</span>' +
+        (pv.originLabel ? '<span class="preview-item preview-origin-version">원산지 버전 · ' + esc(pv.originLabel) + '</span>' : '') +
         '<span class="preview-item preview-origin">원산지 · ' + esc(pv.originText) + '</span>' +
         '<span class="preview-item">지점 · ' + esc(pv.storesText) + '</span>';
     }
@@ -487,6 +488,11 @@
         : '<span class="info-muted">지정된 지점 없음</span>';
       var statusChips = '<span class="info-chip' + (entry.active ? '' : ' is-off') + '">' + (entry.active ? '판매 중' : '중단') + '</span>' +
         '<span class="info-chip' + (entry.orderListed ? '' : ' is-off') + '">' + (entry.orderListed ? '발주표 표시' : '발주표 숨김') + '</span>';
+      var originOptionChips = (pv.originOptions && pv.originOptions.length > 1)
+        ? '<span class="info-chips">' + pv.originOptions.map(function (o) {
+            return '<span class="info-chip' + (o.key === pv.originOptionKey ? ' is-current' : '') + '">' + esc(o.shortLabel || o.label) + '</span>';
+          }).join('') + '</span>'
+        : '';
       productDialog.innerHTML =
         '<div class="dialog-head">' +
           '<div>' +
@@ -499,8 +505,10 @@
         '<dl class="info-list">' +
           '<div><dt>가격</dt><dd>' + esc(pv.priceText) + '</dd></div>' +
           '<div><dt>분류</dt><dd>' + esc(pv.categoryText) + '</dd></div>' +
+          (pv.originLabel ? '<div><dt>원산지 버전</dt><dd><span class="badge badge-accent">' + esc(pv.originLabel) + '</span> ' + originOptionChips + '</dd></div>' : '') +
           '<div><dt>원산지</dt><dd>' + esc(pv.originText) + '</dd></div>' +
           '<div><dt>알레르기</dt><dd>' + esc(pv.allergensText) + '</dd></div>' +
+          (entry.name !== pv.title ? '<div><dt>원본 표기</dt><dd>' + esc(entry.name) + ' → 대표 제품 ' + esc(pv.title) + '</dd></div>' : '') +
           '<div><dt>상태</dt><dd><span class="info-chips">' + statusChips + '</span></dd></div>' +
           '<div><dt>지점</dt><dd><span class="info-chips">' + storeChips + '</span></dd></div>' +
         '</dl>' +

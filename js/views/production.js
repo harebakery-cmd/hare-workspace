@@ -538,6 +538,7 @@
         '<strong class="preview-name">' + esc(name) + (pv.title !== name ? ' → ' + esc(pv.title) : '') + '</strong>' +
         '<span class="preview-item">' + esc(pv.priceText) + '</span>' +
         '<span class="preview-item">' + esc(pv.categoryText) + '</span>' +
+        (pv.originLabel ? '<span class="preview-item preview-origin-version">원산지 버전 · ' + esc(pv.originLabel) + '</span>' : '') +
         '<span class="preview-item preview-origin">원산지 · ' + esc(pv.originText) + '</span>' +
         '<span class="preview-item">지점 · ' + esc(pv.storesText) + '</span>';
     }
@@ -563,6 +564,7 @@
               '<strong class="preview-name">' + esc(pv.title) + '</strong>' +
               '<span class="preview-item">' + esc(pv.priceText) + '</span>' +
               '<span class="preview-item">' + esc(pv.categoryText) + '</span>' +
+              (pv.originLabel ? '<span class="preview-item preview-origin-version">원산지 버전 · ' + esc(pv.originLabel) + '</span>' : '') +
               '<span class="preview-item preview-origin">원산지 · ' + esc(pv.originText) + '</span>' +
               '<span class="preview-item">지점 · ' + esc(pv.storesText) + '</span>';
             return;
@@ -608,11 +610,18 @@
           '<p class="hint">제품명이 통일되면 가격·원산지·분류·지점 정보가 자동으로 함께 표시됩니다. data/product-name-audit.md에서 불일치 목록을 확인할 수 있습니다.</p>' +
           '<div class="dialog-actions"><button type="button" class="btn btn-primary btn-sm" data-prod-action="close-product">닫기</button></div>';
       } else {
+        var originOptionChips2 = (pv.originOptions && pv.originOptions.length > 1)
+          ? '<span class="info-chips">' + pv.originOptions.map(function (o) {
+              return '<span class="info-chip' + (o.key === pv.originOptionKey ? ' is-current' : '') + '">' + esc(o.shortLabel || o.label) + '</span>';
+            }).join('') + '</span>'
+          : '';
         body =
           '<dl class="info-list">' +
             '<div><dt>가격</dt><dd>' + esc(pv.priceText) + '</dd></div>' +
             '<div><dt>분류</dt><dd>' + esc(pv.categoryText) + '</dd></div>' +
+            (pv.originLabel ? '<div><dt>원산지 버전</dt><dd><span class="badge badge-accent">' + esc(pv.originLabel) + '</span> ' + originOptionChips2 + '</dd></div>' : '') +
             '<div><dt>원산지</dt><dd>' + esc(pv.originText) + '</dd></div>' +
+            '<div><dt>이름표 문구</dt><dd><pre class="label-text-preview">' + esc(pv.labelText) + '</pre></dd></div>' +
             '<div><dt>알레르기</dt><dd>' + esc(pv.allergensText) + '</dd></div>' +
             '<div><dt>지점</dt><dd>' + ((resolved.stores && resolved.stores.length)
               ? '<span class="info-chips">' + resolved.stores.map(function (s) { return '<span class="info-chip">' + esc(s) + '</span>'; }).join('') + '</span>'
