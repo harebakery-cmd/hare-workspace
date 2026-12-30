@@ -3,9 +3,10 @@
  * ------------------------------------------------------------
  * v1 대시보드의 요약 감성을 화이트/다크 카드 UI로 정리했습니다.
  *  - 오늘의 발주 요약(발주표 상단 KPI를 이곳으로 이동) + 매장 6곳 미니 카드
+ *  - 캘린더(다가오는 일정, 오늘~7일) — 발주 요약과 나란히 상단 배치(모바일에서는 맨 위)
  *  - 생산일지 요약 (새 경로가 비어 있으면 예전 생산일지 DB 안내 유지)
  *  - 다중 원산지 현황(원산지 버전 관리 제품 수) → 원산지(원라벨 관리)
- *  - 공지사항 최신 3건 · 다가오는 일정(오늘~7일)
+ *  - 공지사항 최신 3건
  *
  * 읽기 전용으로만 불러오며 운영 DB에는 쓰지 않습니다.
  * 실패·비로그인 상태에서도 오류 없이 깔끔한 빈 상태를 표시합니다.
@@ -318,10 +319,10 @@
       '<div class="dash-card-head">' +
         '<div>' +
           '<span class="eyebrow">CALENDAR</span>' +
-          '<h3>다가오는 일정</h3>' +
-          '<p class="hint">오늘부터 ' + UPCOMING_DAYS + '일 내 일정입니다.</p>' +
+          '<h3>캘린더</h3>' +
+          '<p class="hint">다가오는 일정 · 오늘부터 ' + UPCOMING_DAYS + '일 내</p>' +
         '</div>' +
-        '<a class="link-quiet dash-link" href="#/calendar">일정표 →</a>' +
+        '<a class="link-quiet dash-link" href="#/calendar">캘린더 보기 →</a>' +
       '</div>';
     if (o.loading) return head + '<div class="empty dash-empty">일정을 불러오는 중입니다…</div>';
     if (o.error) return head + '<div class="empty dash-empty">' + esc(o.error) + '</div>';
@@ -377,10 +378,10 @@
       '</div>' +
       '<div class="dash-grid">' +
         '<section class="card dash-card dash-span-2" id="dash-order" aria-live="polite"></section>' +
+        '<section class="card dash-card" id="dash-calendar" aria-live="polite"></section>' +
         '<section class="card dash-card" id="dash-production" aria-live="polite"></section>' +
         '<section class="card dash-card" id="dash-origin" aria-live="polite"></section>' +
         '<section class="card dash-card" id="dash-notice" aria-live="polite"></section>' +
-        '<section class="card dash-card" id="dash-calendar" aria-live="polite"></section>' +
       '</div>';
 
     var orderHost = container.querySelector('#dash-order');

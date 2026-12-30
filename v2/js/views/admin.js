@@ -168,7 +168,7 @@
           '<span class="badge">이관 예정</span>' +
           '<h3>게시판 · 메뉴 설정</h3>' +
           '<p>게시판과 메뉴를 화면에서 편집하는 기능은 다음 단계에서 이관합니다. 지금 뼈대의 메뉴 구성은 <code>js/config.js</code>의 <code>menu</code> 배열 한 곳에서 관리합니다.</p>' +
-          '<p class="hint">공지사항 · 일정표 데이터는 기존 경로를 그대로 사용합니다.</p>' +
+          '<p class="hint">공지사항 · 캘린더 데이터는 기존 경로를 그대로 사용합니다.</p>' +
         '</section>' +
         '<section class="card admin-section">' +
           '<header class="card-head"><h3>현재 메뉴 구성</h3><span class="count">' + cfg.menu.length + '개 그룹</span></header>' +
@@ -178,7 +178,7 @@
           '<header class="card-head"><h3>데이터 경로</h3><span class="count">Realtime Database</span></header>' +
           '<ul class="path-list">' +
             '<li><code>' + esc(cfg.paths.bulletin) + '</code><span>공지사항</span></li>' +
-            '<li><code>' + esc(cfg.paths.calendarEvents) + '</code><span>일정표</span></li>' +
+            '<li><code>' + esc(cfg.paths.calendarEvents) + '</code><span>캘린더</span></li>' +
             '<li><code>' + esc(cfg.paths.ticker) + '</code><span>전달사항</span></li>' +
             '<li><code>' + esc(cfg.paths.identityRequests) + '</code><span>가입 신청</span></li>' +
             '<li><code>' + esc(cfg.paths.identityProfiles) + '</code><span>승인 프로필</span></li>' +

@@ -1,5 +1,5 @@
 /*
- * 일정표(월캘린더) — hareharePortal/shared/calendarEvents (기존 데이터 그대로)
+ * 캘린더 — hareharePortal/shared/calendarEvents (기존 데이터 그대로)
  * 일정 등록 · 수정 · 삭제는 Firebase 규칙상 최고관리자(hare01)만 가능합니다.
  */
 (function () {
@@ -32,7 +32,7 @@
       '<div class="page-head">' +
         '<div>' +
           '<span class="eyebrow">HARE,HARE · WORKSPACE</span>' +
-          '<h2>일정표(월캘린더)</h2>' +
+          '<h2>캘린더</h2>' +
           '<p>날짜를 선택하면 그날의 일정을 볼 수 있습니다. 월 이동 버튼으로 일정을 살펴보세요.</p>' +
         '</div>' +
       '</div>' +
