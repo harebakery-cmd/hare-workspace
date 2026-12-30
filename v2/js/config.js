@@ -158,7 +158,7 @@
 
   /*
    * 확정된 사이드메뉴 구성 · 순서
-   * - view: 'notice' | 'calendar' | 'admin' | 'placeholder'
+   * - view: 'dashboard' | 'notice' | 'calendar' | 'order' | 'production' | 'origin' | 'showcard' | 'admin' | 'placeholder'
    * - 외부링크 그룹은 별도 collapsible 그룹으로 렌더링합니다.
    * - 관리자 그룹은 승인된 관리자(hare01 또는 role==='admin' && active===true)에게만 보입니다.
    */
@@ -166,6 +166,7 @@
     {
       group: '기본',
       items: [
+        { id: 'dashboard', label: '대시보드', view: 'dashboard', description: '오늘의 발주·생산·원산지·공지·일정 요약을 한눈에 확인합니다.' },
         { id: 'notice', no: 1, label: '공지사항', view: 'notice' },
         { id: 'calendar', no: 2, label: '일정표(월캘린더)', view: 'calendar' }
       ]
@@ -211,26 +212,12 @@
           }
         },
         {
-          id: 'origin', no: 8, label: '원산지(원라벨 관리)', view: 'placeholder', externalApp: true,
-          placeholder: {
-            status: 'external',
-            description: '제품 원산지를 확인하고 원산지 라벨(원라벨)을 출력합니다.',
-            body: '기존 쇼카드 앱을 열고 상단의 원산지(원라벨) 탭에서 사용합니다. 원산지 · 알레르기 원본 데이터는 hare-allergen1 프로젝트에 있습니다.',
-            url: 'https://harebakery-cmd.github.io/showcard/',
-            urlLabel: '쇼카드 앱 열기 (원산지 탭)',
-            source: '기존 쇼카드 앱 · Firebase 프로젝트 hare-allergen1'
-          }
+          id: 'origin', no: 8, label: '원산지(원라벨 관리)', view: 'origin',
+          description: '원산지 버전을 선택하고 이름표(원라벨) 문구를 확인 · 복사합니다.'
         },
         {
-          id: 'showcard', no: 11, label: '쇼카드 및 POP 스튜디오', view: 'placeholder', externalApp: true,
-          placeholder: {
-            status: 'external',
-            description: '매장 쇼카드와 POP를 만들고 출력합니다.',
-            body: '기존 쇼카드 앱(showcard)으로 바로 연결합니다.',
-            url: 'https://harebakery-cmd.github.io/showcard/',
-            urlLabel: '쇼카드 및 POP 앱 열기',
-            source: '기존 쇼카드 앱 · Firebase 프로젝트 hare-allergen1'
-          }
+          id: 'showcard', no: 11, label: '쇼카드 및 POP 스튜디오', view: 'showcard',
+          description: '제품 원산지 · 이름표(원라벨) · 쇼카드/POP 문구를 미리 보고 복사합니다.'
         },
         {
           id: 'cake', no: 12, label: '케이크 메뉴판', view: 'placeholder',
@@ -300,6 +287,6 @@
     legacyApps: LEGACY_APPS,
     menu: MENU,
     menuItems: MENU_ITEMS,
-    defaultRoute: 'notice'
+    defaultRoute: 'dashboard'
   };
 })();

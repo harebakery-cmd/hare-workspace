@@ -1,0 +1,536 @@
+/*
+ * 대시보드 — 기본 첫 화면
+ * ------------------------------------------------------------
+ * v1 대시보드의 요약 감성을 화이트/다크 카드 UI로 정리했습니다.
+ *  - 오늘의 발주 요약(발주표 상단 KPI를 이곳으로 이동) + 매장 6곳 미니 카드
+ *  - 생산일지 요약 (새 경로가 비어 있으면 예전 생산일지 DB 안내 유지)
+ *  - 다중 원산지 현황(원산지 버전 관리 제품 수) → 원산지(원라벨 관리)
+ *  - 공지사항 최신 3건 · 다가오는 일정(오늘~7일)
+ *
+ * 읽기 전용으로만 불러오며 운영 DB에는 쓰지 않습니다.
+ * 실패·비로그인 상태에서도 오류 없이 깔끔한 빈 상태를 표시합니다.
+ */
+(function () {
+  'use strict';
+
+  var WS = window.HareWS = window.HareWS || {};
+  WS.views = WS.views || {};
+
+  var util = WS.util;
+  var store = WS.store;
+  var auth = WS.auth;
+  var cfg = WS.config;
+  var productsLayer = WS.products;
+  var esc = util.esc;
+
+  var UPCOMING_DAYS = 7;
+  var NOTICE_LIMIT = 3;
+
+  function fmtInt(n) {
+    var num = Math.round(Number(n) || 0);
+    return String(num).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  }
+
+  function shiftDate(dateStr, delta) {
+    if (!util.isValidDateString(dateStr)) return util.todayKST();
+    var parts = dateStr.split('-');
+    var d = new Date(Date.UTC(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]) + Number(delta || 0)));
+    return d.getUTCFullYear() + '-' + util.pad2(d.getUTCMonth() + 1) + '-' + util.pad2(d.getUTCDate());
+  }
+
+  function statusClass(kind) {
+    return kind === 'ok' ? 'is-ok' : kind === 'warn' ? 'is-warn' : kind === 'accent' ? 'is-accent' : kind === 'danger' ? 'is-danger' : '';
+  }
+
+  function orderHelpers() {
+    return (WS.views && WS.views.order && WS.views.order.helpers) || null;
+  }
+
+  function productionHelpers() {
+    return (WS.views && WS.views.production && WS.views.production.helpers) || null;
+  }
+
+  /* ---------------- 순수 요약 헬퍼 ---------------- */
+
+  /*
+   * summarizeOrders(catalogRaw, dayNode)
+   * catalogRaw: shared/catalog 값 · dayNode: shared/orders/{YYYY-MM-DD}
+   * 반환: { stores:[{id,name,qty,hasInput,saved,savedAt,authorName}], storeCount, filledStores, total, orderableCount }
+   */
+  function summarizeOrders(catalogRaw, dayNode) {
+    var oh = orderHelpers();
+    var cat = oh ? oh.normalizeCatalog(catalogRaw) : { stores: (cfg.stores || []).slice(), products: [], orderCategories: [] };
+    var parsed = oh ? oh.parseDateRecords(dayNode) : { orders: {}, authors: {} };
+    var products = cat.products || [];
+    var stores = (cat.stores && cat.stores.length ? cat.stores : (cfg.stores || [])).slice();
+    var total = 0;
+    var filled = 0;
+
+    var storeCards = stores.map(function (s) {
+      var rows = (parsed.orders && parsed.orders[s.id]) || {};
+      var qty = 0;
+      Object.keys(rows).forEach(function (pid) {
+        var n = Number(rows[pid]);
+        if (isFinite(n) && n > 0) qty += Math.floor(n);
+      });
+      total += qty;
+      var author = (parsed.authors && parsed.authors[s.id]) || null;
+      var saved = !!(author && author.savedAt);
+      var hasInput = qty > 0;
+      if (hasInput) filled++;
+      return {
+        id: s.id,
+        name: s.name || s.id,
+        qty: qty,
+        hasInput: hasInput,
+        saved: saved,
+        savedAt: author ? author.savedAt : '',
+        authorName: author ? (author.displayName || '') : ''
+      };
+    });
+
+    /* 발주 가능 품목: 활성·발주표 표시 제품 중 6개 매장 중 한 곳 이상에서 숨김 없이 입력 가능한 제품 */
+    var orderableCount = 0;
+    if (products.length) {
+      products.forEach(function (p) {
+        if (!p || typeof p.id !== 'string') return;
+        if (p.active === false || p.orderListed === false) return;
+        if (!Array.isArray(p.storeIds)) return;
+        for (var i = 0; i < stores.length; i++) {
+          var sid = stores[i].id;
+          if (p.storeIds.indexOf(sid) < 0) continue;
+          if (oh && oh.isHiddenFor(p, sid)) continue;
+          orderableCount++;
+          return;
+        }
+      });
+    }
+
+    return {
+      stores: storeCards,
+      storeCount: stores.length,
+      filledStores: filled,
+      total: total,
+      orderableCount: orderableCount
+    };
+  }
+
+  /*
+   * summarizeProduction(rawData, today)
+   * rawData: shared/productionDiary/data 값
+   * 새 경로가 비어 있으면 hasNewData=false (예전 DB 안내 유지)
+   */
+  function summarizeProduction(rawData, today) {
+    var ph = productionHelpers();
+    var dateKey = today || util.todayKST();
+    if (!ph || !ph.hasProdData(rawData)) {
+      return { hasNewData: false, total: 0, itemCount: 0, savedDays: 0, date: dateKey };
+    }
+    var data = ph.normalizeProdData(rawData);
+    var dayTree = (data.inputData && data.inputData[dateKey]) || {};
+    var total = ph.computeDateTotal(data.catData, dayTree, dateKey);
+    var itemCount = 0;
+    var cats = ph.getCategories(data.catData);
+    cats.forEach(function (cat) {
+      var items = ph.getEffectiveItems(data.catData, cat, dateKey);
+      var cols = ph.colsForCat(cat);
+      items.forEach(function (name) {
+        var sum = 0;
+        cols.forEach(function (col) { sum += ph.getCell(dayTree, cat, name, col); });
+        if (sum > 0) itemCount++;
+      });
+    });
+    return {
+      hasNewData: true,
+      total: total,
+      itemCount: itemCount,
+      savedDays: data.savedDays,
+      date: dateKey
+    };
+  }
+
+  /* 오늘~days일(기본 7일) 안의 일정을 날짜·시간 순으로 */
+  function upcomingEvents(events, today, days) {
+    var start = today || util.todayKST();
+    var span = typeof days === 'number' ? days : UPCOMING_DAYS;
+    var end = shiftDate(start, span);
+    var list = (events || []).filter(function (e) {
+      return e && util.isValidDateString(e.date) && e.date >= start && e.date <= end;
+    });
+    list.sort(function (a, b) {
+      return String(a.date).localeCompare(String(b.date)) ||
+        String(a.time || '99:99').localeCompare(String(b.time || '99:99')) ||
+        String(a.title || '').localeCompare(String(b.title || ''), 'ko');
+    });
+    return list;
+  }
+
+  /* 최신 공지 limit건 (수정/작성 시각 내림차순) */
+  function latestNotices(rows, limit) {
+    var max = typeof limit === 'number' ? limit : NOTICE_LIMIT;
+    return (rows || []).filter(function (r) { return r && r.title; }).slice().sort(function (a, b) {
+      return String(b.updatedAt || b.createdAt || '').localeCompare(String(a.updatedAt || a.createdAt || ''));
+    }).slice(0, max);
+  }
+
+  function summarizeOrigin(index) {
+    var groups = (index && index.originGroups) || [];
+    var products = (index && index.canonicalProducts) || [];
+    var raw = (index && index.products) || [];
+    return { multiCount: groups.length, productCount: products.length, rawCount: raw.length };
+  }
+
+  /* ---------------- 카드 HTML ---------------- */
+
+  function orderSummaryHtml(summary, opts) {
+    var o = opts || {};
+    var today = o.today || util.todayKST();
+    var head =
+      '<div class="dash-card-head">' +
+        '<div>' +
+          '<span class="eyebrow">TODAY · ORDER</span>' +
+          '<h3>오늘의 발주 요약</h3>' +
+          '<p class="hint">' + esc(util.formatDateLong(today)) + ' 기준 · 매장 카드를 누르면 해당 매장 발주표로 이동합니다.</p>' +
+        '</div>' +
+        '<a class="link-quiet dash-link" href="#/order">전체 발주 현황 →</a>' +
+      '</div>';
+    if (o.loading) return head + '<div class="empty dash-empty">오늘의 발주 현황을 불러오는 중입니다…</div>';
+    if (o.error) return head + '<div class="empty dash-empty">' + esc(o.error) + '</div>';
+
+    var s = summary || { stores: [], storeCount: 0, filledStores: 0, total: 0, orderableCount: 0 };
+    var kpis =
+      '<div class="dash-kpi-row">' +
+        '<div class="dash-kpi">' +
+          '<span class="dash-kpi-label">총 발주 수량</span>' +
+          '<strong class="dash-kpi-value">' + fmtInt(s.total) + '<small> 개</small></strong>' +
+        '</div>' +
+        '<div class="dash-kpi">' +
+          '<span class="dash-kpi-label">입력 완료 매장</span>' +
+          '<strong class="dash-kpi-value">' + s.filledStores + '<small> / ' + s.storeCount + '곳</small></strong>' +
+        '</div>' +
+        '<div class="dash-kpi">' +
+          '<span class="dash-kpi-label">발주 가능 품목</span>' +
+          '<strong class="dash-kpi-value">' + fmtInt(s.orderableCount) + '<small> 개</small></strong>' +
+        '</div>' +
+      '</div>';
+
+    var storeCards = (s.stores || []).map(function (st) {
+      var href = st.id === 'dungok' ? '#/dungok?store=dungok' : '#/order?store=' + encodeURIComponent(st.id);
+      var kind = st.hasInput ? 'ok' : (st.saved ? 'accent' : 'muted');
+      var label = st.hasInput ? '입력 완료' : (st.saved ? '저장됨' : '미입력');
+      var cls = statusClass(kind);
+      var meta = st.saved && st.authorName ? st.authorName : (st.hasInput ? '저장 전' : '아직 입력 전');
+      return '<a class="dash-store' + (st.hasInput ? ' is-filled' : '') + '" href="' + esc(href) + '" data-store="' + esc(st.id) + '" title="' + esc(st.name) + ' 발주표 열기">' +
+        '<span class="dash-store-top">' +
+          '<strong>' + esc(st.name) + '</strong>' +
+          '<span class="status-badge ' + cls + '"><span class="status-dot ' + cls + '"></span>' + label + '</span>' +
+        '</span>' +
+        '<span class="dash-store-qty">' + fmtInt(st.qty) + '<small> 개</small></span>' +
+        '<span class="dash-store-meta">' + esc(meta) + '</span>' +
+      '</a>';
+    }).join('');
+
+    return head + kpis + '<div class="dash-store-grid">' + storeCards + '</div>';
+  }
+
+  function productionSummaryHtml(sum, opts) {
+    var o = opts || {};
+    var head =
+      '<div class="dash-card-head">' +
+        '<div>' +
+          '<span class="eyebrow">PRODUCTION</span>' +
+          '<h3>생산일지 요약</h3>' +
+        '</div>' +
+        '<a class="link-quiet dash-link" href="#/production">생산일지 →</a>' +
+      '</div>';
+    if (o.loading) return head + '<div class="empty dash-empty">생산일지를 불러오는 중입니다…</div>';
+    if (o.error) return head + '<div class="empty dash-empty">' + esc(o.error) + '</div>';
+
+    var s = sum || { hasNewData: false, total: 0, itemCount: 0, savedDays: 0 };
+    if (!s.hasNewData) {
+      return head +
+        '<div class="dash-prod-empty">' +
+          '<p class="dash-note">새 생산일지 경로가 아직 비어 있어 <strong>예전 생산일지 DB</strong> 기록을 사용 중입니다.</p>' +
+          '<p class="hint">오늘 생산 합계는 생산일지 화면에서 확인할 수 있습니다.</p>' +
+          '<a class="btn btn-sm" href="#/production">생산일지 열기</a>' +
+        '</div>';
+    }
+    return head +
+      '<div class="dash-prod-kpis">' +
+        '<div class="dash-kpi">' +
+          '<span class="dash-kpi-label">오늘 생산 합계</span>' +
+          '<strong class="dash-kpi-value">' + fmtInt(s.total) + '<small> 개</small></strong>' +
+        '</div>' +
+        '<div class="dash-kpi">' +
+          '<span class="dash-kpi-label">입력 품목</span>' +
+          '<strong class="dash-kpi-value">' + fmtInt(s.itemCount) + '<small> 개</small></strong>' +
+        '</div>' +
+        '<div class="dash-kpi">' +
+          '<span class="dash-kpi-label">누적 저장</span>' +
+          '<strong class="dash-kpi-value">' + fmtInt(s.savedDays) + '<small> 회</small></strong>' +
+        '</div>' +
+      '</div>' +
+      '<p class="hint">' + esc(util.formatDateLong(s.date)) + ' 기준 · 누르면 생산일지로 이동합니다.</p>';
+  }
+
+  function originSummaryHtml(sum) {
+    var s = sum || { multiCount: 0, productCount: 0 };
+    return '<div class="dash-card-head">' +
+        '<div>' +
+          '<span class="eyebrow">ORIGIN · LABEL</span>' +
+          '<h3>원산지 현황</h3>' +
+        '</div>' +
+        '<a class="link-quiet dash-link" href="#/origin">원산지 관리 →</a>' +
+      '</div>' +
+      '<a class="dash-origin-link" href="#/origin">' +
+        '<span class="dash-origin-count">' + fmtInt(s.multiCount) + '<small> 개</small></span>' +
+        '<span class="dash-origin-label">다중 원산지 관리 제품</span>' +
+        '<span class="hint">전체 ' + fmtInt(s.productCount) + '개 대표 제품 중 원산지 버전이 여러 개인 제품입니다.</span>' +
+      '</a>';
+  }
+
+  function noticeSummaryHtml(rows, opts) {
+    var o = opts || {};
+    var head =
+      '<div class="dash-card-head">' +
+        '<div>' +
+          '<span class="eyebrow">NOTICE</span>' +
+          '<h3>공지사항</h3>' +
+        '</div>' +
+        '<a class="link-quiet dash-link" href="#/notice">전체 보기 →</a>' +
+      '</div>';
+    if (o.loading) return head + '<div class="empty dash-empty">공지사항을 불러오는 중입니다…</div>';
+    if (o.error) return head + '<div class="empty dash-empty">' + esc(o.error) + '</div>';
+    var list = latestNotices(rows, NOTICE_LIMIT);
+    if (!list.length) return head + '<div class="empty dash-empty">등록된 공지사항이 없습니다.</div>';
+    return head + '<div class="dash-list">' + list.map(function (item) {
+      return '<a class="dash-list-item" href="#/notice">' +
+        '<span class="dash-item-title">' + esc(item.title) + '</span>' +
+        '<span class="dash-item-meta">' + esc(item.authorName || '계정 사용자') + ' · ' + esc(util.formatDateTime(item.updatedAt || item.createdAt)) + '</span>' +
+      '</a>';
+    }).join('') + '</div>';
+  }
+
+  function calendarSummaryHtml(rows, opts) {
+    var o = opts || {};
+    var today = o.today || util.todayKST();
+    var head =
+      '<div class="dash-card-head">' +
+        '<div>' +
+          '<span class="eyebrow">CALENDAR</span>' +
+          '<h3>다가오는 일정</h3>' +
+          '<p class="hint">오늘부터 ' + UPCOMING_DAYS + '일 내 일정입니다.</p>' +
+        '</div>' +
+        '<a class="link-quiet dash-link" href="#/calendar">일정표 →</a>' +
+      '</div>';
+    if (o.loading) return head + '<div class="empty dash-empty">일정을 불러오는 중입니다…</div>';
+    if (o.error) return head + '<div class="empty dash-empty">' + esc(o.error) + '</div>';
+    var list = upcomingEvents(rows, today, UPCOMING_DAYS);
+    if (!list.length) return head + '<div class="empty dash-empty">' + UPCOMING_DAYS + '일 내 등록된 일정이 없습니다.</div>';
+    return head + '<div class="dash-list">' + list.slice(0, 5).map(function (ev) {
+      var parts = String(ev.date || '').split('-');
+      var dateLabel = parts.length === 3 ? (Number(parts[1]) + '.' + Number(parts[2]) + '.') : ev.date;
+      return '<a class="dash-list-item" href="#/calendar">' +
+        '<span class="dash-item-title">' + (ev.time ? esc(ev.time) + ' · ' : '') + esc(ev.title) + '</span>' +
+        '<span class="dash-item-meta">' + esc(dateLabel) + (ev.description ? ' · ' + esc(ev.description) : '') + '</span>' +
+      '</a>';
+    }).join('') + '</div>';
+  }
+
+  function friendlyError(err, fallback) {
+    var code = err && err.code ? String(err.code) : '';
+    if (code.indexOf('PERMISSION_DENIED') >= 0) return '로그인 후 확인할 수 있습니다.';
+    return (fallback || '불러오지 못했습니다.') + (err && err.message ? ' ' + err.message : '');
+  }
+
+  /* ---------------- 뷰 ---------------- */
+
+  function mount(container) {
+    var today = util.todayKST();
+    var account = auth.getAccount();
+    var who = account ? (account.displayName || account.name || account.id) : '';
+    var greeting = who ? ('안녕하세요, ' + who + '님') : '안녕하세요';
+
+    var state = {
+      today: today,
+      destroyed: false,
+      catalog: { loading: true, error: '', raw: null, index: null },
+      orders: { loading: true, error: '', raw: null },
+      production: { loading: true, error: '', raw: null },
+      notices: { loading: true, error: '', rows: [] },
+      events: { loading: true, error: '', rows: [] }
+    };
+
+    container.innerHTML =
+      '<div class="page-head dash-head">' +
+        '<div>' +
+          '<span class="eyebrow">HARE,HARE · WORKSPACE</span>' +
+          '<h2>' + esc(greeting) + '</h2>' +
+          '<p>' + esc(util.formatDateLong(today)) + ' · 오늘의 매장 운영 현황을 한눈에 확인하세요.</p>' +
+        '</div>' +
+        '<div class="page-actions dash-quick" role="group" aria-label="빠른 이동">' +
+          '<a class="btn btn-sm" href="#/order">발주표(전지점)</a>' +
+          '<a class="btn btn-sm" href="#/dungok">발주표(둔곡)</a>' +
+          '<a class="btn btn-sm" href="#/production">생산일지</a>' +
+          '<a class="btn btn-sm btn-primary" href="#/origin">원산지·원라벨</a>' +
+        '</div>' +
+      '</div>' +
+      '<div class="dash-grid">' +
+        '<section class="card dash-card dash-span-2" id="dash-order" aria-live="polite"></section>' +
+        '<section class="card dash-card" id="dash-production" aria-live="polite"></section>' +
+        '<section class="card dash-card" id="dash-origin" aria-live="polite"></section>' +
+        '<section class="card dash-card" id="dash-notice" aria-live="polite"></section>' +
+        '<section class="card dash-card" id="dash-calendar" aria-live="polite"></section>' +
+      '</div>';
+
+    var orderHost = container.querySelector('#dash-order');
+    var prodHost = container.querySelector('#dash-production');
+    var originHost = container.querySelector('#dash-origin');
+    var noticeHost = container.querySelector('#dash-notice');
+    var calHost = container.querySelector('#dash-calendar');
+
+    function renderOrder() {
+      if (!orderHost || state.destroyed) return;
+      var loading = state.catalog.loading || state.orders.loading;
+      var err = state.catalog.error || state.orders.error || '';
+      var summary = (!loading && !err) ? summarizeOrders(state.catalog.raw, state.orders.raw) : null;
+      orderHost.innerHTML = orderSummaryHtml(summary, { loading: loading, error: err, today: state.today });
+    }
+
+    function renderProduction() {
+      if (!prodHost || state.destroyed) return;
+      var summary = state.production.error ? null : summarizeProduction(state.production.raw, state.today);
+      prodHost.innerHTML = productionSummaryHtml(summary, {
+        loading: state.production.loading,
+        error: state.production.error
+      });
+    }
+
+    function renderOrigin() {
+      if (!originHost || state.destroyed) return;
+      if (state.catalog.loading) {
+        originHost.innerHTML = originSummaryHtml({ multiCount: 0, productCount: 0 });
+        return;
+      }
+      if (state.catalog.error) {
+        originHost.innerHTML = originSummaryHtml({ multiCount: 0, productCount: 0 });
+        return;
+      }
+      originHost.innerHTML = originSummaryHtml(summarizeOrigin(state.catalog.index));
+    }
+
+    function renderNotice() {
+      if (!noticeHost || state.destroyed) return;
+      noticeHost.innerHTML = noticeSummaryHtml(state.notices.rows, {
+        loading: state.notices.loading,
+        error: state.notices.error
+      });
+    }
+
+    function renderCalendar() {
+      if (!calHost || state.destroyed) return;
+      calHost.innerHTML = calendarSummaryHtml(state.events.rows, {
+        loading: state.events.loading,
+        error: state.events.error,
+        today: state.today
+      });
+    }
+
+    renderOrder();
+    renderProduction();
+    renderOrigin();
+    renderNotice();
+    renderCalendar();
+
+    /* 읽기 전용 구독 (운영 DB 쓰기 없음) */
+    var offCatalog = store.onValue(cfg.paths.catalog, function (raw) {
+      if (state.destroyed) return;
+      state.catalog = {
+        loading: false,
+        error: '',
+        raw: raw,
+        index: productsLayer ? productsLayer.buildProductIndex(raw) : null
+      };
+      renderOrder();
+      renderOrigin();
+    }, function (err) {
+      if (state.destroyed) return;
+      state.catalog = {
+        loading: false,
+        error: friendlyError(err, '제품·지점 목록을 불러오지 못했습니다.'),
+        raw: null,
+        index: null
+      };
+      renderOrder();
+      renderOrigin();
+    });
+
+    var offOrders = store.onValue(cfg.paths.orders + '/' + state.today, function (raw) {
+      if (state.destroyed) return;
+      state.orders = { loading: false, error: '', raw: raw };
+      renderOrder();
+    }, function (err) {
+      if (state.destroyed) return;
+      state.orders = { loading: false, error: friendlyError(err, '오늘의 발주 현황을 불러오지 못했습니다.'), raw: null };
+      renderOrder();
+    });
+
+    var offProduction = store.onValue(cfg.paths.productionDiaryData, function (raw) {
+      if (state.destroyed) return;
+      state.production = { loading: false, error: '', raw: raw };
+      renderProduction();
+    }, function (err) {
+      if (state.destroyed) return;
+      state.production = { loading: false, error: friendlyError(err, '생산일지를 불러오지 못했습니다.'), raw: null };
+      renderProduction();
+    });
+
+    var offBulletin = store.subscribeBulletin(function (rows) {
+      if (state.destroyed) return;
+      state.notices = { loading: false, error: '', rows: rows };
+      renderNotice();
+    }, function (err) {
+      if (state.destroyed) return;
+      state.notices = { loading: false, error: friendlyError(err, '공지사항을 불러오지 못했습니다.'), rows: [] };
+      renderNotice();
+    });
+
+    var offEvents = store.subscribeCalendarEvents(function (rows) {
+      if (state.destroyed) return;
+      state.events = { loading: false, error: '', rows: rows };
+      renderCalendar();
+    }, function (err) {
+      if (state.destroyed) return;
+      state.events = { loading: false, error: friendlyError(err, '일정을 불러오지 못했습니다.'), rows: [] };
+      renderCalendar();
+    });
+
+    return function cleanup() {
+      state.destroyed = true;
+      if (offCatalog) { try { offCatalog(); } catch (e) { /* ignore */ } }
+      if (offOrders) { try { offOrders(); } catch (e) { /* ignore */ } }
+      if (offProduction) { try { offProduction(); } catch (e) { /* ignore */ } }
+      if (offBulletin) { try { offBulletin(); } catch (e) { /* ignore */ } }
+      if (offEvents) { try { offEvents(); } catch (e) { /* ignore */ } }
+    };
+  }
+
+  WS.views.dashboard = {
+    mount: mount,
+    helpers: {
+      UPCOMING_DAYS: UPCOMING_DAYS,
+      NOTICE_LIMIT: NOTICE_LIMIT,
+      shiftDate: shiftDate,
+      summarizeOrders: summarizeOrders,
+      summarizeProduction: summarizeProduction,
+      upcomingEvents: upcomingEvents,
+      latestNotices: latestNotices,
+      summarizeOrigin: summarizeOrigin,
+      orderSummaryHtml: orderSummaryHtml,
+      productionSummaryHtml: productionSummaryHtml,
+      originSummaryHtml: originSummaryHtml,
+      noticeSummaryHtml: noticeSummaryHtml,
+      calendarSummaryHtml: calendarSummaryHtml
+    }
+  };
+})();

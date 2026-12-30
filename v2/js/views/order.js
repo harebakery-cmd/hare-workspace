@@ -301,13 +301,19 @@
 
   /* ---------------- 뷰 ---------------- */
 
-  function mount(container, item) {
+  function mount(container, item, params) {
     var separate = !!(item && (item.mode === 'dungok' || item.id === 'dungok'));
     var modeLabel = separate ? '제품발주표 (둔곡)' : '제품 발주표';
 
+    /* 대시보드 매장 카드에서 #/order?store=dunsan · #/dungok?store=dungok 로 바로 진입 가능 */
+    var requestedStore = (params && params.store) ? String(params.store) : '';
+    if (requestedStore && !cfg.stores.some(function (s) { return s.id === requestedStore; })) requestedStore = '';
+    if (requestedStore === 'dungok' && !separate) requestedStore = '';
+    if (requestedStore && requestedStore !== 'dungok' && separate) requestedStore = '';
+
     var state = {
       date: util.todayKST(),
-      store: '',
+      store: requestedStore,
       catalog: null,
       index: null,
       catalogLoading: true,
@@ -341,7 +347,6 @@
         '</div>' +
         '<div class="page-actions" id="order-head-action"></div>' +
       '</div>' +
-      '<div id="order-kpis" class="kpi-grid" aria-live="polite"></div>' +
       '<section class="card data-card">' +
         '<div class="data-card-head" id="order-toolbar"></div>' +
         '<div id="order-banners" class="banner-wrap"></div>' +
@@ -352,7 +357,6 @@
       '<dialog id="order-product-dialog" class="ws-dialog product-dialog" aria-label="제품 정보"></dialog>';
 
     var headHost = container.querySelector('#order-head-action');
-    var kpiHost = container.querySelector('#order-kpis');
     var toolbarHost = container.querySelector('#order-toolbar');
     var bannerHost = container.querySelector('#order-banners');
     var tableHost = container.querySelector('#order-table');
@@ -389,13 +393,6 @@
     function getBaseProducts() {
       var cat = getCatalog();
       return filterProducts(cat.products, getBoardStores(), getVisibleStores(), state.orders, state.store, separate, getCategoryOrder());
-    }
-
-    /* KPI·전체 합계용: 매장 선택과 무관하게 보드 전체(전지점 또는 둔곡) 기준 제품 목록 */
-    function getBoardProducts() {
-      var cat = getCatalog();
-      var board = getBoardStores();
-      return filterProducts(cat.products, board, board, state.orders, '', separate, getCategoryOrder());
     }
 
     function getFilteredProducts() {
@@ -569,49 +566,31 @@
       return kind === 'ok' ? 'is-ok' : kind === 'warn' ? 'is-warn' : kind === 'accent' ? 'is-accent' : kind === 'danger' ? 'is-danger' : '';
     }
 
-    function renderKpis() {
-      var boardStores = getBoardStores();
-      var boardProducts = getBoardProducts();
-      var totals = computeBoardTotals(boardProducts, boardStores, currentQty);
-      var filledStores = boardStores.filter(function (s) {
-        return boardProducts.some(function (p) { return currentQty(s.id, p.id) > 0; });
-      }).length;
-      var savedStores = boardStores.filter(function (s) {
-        return !!(state.authors[s.id] && state.authors[s.id].savedAt);
-      }).length;
-      var status = saveStatusInfo();
-
-      kpiHost.innerHTML =
-        '<article class="kpi-card">' +
-          '<p class="kpi-label">총 발주 수량</p>' +
-          '<p class="kpi-value">' + fmtInt(totals.total) + '<small> 개</small></p>' +
-          '<p class="kpi-sub">' + esc(util.formatDateLong(state.date)) + ' 기준</p>' +
-        '</article>' +
-        '<article class="kpi-card">' +
-          '<p class="kpi-label">입력 완료 매장</p>' +
-          '<p class="kpi-value">' + filledStores + '<small> / ' + boardStores.length + '곳</small></p>' +
-          '<p class="kpi-sub">저장 기록 ' + savedStores + '곳</p>' +
-        '</article>' +
-        '<article class="kpi-card">' +
-          '<p class="kpi-label">발주 품목</p>' +
-          '<p class="kpi-value">' + totals.filledProducts + '<small> / ' + boardProducts.length + '개</small></p>' +
-          '<p class="kpi-sub">수량 1개 이상 입력된 품목</p>' +
-        '</article>' +
-        '<article class="kpi-card">' +
-          '<p class="kpi-label">저장 상태</p>' +
-          '<p class="kpi-value is-text">' + esc(status.text) + '</p>' +
-          '<p class="kpi-sub">' + esc(status.sub) + '</p>' +
-        '</article>';
+    /* 헤더 우측 한 줄 요약: 표시 품목 수 · 표시 합계 (기존 상단 KPI 카드는 대시보드로 이동) */
+    function headSummaryInfo() {
+      var products = getFilteredProducts();
+      var stores = getVisibleStores();
+      var totals = computeBoardTotals(products, stores, currentQty);
+      return { count: products.length, total: totals.total };
     }
 
     function renderHeadAction() {
+      var info = headSummaryInfo();
+      var status = saveStatusInfo();
+      var actionBtn;
       if (state.store) {
         var disabled = (!state.dirtyCount || state.saving) ? ' disabled' : '';
-        headHost.innerHTML = '<button type="button" class="btn btn-primary" data-order-action="save"' + disabled + '>' +
+        actionBtn = '<button type="button" class="btn btn-primary" data-order-action="save"' + disabled + '>' +
           (state.saving ? '저장 중…' : '발주 저장') + '</button>';
       } else {
-        headHost.innerHTML = '<button type="button" class="btn btn-primary" data-order-action="start-entry">매장별 입력</button>';
+        actionBtn = '<button type="button" class="btn btn-primary" data-order-action="start-entry">매장별 입력</button>';
       }
+      headHost.innerHTML =
+        '<span class="order-head-meta">' +
+          '<span class="order-head-summary">표시 ' + fmtInt(info.count) + '품목 · 합계 ' + fmtInt(info.total) + '개</span>' +
+          '<span class="status-badge ' + badgeClass(status.kind) + '" title="' + esc(status.sub) + '"><span class="status-dot ' + dotClass(status.kind) + '"></span>' + esc(status.text) + '</span>' +
+        '</span>' +
+        actionBtn;
     }
 
     function renderToolbar() {
@@ -628,7 +607,6 @@
             '<h3>' + (state.store ? esc(storeName(state.store)) + ' 발주 입력' : (separate ? '둔곡점 발주 현황' : '전 지점 발주 현황')) + '</h3>' +
             '<p>기준일을 고르고 매장을 선택해 수량을 입력하세요. 전체 화면은 조회 전용입니다.</p>' +
           '</div>' +
-          '<span class="status-badge ' + badgeClass(saveStatusInfo().kind) + '"><span class="status-dot ' + dotClass(saveStatusInfo().kind) + '"></span>' + esc(saveStatusInfo().text) + '</span>' +
         '</div>' +
         '<div class="ws-toolbar">' +
           '<div class="ws-toolbar-group">' +
@@ -804,7 +782,6 @@
     function renderAll() {
       if (state.destroyed) return;
       renderHeadAction();
-      renderKpis();
       renderToolbar();
       renderSearchPreview();
       renderBanners();
@@ -816,7 +793,6 @@
     /* 입력 중에는 표와 포커스를 유지한 채 숫자·상태만 갱신 */
     function updateLive() {
       state.dirtyCount = countDirty(state.draft, state.baseline);
-      renderKpis();
 
       var inputs = tableHost.querySelectorAll('input[data-order-input]');
       for (var i = 0; i < inputs.length; i++) {
@@ -861,13 +837,6 @@
 
       renderHeadAction();
       renderActionBar();
-      // 툴바의 상태 배지만 갱신
-      var badge = toolbarHost.querySelector('.status-badge');
-      if (badge) {
-        var st = saveStatusInfo();
-        badge.className = 'status-badge ' + badgeClass(st.kind);
-        badge.innerHTML = '<span class="status-dot ' + dotClass(st.kind) + '"></span>' + esc(st.text);
-      }
     }
 
     function confirmDiscard() {
@@ -970,7 +939,6 @@
       state.saving = true;
       state.saveError = '';
       renderHeadAction();
-      renderKpis();
       renderActionBar();
 
       var ref;

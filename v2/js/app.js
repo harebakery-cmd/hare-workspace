@@ -135,10 +135,13 @@
       }
 
       var items = (group.items || []).map(function (item) {
-        var icon = item.view === 'notice' ? '•' :
+        var icon = item.view === 'dashboard' ? '⌂' :
+          item.view === 'notice' ? '•' :
           item.view === 'calendar' ? '▦' :
           item.view === 'order' ? '▤' :
           item.view === 'production' ? '▥' :
+          item.view === 'origin' ? '◈' :
+          item.view === 'showcard' ? '▣' :
           item.view === 'admin' ? '⚙' :
           item.externalApp ? '↗' : '▢';
         return '' +
@@ -200,17 +203,39 @@
   }
 
   /* ---------------- 라우터 ---------------- */
-  function routeFromHash() {
+  /* 해시 라우트 · 쿼리 파라미터 파싱 (#/order?store=dunsan) */
+  function parseLocationHash() {
     var raw = String(location.hash || '').replace(/^#\/?/, '');
+    var query = '';
+    var qIdx = raw.indexOf('?');
+    if (qIdx >= 0) {
+      query = raw.slice(qIdx + 1);
+      raw = raw.slice(0, qIdx);
+    }
     try { raw = decodeURIComponent(raw); } catch (e) { /* ignore */ }
-    return raw || cfg.defaultRoute;
+    var params = {};
+    if (query) {
+      query.split('&').forEach(function (pair) {
+        if (!pair) return;
+        var eq = pair.indexOf('=');
+        var k = eq >= 0 ? pair.slice(0, eq) : pair;
+        var v = eq >= 0 ? pair.slice(eq + 1) : '';
+        try { k = decodeURIComponent(k.replace(/\+/g, ' ')); } catch (e1) { /* ignore */ }
+        try { v = decodeURIComponent(v.replace(/\+/g, ' ')); } catch (e2) { /* ignore */ }
+        if (k) params[k] = v;
+      });
+    }
+    return { route: raw || cfg.defaultRoute, params: params };
   }
 
   function renderRoute() {
-    var route = routeFromHash();
+    var parsed = parseLocationHash();
+    var route = parsed.route;
+    var params = parsed.params;
     var item = cfg.menuItems[route];
     if (!item) {
       route = cfg.defaultRoute;
+      params = {};
       item = cfg.menuItems[route];
       if (location.hash !== '#/' + route) {
         try { history.replaceState(null, '', '#/' + route); } catch (e) { location.hash = '#/' + route; }
@@ -241,12 +266,15 @@
     }
 
     var view = item.view;
-    if (view === 'notice' && WS.views.notice) currentCleanup = WS.views.notice.mount(viewEl, item);
-    else if (view === 'calendar' && WS.views.calendar) currentCleanup = WS.views.calendar.mount(viewEl, item);
-    else if (view === 'order' && WS.views.order) currentCleanup = WS.views.order.mount(viewEl, item);
-    else if (view === 'production' && WS.views.production) currentCleanup = WS.views.production.mount(viewEl, item);
-    else if (view === 'admin' && WS.views.admin) currentCleanup = WS.views.admin.mount(viewEl, item);
-    else if (WS.views.placeholder) currentCleanup = WS.views.placeholder.mount(viewEl, item);
+    if (view === 'dashboard' && WS.views.dashboard) currentCleanup = WS.views.dashboard.mount(viewEl, item, params);
+    else if (view === 'notice' && WS.views.notice) currentCleanup = WS.views.notice.mount(viewEl, item, params);
+    else if (view === 'calendar' && WS.views.calendar) currentCleanup = WS.views.calendar.mount(viewEl, item, params);
+    else if (view === 'order' && WS.views.order) currentCleanup = WS.views.order.mount(viewEl, item, params);
+    else if (view === 'production' && WS.views.production) currentCleanup = WS.views.production.mount(viewEl, item, params);
+    else if (view === 'origin' && WS.views.origin) currentCleanup = WS.views.origin.mount(viewEl, item, params);
+    else if (view === 'showcard' && WS.views.showcard) currentCleanup = WS.views.showcard.mount(viewEl, item, params);
+    else if (view === 'admin' && WS.views.admin) currentCleanup = WS.views.admin.mount(viewEl, item, params);
+    else if (WS.views.placeholder) currentCleanup = WS.views.placeholder.mount(viewEl, item, params);
 
     markActive(route);
     closeSidebar();
