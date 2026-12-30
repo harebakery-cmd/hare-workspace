@@ -7,7 +7,7 @@
  *  2줄: 오늘의 발주 요약 (전체 폭 · 매장 6곳 미니 카드)
  *  3줄: 생산일지 요약 | 원산지 현황
  *  - 오늘의 발주 요약(발주표 상단 KPI를 이곳으로 이동) + 매장 6곳 미니 카드
- *  - 캘린더(다가오는 일정, 오늘~7일)
+ *  - 캘린더(월별 미니 달력 · 오늘 알약 강조 · 날짜 선택 · 일정 점 표시 · 하단 선택일 건수)
  *  - 생산일지 요약 (새 경로가 비어 있으면 예전 생산일지 DB 안내 유지)
  *  - 다중 원산지 현황(원산지 버전 관리 제품 수) → 원산지(원라벨 관리)
  *  - 공지사항 최신 3건
@@ -28,8 +28,8 @@
   var productsLayer = WS.products;
   var esc = util.esc;
 
-  var UPCOMING_DAYS = 7;
   var NOTICE_LIMIT = 3;
+  var CAL_WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
 
   function fmtInt(n) {
     var num = Math.round(Number(n) || 0);
@@ -154,20 +154,67 @@
     };
   }
 
-  /* 오늘~days일(기본 7일) 안의 일정을 날짜·시간 순으로 */
-  function upcomingEvents(events, today, days) {
-    var start = today || util.todayKST();
-    var span = typeof days === 'number' ? days : UPCOMING_DAYS;
-    var end = shiftDate(start, span);
-    var list = (events || []).filter(function (e) {
-      return e && util.isValidDateString(e.date) && e.date >= start && e.date <= end;
+  /* ---------------- 미니 월별 달력 헬퍼 ---------------- */
+
+  /* 일정 목록 → { 'YYYY-MM-DD': 건수 } */
+  function eventsByDate(rows) {
+    var map = {};
+    (rows || []).forEach(function (e) {
+      if (e && util.isValidDateString(e.date)) map[e.date] = (map[e.date] || 0) + 1;
     });
-    list.sort(function (a, b) {
-      return String(a.date).localeCompare(String(b.date)) ||
-        String(a.time || '99:99').localeCompare(String(b.time || '99:99')) ||
+    return map;
+  }
+
+  function eventsOnDate(rows, date) {
+    return (rows || []).filter(function (e) { return e && e.date === date; }).sort(function (a, b) {
+      return String(a.time || '99:99').localeCompare(String(b.time || '99:99')) ||
         String(a.title || '').localeCompare(String(b.title || ''), 'ko');
     });
-    return list;
+  }
+
+  /*
+   * miniCalendarCells('2026-12') → 7열 격자용 셀 배열
+   * 앞뒤 빈칸(null)을 채워 마지막 주를 7칸으로 맞춥니다 (2026-12: 앞 2칸 + 31일 + 뒤 2칸 = 35칸 = 5줄).
+   */
+  function miniCalendarCells(ym) {
+    var first = util.firstWeekday(ym);
+    var total = util.daysInMonth(ym);
+    var cells = [];
+    var i;
+    for (i = 0; i < first; i++) cells.push(null);
+    for (i = 1; i <= total; i++) cells.push({ day: i, date: ym + '-' + util.pad2(i) });
+    while (cells.length % 7 !== 0) cells.push(null);
+    return cells;
+  }
+
+  /* 'YYYY-MM-DD' → 'YYYY.MM.DD' (달력 하단 표시) */
+  function calDateLabel(dateStr) {
+    return util.isValidDateString(dateStr) ? String(dateStr).replace(/-/g, '.') : '';
+  }
+
+  /*
+   * 미니 달력 상태 전이 (달력 카드 클릭 → 다음 상태)
+   * action: 'prev' | 'next' | 'today' | 'select:YYYY-MM-DD'
+   * 반환: { viewMonth: 'YYYY-MM', selected: 'YYYY-MM-DD' }
+   */
+  function miniCalNext(cur, action, today) {
+    var todayStr = util.isValidDateString(today) ? today : util.todayKST();
+    var c = cur || {};
+    var next = {
+      viewMonth: /^\d{4}-\d{2}$/.test(String(c.viewMonth || '')) ? c.viewMonth : todayStr.slice(0, 7),
+      selected: util.isValidDateString(c.selected) ? c.selected : todayStr
+    };
+    var act = String(action || '');
+    if (act === 'prev') next.viewMonth = util.shiftMonth(next.viewMonth, -1);
+    else if (act === 'next') next.viewMonth = util.shiftMonth(next.viewMonth, 1);
+    else if (act === 'today') {
+      next.viewMonth = todayStr.slice(0, 7);
+      next.selected = todayStr;
+    } else if (act.indexOf('select:') === 0) {
+      var picked = act.slice(7);
+      if (util.isValidDateString(picked)) next.selected = picked;
+    }
+    return next;
   }
 
   /* 최신 공지 limit건 (수정/작성 시각 내림차순) */
@@ -302,44 +349,76 @@
           '<span class="eyebrow">NOTICE</span>' +
           '<h3>공지사항</h3>' +
         '</div>' +
-        '<a class="link-quiet dash-link" href="#/notice">전체 보기 →</a>' +
       '</div>';
-    if (o.loading) return head + '<div class="empty dash-empty">공지사항을 불러오는 중입니다…</div>';
-    if (o.error) return head + '<div class="empty dash-empty">' + esc(o.error) + '</div>';
+    var foot = '<div class="dash-card-foot"><a class="link-quiet dash-foot-link" href="#/notice">전체 보기 →</a></div>';
+    if (o.loading) return head + '<div class="empty dash-empty">공지사항을 불러오는 중입니다…</div>' + foot;
+    if (o.error) return head + '<div class="empty dash-empty">' + esc(o.error) + '</div>' + foot;
     var list = latestNotices(rows, NOTICE_LIMIT);
-    if (!list.length) return head + '<div class="empty dash-empty">등록된 공지사항이 없습니다.</div>';
+    if (!list.length) return head + '<div class="empty dash-empty">등록된 공지사항이 없습니다.</div>' + foot;
     return head + '<div class="dash-list">' + list.map(function (item) {
       return '<a class="dash-list-item" href="#/notice">' +
         '<span class="dash-item-title">' + esc(item.title) + '</span>' +
         '<span class="dash-item-meta">' + esc(item.authorName || '계정 사용자') + ' · ' + esc(util.formatDateTime(item.updatedAt || item.createdAt)) + '</span>' +
       '</a>';
-    }).join('') + '</div>';
+    }).join('') + '</div>' + foot;
   }
 
+  /*
+   * 미니 월별 달력 카드 HTML
+   * opts: { today:'YYYY-MM-DD', viewMonth:'YYYY-MM', selected:'YYYY-MM-DD', loading:bool, error:string }
+   */
   function calendarSummaryHtml(rows, opts) {
     var o = opts || {};
-    var today = o.today || util.todayKST();
+    var today = util.isValidDateString(o.today) ? o.today : util.todayKST();
+    var viewMonth = /^\d{4}-\d{2}$/.test(String(o.viewMonth || '')) ? o.viewMonth : today.slice(0, 7);
+    var selected = util.isValidDateString(o.selected) ? o.selected : today;
+    var counts = eventsByDate(rows);
+    var selectedCount = counts[selected] || 0;
+
     var head =
-      '<div class="dash-card-head">' +
+      '<div class="dash-card-head dash-cal-head">' +
         '<div>' +
-          '<span class="eyebrow">CALENDAR</span>' +
-          '<h3>캘린더</h3>' +
-          '<p class="hint">다가오는 일정 · 오늘부터 ' + UPCOMING_DAYS + '일 내</p>' +
+          '<span class="eyebrow dash-cal-eyebrow">01 · CALENDAR</span>' +
+          '<h3 class="dash-cal-title">' + esc(util.formatMonthTitle(viewMonth)) + '</h3>' +
         '</div>' +
-        '<a class="link-quiet dash-link" href="#/calendar">캘린더 보기 →</a>' +
+        '<div class="dash-cal-nav" role="group" aria-label="달력 이동">' +
+          '<button type="button" class="dash-cal-navbtn" data-cal-nav="prev" aria-label="이전 달">‹</button>' +
+          '<button type="button" class="dash-cal-navbtn dash-cal-today-btn" data-cal-nav="today">오늘</button>' +
+          '<button type="button" class="dash-cal-navbtn" data-cal-nav="next" aria-label="다음 달">›</button>' +
+        '</div>' +
       '</div>';
-    if (o.loading) return head + '<div class="empty dash-empty">일정을 불러오는 중입니다…</div>';
+
     if (o.error) return head + '<div class="empty dash-empty">' + esc(o.error) + '</div>';
-    var list = upcomingEvents(rows, today, UPCOMING_DAYS);
-    if (!list.length) return head + '<div class="empty dash-empty">' + UPCOMING_DAYS + '일 내 등록된 일정이 없습니다.</div>';
-    return head + '<div class="dash-list">' + list.slice(0, 5).map(function (ev) {
-      var parts = String(ev.date || '').split('-');
-      var dateLabel = parts.length === 3 ? (Number(parts[1]) + '.' + Number(parts[2]) + '.') : ev.date;
-      return '<a class="dash-list-item" href="#/calendar">' +
-        '<span class="dash-item-title">' + (ev.time ? esc(ev.time) + ' · ' : '') + esc(ev.title) + '</span>' +
-        '<span class="dash-item-meta">' + esc(dateLabel) + (ev.description ? ' · ' + esc(ev.description) : '') + '</span>' +
-      '</a>';
-    }).join('') + '</div>';
+
+    var cells = miniCalendarCells(viewMonth).map(function (cell) {
+      if (!cell) return '<span class="dash-cal-blank" aria-hidden="true"></span>';
+      var count = counts[cell.date] || 0;
+      var cls = 'dash-cal-day';
+      if (cell.date === today) cls += ' is-today';
+      if (cell.date === selected) cls += ' is-selected';
+      if (count) cls += ' has-events';
+      var label = util.formatDateLong(cell.date) + (count ? ' · 일정 ' + count + '건' : '');
+      return '<button type="button" class="' + cls + '" data-cal-date="' + cell.date + '" aria-label="' + esc(label) + '" aria-pressed="' + (cell.date === selected ? 'true' : 'false') + '">' +
+        '<span class="dash-cal-num">' + cell.day + '</span>' +
+        (count ? '<span class="dash-cal-dot" aria-hidden="true"></span>' : '') +
+      '</button>';
+    }).join('');
+
+    var weekdays = CAL_WEEKDAYS.map(function (w) {
+      return '<span>' + w + '</span>';
+    }).join('');
+
+    var statusText = o.loading
+      ? (calDateLabel(selected) + ' · 일정 불러오는 중…')
+      : (calDateLabel(selected) + ' · 일정 ' + selectedCount + '건');
+
+    return head +
+      '<div class="dash-cal-weekdays" aria-hidden="true">' + weekdays + '</div>' +
+      '<div class="dash-cal-grid">' + cells + '</div>' +
+      '<div class="dash-cal-foot">' +
+        '<span class="dash-cal-status">' + esc(statusText) + '</span>' +
+        '<a class="dash-cal-more" href="#/calendar">캘린더 보기 →</a>' +
+      '</div>';
   }
 
   function friendlyError(err, fallback) {
@@ -359,6 +438,7 @@
     var state = {
       today: today,
       destroyed: false,
+      cal: { viewMonth: today.slice(0, 7), selected: today },
       catalog: { loading: true, error: '', raw: null, index: null },
       orders: { loading: true, error: '', raw: null },
       production: { loading: true, error: '', raw: null },
@@ -372,12 +452,6 @@
           '<span class="eyebrow">HARE,HARE · WORKSPACE</span>' +
           '<h2>' + esc(greeting) + '</h2>' +
           '<p>' + esc(util.formatDateLong(today)) + ' · 오늘의 매장 운영 현황을 한눈에 확인하세요.</p>' +
-        '</div>' +
-        '<div class="page-actions dash-quick" role="group" aria-label="빠른 이동">' +
-          '<a class="btn btn-sm" href="#/order">발주표(전지점)</a>' +
-          '<a class="btn btn-sm" href="#/dungok">발주표(둔곡)</a>' +
-          '<a class="btn btn-sm" href="#/production">생산일지</a>' +
-          '<a class="btn btn-sm btn-primary" href="#/origin">원산지·원라벨</a>' +
         '</div>' +
       '</div>' +
       '<div class="dash-grid">' +
@@ -437,9 +511,29 @@
       calHost.innerHTML = calendarSummaryHtml(state.events.rows, {
         loading: state.events.loading,
         error: state.events.error,
-        today: state.today
+        today: state.today,
+        viewMonth: state.cal.viewMonth,
+        selected: state.cal.selected
       });
     }
+
+    /* 미니 달력: ‹ › 오늘 · 날짜 선택 (이벤트 위임 1회 등록) */
+    function handleCalClick(e) {
+      if (state.destroyed || !calHost) return;
+      var target = e && e.target;
+      var navBtn = target && target.closest ? target.closest('[data-cal-nav]') : null;
+      if (navBtn && calHost.contains(navBtn)) {
+        state.cal = miniCalNext(state.cal, navBtn.getAttribute('data-cal-nav'), state.today);
+        renderCalendar();
+        return;
+      }
+      var dayBtn = target && target.closest ? target.closest('[data-cal-date]') : null;
+      if (dayBtn && calHost.contains(dayBtn)) {
+        state.cal = miniCalNext(state.cal, 'select:' + dayBtn.getAttribute('data-cal-date'), state.today);
+        renderCalendar();
+      }
+    }
+    if (calHost) calHost.addEventListener('click', handleCalClick);
 
     renderOrder();
     renderProduction();
@@ -512,6 +606,7 @@
 
     return function cleanup() {
       state.destroyed = true;
+      if (calHost) calHost.removeEventListener('click', handleCalClick);
       if (offCatalog) { try { offCatalog(); } catch (e) { /* ignore */ } }
       if (offOrders) { try { offOrders(); } catch (e) { /* ignore */ } }
       if (offProduction) { try { offProduction(); } catch (e) { /* ignore */ } }
@@ -523,12 +618,16 @@
   WS.views.dashboard = {
     mount: mount,
     helpers: {
-      UPCOMING_DAYS: UPCOMING_DAYS,
       NOTICE_LIMIT: NOTICE_LIMIT,
+      CAL_WEEKDAYS: CAL_WEEKDAYS,
       shiftDate: shiftDate,
       summarizeOrders: summarizeOrders,
       summarizeProduction: summarizeProduction,
-      upcomingEvents: upcomingEvents,
+      eventsByDate: eventsByDate,
+      eventsOnDate: eventsOnDate,
+      miniCalendarCells: miniCalendarCells,
+      calDateLabel: calDateLabel,
+      miniCalNext: miniCalNext,
       latestNotices: latestNotices,
       summarizeOrigin: summarizeOrigin,
       orderSummaryHtml: orderSummaryHtml,

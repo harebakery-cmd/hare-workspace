@@ -18,6 +18,7 @@
   var titleEl = document.getElementById('page-title');
   var authArea = document.getElementById('auth-area');
   var menuToggle = document.getElementById('menu-toggle');
+  var sidebarClose = document.getElementById('sidebar-close');
   var themeToggle = document.getElementById('theme-toggle');
   var mainEl = document.getElementById('main');
   var sidebarFoot = document.getElementById('sidebar-foot');
@@ -84,10 +85,11 @@
     }
   }
 
-  /* ---------------- 모바일 사이드메뉴 ---------------- */
+  /* ---------------- 사이드바 드로어 (모든 화면 폭 공통 · 기본 닫힘) ---------------- */
   function openSidebar() {
     if (!sidebar) return;
     sidebar.classList.add('is-open');
+    sidebar.setAttribute('aria-hidden', 'false');
     if (menuToggle) {
       menuToggle.setAttribute('aria-expanded', 'true');
       menuToggle.setAttribute('aria-label', '메뉴 닫기');
@@ -101,6 +103,7 @@
   function closeSidebar() {
     if (!sidebar) return;
     sidebar.classList.remove('is-open');
+    sidebar.setAttribute('aria-hidden', 'true');
     if (menuToggle) {
       menuToggle.setAttribute('aria-expanded', 'false');
       menuToggle.setAttribute('aria-label', '메뉴 열기');
@@ -125,8 +128,9 @@
               group.externalLinks.map(function (link) {
                 return '' +
                   '<a class="menu-item menu-link" href="' + esc(link.url) + '" target="_blank" rel="noopener noreferrer">' +
-                    '<span class="menu-icon" aria-hidden="true">↗</span>' +
+                    '<span class="menu-icon" aria-hidden="true"></span>' +
                     '<span class="menu-text">' + esc(link.label) + '</span>' +
+                    '<span class="menu-ext" aria-hidden="true">↗</span>' +
                   '</a>';
               }).join('') +
             '</div>' +
@@ -137,18 +141,9 @@
       var items = (group.items || []).filter(function (item) {
         return !item.hiddenInSidebar;
       }).map(function (item) {
-        var icon = item.view === 'dashboard' ? '⌂' :
-          item.view === 'notice' ? '•' :
-          item.view === 'calendar' ? '▦' :
-          item.view === 'order' ? '▤' :
-          item.view === 'production' ? '▥' :
-          item.view === 'origin' ? '◈' :
-          item.view === 'showcard' ? '▣' :
-          item.view === 'admin' ? '⚙' :
-          item.externalApp ? '↗' : '▢';
         return '' +
           '<a class="menu-item" href="#/' + esc(item.id) + '" data-route="' + esc(item.id) + '"' + (item.adminOnly ? ' data-admin-only="true"' : '') + '>' +
-            '<span class="menu-icon" aria-hidden="true">' + icon + '</span>' +
+            '<span class="menu-icon" aria-hidden="true"></span>' +
             '<span class="menu-text">' + esc(item.label) + '</span>' +
           '</a>';
       }).join('');
@@ -293,10 +288,19 @@
       });
     }
     if (scrim) scrim.addEventListener('click', closeSidebar);
+    if (sidebarClose) sidebarClose.addEventListener('click', closeSidebar);
 
     if (menuEl) {
       menuEl.addEventListener('click', function (e) {
         var link = e.target.closest ? e.target.closest('a') : null;
+        if (link) closeSidebar();
+      });
+    }
+
+    /* 사이드바 안 브랜드 링크 → 대시보드 이동과 함께 드로어 닫기 */
+    if (sidebar) {
+      sidebar.addEventListener('click', function (e) {
+        var link = e.target.closest ? e.target.closest('a.brand') : null;
         if (link) closeSidebar();
       });
     }
@@ -332,14 +336,6 @@
     }
 
     window.addEventListener('hashchange', renderRoute);
-
-    /* 데스크톱에서는 창 폭이 커지면 모바일 메뉴 상태를 정리 */
-    if (window.matchMedia) {
-      var mq = window.matchMedia('(min-width: 960px)');
-      var onChange = function () { if (mq.matches) closeSidebar(); };
-      if (mq.addEventListener) mq.addEventListener('change', onChange);
-      else if (mq.addListener) mq.addListener(onChange);
-    }
   }
 
   /* ---------------- 시작 ---------------- */

@@ -17,7 +17,7 @@ hare-workspace/  (branch: clean-skeleton)
 │   │                          · products/ingredients/recipes/storeRules 4-테이블 마스터 구조 헬퍼
 │   ├── products.js            단일 제품 마스터 조회 레이어 (제품명·별칭·정규화명 → 가격·원산지·분류·지점)
 │   ├── auth.js                아이디 ↔ 내부 이메일 변환 · 로그인 · 가입 신청 · 로그아웃 · 권한 구독 · 승인
-│   ├── app.js                 해시 라우터 · 사이드메뉴 렌더링 · 로그인 영역 · 3단 테마 · 모바일 메뉴
+│   ├── app.js                 해시 라우터 · 사이드메뉴 렌더링 · 로그인 영역 · 3단 테마 · 사이드바 드로어(기본 닫힘)
 │   └── views/
 │       ├── notice.js          공지사항 (hareharePortal/shared/bulletin)
 │       ├── calendar.js        캘린더 · 월캘린더 (hareharePortal/shared/calendarEvents)
@@ -81,7 +81,8 @@ hare-workspace/  (branch: clean-skeleton)
 
 - **외부링크** 그룹은 접이식(`<details>`) 그룹이고 모든 링크는 `target="_blank" rel="noopener noreferrer"`로 새 탭에서 엽니다.
 - **관리자** 그룹(게시판 관리)은 `hare01`(최고관리자)이거나 `role === 'admin' && active === true`인 승인된 관리자에게만 보입니다.
-- **대시보드**는 `hiddenInSidebar: true`라서 사이드메뉴에는 보이지 않지만 기본 첫 화면(`defaultRoute: 'dashboard'`)이고, 좌상단 브랜드 로고(`H` 마크 + `HARE,HARE WORKSPACE`, `<a href="#/dashboard">`)를 누르면 언제든 대시보드로 이동합니다(모바일 메뉴는 자동 닫힘). 따라서 사이드메뉴 `기본` 그룹은 `공지사항` → `캘린더` 순서로 시작합니다.
+- **대시보드**는 `hiddenInSidebar: true`라서 사이드메뉴에는 보이지 않지만 기본 첫 화면(`defaultRoute: 'dashboard'`)이고, 상단 헤더 왼쪽(☰ 오른쪽)의 브랜드 로고(`H` 마크 + `HARE,HARE WORKSPACE`, `<a href="#/dashboard">`)를 누르면 언제든 대시보드로 이동합니다(사이드바 드로어는 자동 닫힘). 따라서 사이드메뉴 `기본` 그룹은 `공지사항` → `캘린더` 순서로 시작합니다.
+- **앱 셸(2026-12-30 개편)**: 모든 화면 폭에서 상단 헤더 왼쪽이 `[☰] [H HARE,HARE WORKSPACE] [현재 페이지명]` 한 줄 배치입니다. 사이드바는 데스크톱·모바일 모두 **기본 닫힘 드로어**로, `☰` 클릭 시 왼쪽에서 슬라이드해 열리고 배경(scrim) 클릭 · 메뉴 선택 · `Esc` · 사이드바 내부 `✕` 버튼 · 브랜드 로고(`H`, 사이드바 안) 클릭 시 닫힙니다. 사이드메뉴 항목 앞 아이콘은 모두 은은한 `•` 도트(활성/hover 시 포인트 컬러)로 통일하고 외부링크만 우측에 은은한 `↗`를 둡니다.
 - 라우트는 해시 방식입니다: `#/dashboard`(빈 해시·`#/`도 대시보드), `#/notice`, `#/calendar`, `#/order`, `#/order?store=dunsan`, `#/dungok?store=dungok`, `#/origin`, `#/showcard`, `#/admin-board` …
 
 ## 3. 아이디 + 비밀번호 간편 로그인 동작 원리
@@ -317,14 +318,14 @@ python3 -m http.server 8080
 ## 11. 대시보드 · 원산지 · 쇼카드 (2026-12-30 추가)
 
 ### 11-1. 대시보드 — `js/views/dashboard.js` (기본 첫 화면 `#/dashboard`, 사이드메뉴 미노출)
-- 상단 인사·오늘 날짜(KST) + 빠른 이동 버튼(`발주표(전지점)`, `발주표(둔곡)`, `생산일지`, `원산지·원라벨`)
+- 상단 인사·오늘 날짜(KST) 한 줄 설명 (기존 우측 상단 빠른 이동 미니 버튼 4개는 왼쪽 사이드메뉴와 중복되어 제거)
 - **확정 카드 배치**(`.dash-grid` · 2열 대칭 그리드, HTML 순서 그대로):
   - 1줄: **캘린더** (`#dash-calendar`) | **공지사항** (`#dash-notice`)
   - 2줄: **오늘의 발주 요약** (`#dash-orders`, `grid-column: 1 / -1` 전체 폭) — 매장 6곳 미니 카드는 데스크톱 `repeat(6, …)`, 980px 이하 `repeat(3, …)`, 700px 이하 `repeat(2, …)`, 420px 이하 1열
   - 3줄: **생산일지 요약** (`#dash-production`) | **원산지 현황** (`#dash-origin`)
   - 모바일(700px 이하): 1열 세로 스택 — `캘린더 → 공지사항 → 오늘의 발주 요약 → 생산일지 요약 → 원산지 현황` (별도 `order` 재배치 없음, HTML 순서와 동일)
 - **오늘의 발주 요약**: 총 발주 수량 · 입력 완료 매장(`x / 6`) · 발주 가능 품목 수 + 매장 6곳 미니 카드(오늘 입력 여부 · 수량 · 누르면 `#/order?store=…` 또는 `#/dungok?store=dungok`로 이동) + `전체 발주 현황 →` 링크. 모두 `shared/catalog` · `shared/orders/{오늘}` 읽기 전용
-- **캘린더 카드(다가오는 일정, 오늘~7일)**: 1줄 왼쪽에 공지사항과 나란히 배치 + `캘린더 보기 →` 링크(`#/calendar`)
+- **캘린더 카드(월별 미니 달력)**: 1줄 왼쪽에 공지사항과 나란히 배치(`align-items: stretch`로 같은 줄 높이 균형). `01 · CALENDAR` eyebrow + **`2026년 12월`** 제목 + 우측 `‹` `오늘` `›` 둥근 hairline 버튼, 격자선 없는 7열(일~토) 월달력. 오늘(KST)은 둥근 알약 강조(라이트 `#191f28`/흰 글씨, 다크 `#f2f4f6`/어두운 글씨), 다른 날짜 선택 시 은은한 테두리·연한 배경. 일정이 있는 날은 숫자 아래 작은 점(dot). 하단 구분선 아래 왼쪽 `2026.12.30 · 일정 N건`(선택 날짜 기준 실시간), 오른쪽 `캘린더 보기 →` 알약 버튼(`#/calendar`). 모든 계산·이동은 읽기 전용 `shared/calendarEvents`로만 동작합니다.
 - **생산일지 요약**: 오늘 생산 합계 · 입력 품목 수 · 누적 저장(`savedDays`, 회). 새 경로(`shared/productionDiary/data`)가 비어 있으면 예전 생산일지 DB 안내를 유지하고 생산일지 화면으로 연결
 - **원산지 현황**: 다중 원산지 관리 제품 수(운영 기준 35개) — 누르면 `#/origin`
 - **공지사항 최신 3건**(`shared/bulletin`) — 1줄 오른쪽에 캘린더와 나란히 배치, `#/notice`로 이동
