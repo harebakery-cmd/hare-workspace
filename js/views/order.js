@@ -42,6 +42,18 @@
     { id: 'noDungok', label: '둔곡 제외 5곳' },
     { id: 'dungok', label: '둔곡만' }
   ];
+  /* 한눈에 표 보기: 왼쪽 드래그 손잡이(⋮⋮) inline SVG (2열 × 3점) */
+  var MATRIX_GRIP_SVG = '<svg viewBox="0 0 12 16" width="12" height="16" aria-hidden="true" focusable="false">' +
+    '<circle cx="3.5" cy="3" r="1.5" fill="currentColor"></circle>' +
+    '<circle cx="8.5" cy="3" r="1.5" fill="currentColor"></circle>' +
+    '<circle cx="3.5" cy="8" r="1.5" fill="currentColor"></circle>' +
+    '<circle cx="8.5" cy="8" r="1.5" fill="currentColor"></circle>' +
+    '<circle cx="3.5" cy="13" r="1.5" fill="currentColor"></circle>' +
+    '<circle cx="8.5" cy="13" r="1.5" fill="currentColor"></circle>' +
+    '</svg>';
+  /* 한눈에 표 보기 상단 안내 (기본 / 검색 중 드래그 잠금) */
+  var MATRIX_HINT_BASE = '셀을 누르면 보임(✓) ↔ 숨김(–) 이 바로 바뀝니다. 왼쪽 손잡이(⋮⋮)를 끌어 같은 카테고리 안에서 순서를 바꿀 수 있습니다. 변경은 [변경사항 저장]을 눌러야 반영됩니다.';
+  var MATRIX_HINT_SEARCH = '검색어가 입력된 동안에는 드래그로 순서를 바꿀 수 없습니다. 검색어를 지우면 같은 카테고리 안에서 다시 순서를 바꿀 수 있습니다.';
 
   /* ---------------- 순수 계산 헬퍼 ---------------- */
 
@@ -559,6 +571,55 @@
     var ranks = {};
     arr.forEach(function (id, i) { ranks[id] = i; });
     return ranks;
+  }
+
+  /* ---------- 한눈에 표 보기 드래그 정렬 도우미 (순수 함수) ---------- */
+
+  /* 검색어가 입력된 동안에는 필터된 부분 목록으로 전체 순서가 꼬이지 않도록 드래그를 잠급니다. */
+  function matrixDragLocked(search) {
+    return !!(search && String(search).trim());
+  }
+
+  function normalizeDropPosition(position) {
+    return position === 'after' ? 'after' : 'before';
+  }
+
+  /*
+   * 한눈에 표 보기 드래그 드롭 허용 판정:
+   *   · 검색 중이면 항상 불가
+   *   · 같은 카테고리 행끼리만 허용 (다른 카테고리 행으로 떨어뜨려 분류가 바뀌는 사고 방지)
+   *   · 자기 자신 위/아래에는 드롭 불가
+   */
+  function matrixDropAllowed(fromCategory, targetCategory, searching, fromId, targetId) {
+    if (matrixDragLocked(searching)) return false;
+    if (!fromId || !targetId || fromId === targetId) return false;
+    var a = String(fromCategory === undefined || fromCategory === null ? '' : fromCategory);
+    var b = String(targetCategory === undefined || targetCategory === null ? '' : targetCategory);
+    return !!a && a === b;
+  }
+
+  /*
+   * orderedIds(현재 표시 순서)에서 fromId 를 targetId 의 앞(before)/뒤(after)로 옮긴
+   * 결과 순서(order)와 0..n-1 순서값(ranks)을 돌려줍니다. 옮겨도 순서가 그대로면 null(no-op).
+   */
+  function computeMatrixMove(orderedIds, fromId, targetId, position) {
+    if (!Array.isArray(orderedIds) || !orderedIds.length) return null;
+    if (!fromId || !targetId || fromId === targetId) return null;
+    var ids = orderedIds.slice();
+    var from = ids.indexOf(fromId);
+    if (from < 0 || ids.indexOf(targetId) < 0) return null;
+    ids.splice(from, 1);
+    var at = ids.indexOf(targetId);
+    if (at < 0) return null;
+    ids.splice(normalizeDropPosition(position) === 'after' ? at + 1 : at, 0, fromId);
+    var changed = false;
+    for (var i = 0; i < ids.length; i++) {
+      if (ids[i] !== orderedIds[i]) { changed = true; break; }
+    }
+    if (!changed) return null;
+    var ranks = {};
+    ids.forEach(function (id, i) { ranks[id] = i; });
+    return { order: ids, ranks: ranks };
   }
 
   /*
@@ -1811,7 +1872,23 @@
       '</td>';
     }
 
+    function manageMatrixRowHtml(p, category, m, stores, boardStores, searching) {
+      var base = baseProductById(p.id);
+      var change = m.changes[p.id];
+      var changed = !!(change && base && !isChangeNoop(base, change));
+      var gripTitle = searching ? '검색 중에는 드래그로 순서를 바꿀 수 없습니다' : '왼쪽 손잡이(⋮⋮)를 끌어 같은 카테고리 안에서 순서 바꾸기';
+      var nameTitle = searching ? '' : ' title="품목 셀을 끌어 같은 카테고리 안에서 순서 바꾸기" draggable="true"';
+      return '<tr class="omg-mrow' + (changed ? ' is-changed' : '') + '" data-mid="' + esc(p.id) + '" data-mcat="' + esc(category) + '">' +
+        '<th class="omg-mname-col" scope="row"><span class="omg-mname-in"' + nameTitle + '>' +
+          '<span class="omg-grip' + (searching ? ' is-disabled' : '') + '" data-omg-grip="1" aria-hidden="true" title="' + esc(gripTitle) + '">' + MATRIX_GRIP_SVG + '</span>' +
+          '<span class="omg-mname-text">' + esc(p.name || p.id) + '</span>' + abbrBadgesHtml(p) +
+          (changed ? '<em class="omg-changed">변경됨</em>' : '') + '</span></th>' +
+        boardStores.map(function (s) { return manageMatrixCellHtml(p, change, s, stores); }).join('') +
+      '</tr>';
+    }
+
     function manageMatrixHtml(groups, m, stores, boardStores) {
+      var searching = matrixDragLocked(m.search);
       var colCount = boardStores.length + 1;
       var head = '<tr><th class="omg-mhead omg-mname-col" scope="col">품목</th>' +
         boardStores.map(function (s) {
@@ -1823,20 +1900,13 @@
           '<span class="omg-mcat-name">' + esc(g.category) + '</span>' +
           '<span class="omg-mcat-count">' + g.products.length + '품목</span></th></tr>';
         g.products.forEach(function (p) {
-          var base = baseProductById(p.id);
-          var change = m.changes[p.id];
-          var changed = !!(change && base && !isChangeNoop(base, change));
-          body += '<tr class="omg-mrow' + (changed ? ' is-changed' : '') + '" data-mid="' + esc(p.id) + '">' +
-            '<th class="omg-mname-col" scope="row"><span class="omg-mname-in">' +
-              '<span class="omg-mname-text">' + esc(p.name || p.id) + '</span>' + abbrBadgesHtml(p) +
-              (changed ? '<em class="omg-changed">변경됨</em>' : '') + '</span></th>' +
-            boardStores.map(function (s) { return manageMatrixCellHtml(p, change, s, stores); }).join('') +
-          '</tr>';
+          body += manageMatrixRowHtml(p, g.category, m, stores, boardStores, searching);
         });
       });
-      return '<div class="omg-matrix-hint">셀을 누르면 보임(✓) ↔ 숨김(–) 이 바로 바뀝니다. 변경은 [변경사항 저장]을 눌러야 반영됩니다.</div>' +
+      return '<div class="omg-matrix-hint">' + MATRIX_HINT_BASE + '</div>' +
+        (searching ? '<div class="omg-matrix-search-note" role="status">' + MATRIX_HINT_SEARCH + '</div>' : '') +
         '<div class="omg-matrix-scroll" data-omg-matrix-scroll>' +
-          '<table class="omg-matrix">' +
+          '<table class="omg-matrix' + (searching ? ' is-search-locked' : '') + '" data-omg-matrix>' +
             '<thead>' + head + '</thead>' +
             '<tbody>' + body + '</tbody>' +
           '</table>' +
@@ -2136,6 +2206,7 @@
 
     function closeManage() {
       if (state.manage.saving) return;
+      matrixResetDrag();
       state.manage.open = false;
       state.manage.confirm = false;
       if (manageDialog && manageDialog.open && typeof manageDialog.close === 'function') manageDialog.close();
@@ -2688,6 +2759,293 @@
       if (catName) state.manage.collapsed[catName] = !d.open;
     }
 
+    /* ---------------- 한눈에 표 보기: 드래그 앤 드롭 순서 변경 ----------------
+     * · PC 마우스: HTML5 Drag & Drop (dragstart / dragover / drop / dragend)
+     * · 모바일·터치: Pointer Events (pointerdown / pointermove / pointerup / pointercancel)
+     * · 드래그는 품목 셀의 왼쪽 손잡이(⋮⋮)에서만 시작하므로 점포 셀 ✓/– 클릭 토글과 충돌하지 않습니다.
+     * · 같은 카테고리 안에서만 드롭 허용 · 검색어 입력 중에는 잠금.
+     * · 저장은 기존 [변경사항 저장] 흐름(orderRanks.{regular|dungok} 최소 multi-path patch)을 그대로 사용합니다.
+     */
+
+    var matrixDnd = {
+      mode: '',        /* 'html5' | 'pointer' */
+      pid: '',
+      cat: '',
+      targetPid: '',
+      targetPos: '',
+      pointerId: null,
+      grabEl: null,
+      ghost: null,
+      startX: 0,
+      startY: 0,
+      active: false
+    };
+
+    function matrixSearchLocked() {
+      return matrixDragLocked(state.manage.search);
+    }
+
+    function matrixDialogRow(el) {
+      if (!el || !el.closest || !manageDialog) return null;
+      var row = el.closest('tr.omg-mrow');
+      if (!row || (manageDialog.contains && !manageDialog.contains(row))) return null;
+      return row;
+    }
+
+    function matrixDragRow(pid) {
+      if (!manageDialog || !pid || !manageDialog.querySelectorAll) return null;
+      var rows = manageDialog.querySelectorAll('tr.omg-mrow');
+      for (var i = 0; i < rows.length; i++) {
+        if (rows[i].getAttribute('data-mid') === pid) return rows[i];
+      }
+      return null;
+    }
+
+    function matrixClearDropMarks() {
+      if (manageDialog && manageDialog.querySelectorAll) {
+        var marked = manageDialog.querySelectorAll('tr.omg-mrow.drop-before, tr.omg-mrow.drop-after');
+        for (var i = 0; i < marked.length; i++) marked[i].classList.remove('drop-before', 'drop-after');
+      }
+      matrixDnd.targetPid = '';
+      matrixDnd.targetPos = '';
+    }
+
+    function matrixSetDragActive(on) {
+      var table = (manageDialog && manageDialog.querySelector) ? manageDialog.querySelector('table.omg-matrix') : null;
+      if (table && table.classList) table.classList.toggle('is-drag-active', !!on);
+      try {
+        if (document && document.documentElement && document.documentElement.classList) {
+          document.documentElement.classList.toggle('omg-drag-lock', !!on);
+        }
+      } catch (e) { /* ignore */ }
+    }
+
+    /* 드롭 대상 행이 같은 카테고리인지 확인하고, 위/아래 어느 쪽인지 판정해 액센트 라인(.drop-before/.drop-after)을 표시 */
+    function matrixMarkTarget(row, clientY) {
+      if (!row || !matrixDnd.cat) return false;
+      var cat = row.getAttribute('data-mcat') || '';
+      var pid = row.getAttribute('data-mid') || '';
+      if (!matrixDropAllowed(matrixDnd.cat, cat, matrixSearchLocked(), matrixDnd.pid, pid)) {
+        matrixClearDropMarks();
+        return false;
+      }
+      var rect = row.getBoundingClientRect ? row.getBoundingClientRect() : null;
+      var pos = (rect && typeof clientY === 'number' && clientY > rect.top + rect.height / 2) ? 'after' : 'before';
+      var ids = (state.manage._sectionIds && state.manage._sectionIds[matrixDnd.cat]) || [];
+      if (!computeMatrixMove(ids, matrixDnd.pid, pid, pos)) {
+        matrixClearDropMarks();
+        return false;
+      }
+      if (matrixDnd.targetPid === pid && matrixDnd.targetPos === pos) return true;
+      matrixClearDropMarks();
+      if (row.classList) row.classList.add(pos === 'after' ? 'drop-after' : 'drop-before');
+      matrixDnd.targetPid = pid;
+      matrixDnd.targetPos = pos;
+      return true;
+    }
+
+    /* 같은 카테고리 안에서 fromId 를 targetId 앞/뒤로 옮겨 orderRanks(현재 모드) 초안을 갱신 */
+    function applyMatrixMove(orderedIds, fromId, targetId, position) {
+      var res = computeMatrixMove(orderedIds, fromId, targetId, position);
+      if (!res) return false;
+      var modeKey = separate ? 'dungok' : 'regular';
+      Object.keys(res.ranks).forEach(function (id) {
+        var fields = { orderRanks: {} };
+        fields.orderRanks[modeKey] = res.ranks[id];
+        setManageChange(id, fields);
+      });
+      return true;
+    }
+
+    function matrixCommitDrop() {
+      if (!matrixDnd.pid || !matrixDnd.targetPid) return false;
+      var ids = (state.manage._sectionIds && state.manage._sectionIds[matrixDnd.cat]) || [];
+      var fromId = matrixDnd.pid;
+      var targetId = matrixDnd.targetPid;
+      var pos = matrixDnd.targetPos;
+      var fromRow = matrixDragRow(fromId);
+      var targetRow = matrixDragRow(targetId);
+      var fromEl = fromRow && fromRow.querySelector ? fromRow.querySelector('.omg-mname-text') : null;
+      var targetEl = targetRow && targetRow.querySelector ? targetRow.querySelector('.omg-mname-text') : null;
+      var moved = applyMatrixMove(ids, fromId, targetId, pos);
+      if (!moved) return false;
+      var fromName = fromEl && fromEl.textContent ? fromEl.textContent : fromId;
+      var targetName = targetEl && targetEl.textContent ? targetEl.textContent : targetId;
+      util.toast('‘' + fromName + '’ 순서를 ‘' + targetName + '’ ' + (pos === 'after' ? '아래' : '위') + '로 옮겼습니다. [변경사항 저장]을 눌러 반영하세요.');
+      return true;
+    }
+
+    function matrixResetDrag() {
+      if (matrixDnd.ghost && matrixDnd.ghost.parentNode) matrixDnd.ghost.parentNode.removeChild(matrixDnd.ghost);
+      matrixDnd.ghost = null;
+      if (manageDialog && manageDialog.querySelectorAll) {
+        var dragging = manageDialog.querySelectorAll('tr.omg-mrow.is-dragging');
+        for (var i = 0; i < dragging.length; i++) dragging[i].classList.remove('is-dragging');
+      }
+      matrixClearDropMarks();
+      matrixSetDragActive(false);
+      try {
+        if (matrixDnd.grabEl && matrixDnd.grabEl.releasePointerCapture && matrixDnd.pointerId !== null) {
+          matrixDnd.grabEl.releasePointerCapture(matrixDnd.pointerId);
+        }
+      } catch (e) { /* ignore */ }
+      matrixDnd.mode = '';
+      matrixDnd.pid = '';
+      matrixDnd.cat = '';
+      matrixDnd.pointerId = null;
+      matrixDnd.grabEl = null;
+      matrixDnd.startX = 0;
+      matrixDnd.startY = 0;
+      matrixDnd.active = false;
+    }
+
+    /* ---- PC 마우스: HTML5 Drag & Drop ---- */
+
+    function handleMatrixDragStart(e) {
+      if (!state.manage.open || state.manage.viewMode !== 'matrix') return;
+      var t = e.target;
+      var zone = (t && t.closest) ? (t.closest('.omg-grip') || t.closest('.omg-mname-in')) : null;
+      var row = zone ? matrixDialogRow(zone) : null;
+      if (!row || matrixSearchLocked()) {
+        if (e.preventDefault) e.preventDefault();
+        return;
+      }
+      matrixResetDrag();
+      matrixDnd.mode = 'html5';
+      matrixDnd.pid = row.getAttribute('data-mid') || '';
+      matrixDnd.cat = row.getAttribute('data-mcat') || '';
+      if (!matrixDnd.pid || !matrixDnd.cat) { matrixResetDrag(); return; }
+      matrixDnd.active = true;
+      if (e.dataTransfer) {
+        try { e.dataTransfer.effectAllowed = 'move'; } catch (err) { /* ignore */ }
+        try { e.dataTransfer.setData('text/plain', matrixDnd.pid); } catch (err) { /* ignore */ }
+        try {
+          if (e.dataTransfer.setDragImage && row.getBoundingClientRect) {
+            var h = row.getBoundingClientRect().height || 44;
+            e.dataTransfer.setDragImage(row, 24, Math.round(h / 2));
+          }
+        } catch (err) { /* ignore */ }
+      }
+      var dragRow = row;
+      var dragPid = matrixDnd.pid;
+      setTimeout(function () {
+        if (matrixDnd.mode === 'html5' && matrixDnd.pid === dragPid) {
+          if (dragRow.classList) dragRow.classList.add('is-dragging');
+          matrixSetDragActive(true);
+        }
+      }, 0);
+    }
+
+    function handleMatrixDragOver(e) {
+      if (matrixDnd.mode !== 'html5' || !matrixDnd.active) return;
+      var row = matrixDialogRow(e.target);
+      if (!row) { matrixClearDropMarks(); return; }
+      if (!matrixMarkTarget(row, e.clientY)) return;
+      if (e.preventDefault) e.preventDefault();
+      if (e.dataTransfer) { try { e.dataTransfer.dropEffect = 'move'; } catch (err) { /* ignore */ } }
+    }
+
+    function handleMatrixDrop(e) {
+      if (matrixDnd.mode !== 'html5' || !matrixDnd.active) return;
+      var row = matrixDialogRow(e.target);
+      if (!row || !matrixMarkTarget(row, e.clientY)) { matrixResetDrag(); return; }
+      if (e.preventDefault) e.preventDefault();
+      var moved = matrixCommitDrop();
+      matrixResetDrag();
+      if (moved) renderManage();
+    }
+
+    function handleMatrixDragEnd() {
+      if (matrixDnd.mode !== 'html5') return;
+      matrixResetDrag();
+    }
+
+    /* ---- 모바일·터치: Pointer Events ---- */
+
+    function handleMatrixPointerDown(e) {
+      if (!state.manage.open || state.manage.viewMode !== 'matrix') return;
+      if (e.pointerType === 'mouse') return; /* 마우스는 HTML5 Drag & Drop 이 담당 */
+      if (typeof e.button === 'number' && e.button !== 0) return;
+      var t = e.target;
+      var grip = (t && t.closest) ? t.closest('.omg-grip') : null;
+      if (!grip || matrixSearchLocked()) return;
+      var row = matrixDialogRow(grip);
+      if (!row) return;
+      matrixResetDrag();
+      matrixDnd.mode = 'pointer';
+      matrixDnd.pid = row.getAttribute('data-mid') || '';
+      matrixDnd.cat = row.getAttribute('data-mcat') || '';
+      matrixDnd.pointerId = e.pointerId;
+      matrixDnd.grabEl = grip;
+      matrixDnd.startX = e.clientX || 0;
+      matrixDnd.startY = e.clientY || 0;
+      matrixDnd.active = false;
+      try { if (grip.setPointerCapture) grip.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+      if (e.preventDefault) e.preventDefault();
+    }
+
+    function handleMatrixPointerMove(e) {
+      if (matrixDnd.mode !== 'pointer' || e.pointerId !== matrixDnd.pointerId) return;
+      var x = e.clientX || 0;
+      var y = e.clientY || 0;
+      if (!matrixDnd.active) {
+        var dx = x - matrixDnd.startX;
+        var dy = y - matrixDnd.startY;
+        if (dx * dx + dy * dy < 36) return; /* 6px 임계값: 살짝 흔들린 탭은 드래그가 아님 */
+        matrixDnd.active = true;
+        var startRow = matrixDragRow(matrixDnd.pid);
+        if (startRow) {
+          if (startRow.classList) startRow.classList.add('is-dragging');
+          var nm = startRow.querySelector ? startRow.querySelector('.omg-mname-text') : null;
+          var ghost = document.createElement('div');
+          ghost.className = 'omg-drag-ghost';
+          ghost.textContent = (nm && nm.textContent) ? nm.textContent : matrixDnd.pid;
+          document.body.appendChild(ghost);
+          matrixDnd.ghost = ghost;
+        }
+        matrixSetDragActive(true);
+      }
+      if (e.preventDefault) e.preventDefault();
+      if (matrixDnd.ghost) {
+        matrixDnd.ghost.style.left = Math.round(x + 14) + 'px';
+        matrixDnd.ghost.style.top = Math.round(y - 30) + 'px';
+      }
+      /* 표 가장자리에 가까우면 가로/세로 자동 스크롤 */
+      if (manageDialog && manageDialog.querySelector) {
+        var scrollEl = manageDialog.querySelector('[data-omg-matrix-scroll]');
+        if (scrollEl && scrollEl.getBoundingClientRect) {
+          var sr = scrollEl.getBoundingClientRect();
+          if (x < sr.left + 32) scrollEl.scrollLeft -= 14;
+          else if (x > sr.right - 32) scrollEl.scrollLeft += 14;
+        }
+        var listEl = manageDialog.querySelector('#omg-list');
+        if (listEl && listEl.getBoundingClientRect) {
+          var lr = listEl.getBoundingClientRect();
+          if (y < lr.top + 36) listEl.scrollTop -= 12;
+          else if (y > lr.bottom - 36) listEl.scrollTop += 12;
+        }
+      }
+      var under = document.elementFromPoint ? document.elementFromPoint(x, y) : null;
+      var targetRow = matrixDialogRow(under);
+      if (targetRow) matrixMarkTarget(targetRow, y);
+      else matrixClearDropMarks();
+    }
+
+    function handleMatrixPointerUp(e) {
+      if (matrixDnd.mode !== 'pointer' || e.pointerId !== matrixDnd.pointerId) return;
+      var wasActive = matrixDnd.active;
+      if (wasActive && e.cancelable && e.preventDefault) e.preventDefault();
+      var moved = wasActive ? matrixCommitDrop() : false;
+      matrixResetDrag();
+      if (moved) renderManage();
+    }
+
+    function handleMatrixPointerCancel(e) {
+      if (matrixDnd.mode !== 'pointer') return;
+      if (e && e.pointerId !== undefined && e.pointerId !== matrixDnd.pointerId) return;
+      matrixResetDrag();
+    }
+
     /* ---------------- 시작 ---------------- */
 
     renderAll();
@@ -2699,6 +3057,16 @@
     window.addEventListener('beforeunload', handleBeforeUnload);
     if (manageDialog) manageDialog.addEventListener('cancel', handleManageCancel);
     if (manageDialog) manageDialog.addEventListener('toggle', handleManageToggle, true);
+    if (manageDialog) {
+      manageDialog.addEventListener('dragstart', handleMatrixDragStart);
+      manageDialog.addEventListener('dragover', handleMatrixDragOver);
+      manageDialog.addEventListener('drop', handleMatrixDrop);
+      manageDialog.addEventListener('dragend', handleMatrixDragEnd);
+      manageDialog.addEventListener('pointerdown', handleMatrixPointerDown);
+      manageDialog.addEventListener('pointermove', handleMatrixPointerMove);
+      manageDialog.addEventListener('pointerup', handleMatrixPointerUp);
+      manageDialog.addEventListener('pointercancel', handleMatrixPointerCancel);
+    }
 
     /* 로그인/권한 변경 시 [품목 관리] 버튼 노출과 열린 모달을 즉시 반영 */
     var authUnsub = null;
@@ -2743,9 +3111,20 @@
     return function cleanup() {
       state.destroyed = true;
       state.manage.open = false;
-      if (manageDialog && manageDialog.open && typeof manageDialog.close === 'function') { try { manageDialog.close(); } catch (e) { /* ignore */ } }
-      if (manageDialog) manageDialog.removeEventListener('cancel', handleManageCancel);
-      if (manageDialog) manageDialog.removeEventListener('toggle', handleManageToggle, true);
+      if (manageDialog) {
+        try { matrixResetDrag(); } catch (e) { /* ignore */ }
+        if (manageDialog.open && typeof manageDialog.close === 'function') { try { manageDialog.close(); } catch (e) { /* ignore */ } }
+        manageDialog.removeEventListener('cancel', handleManageCancel);
+        manageDialog.removeEventListener('toggle', handleManageToggle, true);
+        manageDialog.removeEventListener('dragstart', handleMatrixDragStart);
+        manageDialog.removeEventListener('dragover', handleMatrixDragOver);
+        manageDialog.removeEventListener('drop', handleMatrixDrop);
+        manageDialog.removeEventListener('dragend', handleMatrixDragEnd);
+        manageDialog.removeEventListener('pointerdown', handleMatrixPointerDown);
+        manageDialog.removeEventListener('pointermove', handleMatrixPointerMove);
+        manageDialog.removeEventListener('pointerup', handleMatrixPointerUp);
+        manageDialog.removeEventListener('pointercancel', handleMatrixPointerCancel);
+      }
       if (authUnsub) { try { authUnsub(); } catch (e) { /* ignore */ } }
       if (catalogUnsub) { try { catalogUnsub(); } catch (e) { /* ignore */ } }
       if (dayUnsub) { try { dayUnsub(); } catch (e) { /* ignore */ } }
@@ -2796,6 +3175,9 @@
       isChangeNoop: isChangeNoop,
       mergeChange: mergeChange,
       reorderCategoryRanks: reorderCategoryRanks,
+      matrixDragLocked: matrixDragLocked,
+      matrixDropAllowed: matrixDropAllowed,
+      computeMatrixMove: computeMatrixMove,
       buildManageLists: buildManageLists,
       productKeyMap: productKeyMap,
       buildCatalogPatch: buildCatalogPatch,

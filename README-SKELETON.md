@@ -671,3 +671,13 @@ python3 -m http.server 8080
 - `js/views/contacts.js`: 등록 모달 정보 탭 힌트를 실시간 모드 `저장하면 승인된 직원 기기에 실시간으로 반영됩니다.` / 오프라인 기존 문구로 분기.
 - `sw.js` 캐시 `hare-ws-v2-root-v3`.
 - 관련 테스트: `smoke_firebase_sync_v2.py` 63 checks(신규 production·originSelection·힌트 검증 32건 추가), 기존 회귀 1,114 checks.
+
+### 10-7. 품목 관리 `한눈에 표 보기` 드래그 앤 드롭 순서 변경 (root-v4 · 2026-12-31)
+- **정렬 필드**: 기존 `orderRanks` 재사용. 전지점 모드는 `orderRanks.regular`, 둔곡 단독 모드는 `orderRanks.dungok`(0..n-1 정수). 기존 데이터에 `orderRanks`가 없으면 지금처럼 분류 → 이름순 fallback으로 표시되고, 드래그한 분류의 제품에만 순서값을 부여합니다.
+- **UI (`js/views/order.js` · `css/theme.css`)**: `한눈에 표 보기`의 각 품목 셀 왼쪽에 `⋮⋮` inline SVG 손잡이(`.omg-grip`) 추가. 같은 카테고리 안에서만 드롭 허용(다른 카테고리 행으로 드롭 차단 — 분류 변경 사고 방지). 검색어 입력 중에는 드래그 잠금 + 상단 안내 한 줄(`.omg-matrix-search-note`).
+- **입력 방식**: PC 마우스는 HTML5 Drag & Drop(`dragstart`/`dragover`/`drop`/`dragend`), 모바일·터치는 Pointer Events(`pointerdown`/`pointermove`/`pointerup`/`pointercancel` + `elementFromPoint` + 떠 있는 고스트 칩). 드래그는 품목 셀의 손잡이에서만 시작하므로 점포 셀 `✓/–` 클릭 토글과 충돌하지 않습니다.
+- **드래그 표시**: 잡은 행 `.is-dragging`(반투명+강조), 드롭 대상 행 위/아래 `.drop-before`/`.drop-after` 액센트 라인, 드래그 중 점포 셀 버튼 클릭 차단(`.is-drag-active`).
+- **저장**: 기존 `[변경사항 저장]` 흐름 그대로 — 변경된 제품의 `products/{key}/orderRanks/{regular|dungok}` 필드만 최소 multi-path patch로 `shared/catalog`에 저장(전체 catalog 덮어쓰기 없음, 다른 필드 보존). 저장 후 `한눈에 표 보기` · `점포별로 보기` · `제품별 편집` · 발주표(전지점·개별 점포·둔곡 단독) 모두 같은 순서로 즉시 갱신됩니다.
+- `sw.js` 캐시 `hare-ws-v2-root-v4`.
+- 관련 테스트: `smoke_views.py` 308 checks(신규 드래그 19건 추가), 기존 회귀 1,177 checks 통과.
+
