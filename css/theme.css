@@ -4311,6 +4311,69 @@ body.sched-modal-open { overflow: hidden; }
 .contacts-action-btn { width: 100%; min-height: 46px; font-size: 14.5px; font-weight: 700; }
 .contacts-action-foot { margin: 10px 0 0; color: var(--muted); font-size: 11px; text-align: center; line-height: 1.5; }
 
+
+/* ---- v32: 담당자 최상단 · 구분/직급 보기 · 통합 + 등록 ---- */
+.contacts-register-btn { min-height: 42px; padding: 8px 18px; border-radius: 10px; font-size: 14px; font-weight: 800; letter-spacing: -.01em; white-space: nowrap; }
+.contacts-info-grid { margin-top: 12px; }
+.contacts-staff-card-head { flex-wrap: wrap; }
+.contacts-view-toggle { display: inline-flex; gap: 4px; padding: 3px; border-radius: 10px; background: var(--surface-3); flex: none; }
+.contacts-view-tab { padding: 6px 12px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); font-size: 12.5px; font-weight: 700; white-space: nowrap; cursor: pointer; }
+.contacts-view-tab:hover { color: var(--ink); }
+.contacts-view-tab.is-active { background: var(--surface); color: var(--accent-strong); box-shadow: var(--shadow); }
+.contacts-staff-group + .contacts-staff-group { margin-top: 14px; }
+.contacts-group-head { display: flex; align-items: center; gap: 6px; margin: 0 0 6px; }
+.contacts-group-title { display: inline-flex; align-items: center; gap: 6px; margin: 0; padding: 3px 10px; border-radius: 999px; font-size: 13px; font-weight: 800; letter-spacing: -.01em; }
+.contacts-group-title::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: .75; }
+.contacts-group-title .count { background: transparent; color: inherit; padding: 0 2px; }
+.contacts-group-title.tone-coral { background: var(--danger-soft); color: #b4232b; }
+.contacts-group-title.tone-blue { background: #e3f0ff; color: #1b5fa0; }
+.contacts-group-title.tone-green { background: #e3f5e8; color: #1c6b3b; }
+.contacts-group-title.tone-slate { background: var(--surface-3); color: var(--ink); }
+.contacts-group-title.tone-muted { background: var(--surface-3); color: var(--muted); }
+.contacts-rank-badge { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; padding: 2px 9px; border: 1px solid transparent; border-radius: 999px; font-size: 11.5px; font-weight: 800; line-height: 1.55; letter-spacing: -.01em; white-space: nowrap; }
+.contacts-rank-badge.rank-exec { background: #1f4e8c; border-color: #1f4e8c; color: #ffffff; }
+.contacts-rank-badge.rank-senior { background: #e4e7ec; border-color: #cbd1da; color: #3d4654; }
+.contacts-rank-badge.rank-director { background: #e8e6f4; border-color: #d2cfe8; color: #4a4470; }
+.contacts-rank-badge.rank-manager { background: #fff4c2; border-color: #f0dc8a; color: #7a5a00; }
+.contacts-rank-badge.rank-bujang { background: #dcf5d0; border-color: #b3e29f; color: #1f6b2a; }
+.contacts-rank-badge.rank-chajang { background: #ffe3cc; border-color: #ffc08f; color: #96470b; }
+.contacts-rank-badge.rank-timjang { background: #ffd9d6; border-color: #ffb0aa; color: #ad2a24; }
+.contacts-rank-badge.rank-daeri { background: #d6ecff; border-color: #a3cffa; color: #12558f; }
+.contacts-rank-badge.rank-juim { background: #ffe0ee; border-color: #ffbcd9; color: #9d255e; }
+.contacts-rank-badge.rank-other { background: var(--surface-3); border-color: var(--line); color: var(--ink-soft); }
+.contacts-group-tag { display: inline-flex; align-items: center; padding: 1px 7px; border-radius: 999px; font-size: 10.5px; font-weight: 800; line-height: 1.5; white-space: nowrap; }
+.contacts-group-tag.tone-coral { background: var(--danger-soft); color: #b4232b; }
+.contacts-group-tag.tone-blue { background: #e3f0ff; color: #1b5fa0; }
+.contacts-group-tag.tone-green { background: #e3f5e8; color: #1c6b3b; }
+.contacts-group-tag.tone-slate { background: var(--surface-3); color: var(--ink-soft); }
+.contacts-group-tag.tone-muted { background: var(--surface-3); color: var(--muted); }
+.contacts-staff-name .contacts-group-tag { margin-right: 2px; }
+.contacts-action-manage { display: flex; gap: 8px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+.contacts-action-manage .btn { flex: 1; min-height: 36px; }
+.contacts-reg-store { display: flex; flex-direction: column; gap: 4px; margin-bottom: 12px; }
+.contacts-reg-store-field { font-size: 12px; }
+.contacts-reg-store select { font-weight: 700; }
+.contacts-reg-store-hint { margin: 0; color: var(--muted); font-size: 11.5px; line-height: 1.45; }
+.contacts-reg-tabs { display: flex; gap: 4px; padding: 3px; border-radius: 10px; background: var(--surface-3); margin-bottom: 12px; }
+.contacts-reg-tab { flex: 1 1 0; min-height: 38px; padding: 8px 6px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); font-size: 12.5px; font-weight: 700; white-space: nowrap; cursor: pointer; }
+.contacts-reg-tab:hover { color: var(--ink); }
+.contacts-reg-tab.is-active { background: var(--surface); color: var(--accent-strong); box-shadow: var(--shadow); }
+.contacts-reg-panel { display: flex; flex-direction: column; }
+.contacts-reg-editing { margin: 0 0 10px; padding: 8px 10px; border: 1px solid var(--accent); border-radius: var(--radius-sm); background: var(--accent-soft); color: var(--accent-strong); font-size: 12px; font-weight: 700; }
+.contacts-reg-lock { display: inline-flex; margin: 0 0 10px; }
+html[data-theme="dark"] .contacts-rank-badge.rank-exec { background: #33598f; border-color: #4f76ac; color: #f3f7ff; }
+html[data-theme="dark"] .contacts-rank-badge.rank-senior { background: #3a4150; border-color: #525b6c; color: #e3e7ee; }
+html[data-theme="dark"] .contacts-rank-badge.rank-director { background: #3b3854; border-color: #555079; color: #e4e1fb; }
+html[data-theme="dark"] .contacts-rank-badge.rank-manager { background: #4a4221; border-color: #6d6231; color: #ffe98c; }
+html[data-theme="dark"] .contacts-rank-badge.rank-bujang { background: #23402a; border-color: #356140; color: #b8efaf; }
+html[data-theme="dark"] .contacts-rank-badge.rank-chajang { background: #4b3220; border-color: #6e4a2e; color: #ffcba0; }
+html[data-theme="dark"] .contacts-rank-badge.rank-timjang { background: #4a2626; border-color: #6e3737; color: #ffb3ac; }
+html[data-theme="dark"] .contacts-rank-badge.rank-daeri { background: #1f3b55; border-color: #2f587c; color: #a6d8ff; }
+html[data-theme="dark"] .contacts-rank-badge.rank-juim { background: #4a2739; border-color: #6f3a56; color: #ffb9d8; }
+html[data-theme="dark"] .contacts-group-title.tone-coral, html[data-theme="dark"] .contacts-group-tag.tone-coral { background: #3a2222; color: #ff9e9e; }
+html[data-theme="dark"] .contacts-group-title.tone-blue, html[data-theme="dark"] .contacts-group-tag.tone-blue { background: #1e334a; color: #8ec5ff; }
+html[data-theme="dark"] .contacts-group-title.tone-green, html[data-theme="dark"] .contacts-group-tag.tone-green { background: #1e3a2a; color: #93d9ae; }
+
 @media (max-width: 1100px) {
   .contacts-store-tabs { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
@@ -4363,4 +4426,14 @@ body.sched-modal-open { overflow: hidden; }
   .contacts-modal-card { width: 100%; max-width: none; max-height: 92dvh; border-radius: 18px 18px 0 0; border-bottom: 0; }
   .contacts-action-number { font-size: 24px; }
   .contacts-modal-body .field input, .contacts-modal-body .field textarea { font-size: 16px; }
+}
+
+@media (max-width: 760px) {
+  .contacts-register-btn { flex: 1 1 100%; min-height: 44px; font-size: 14.5px; }
+  .contacts-staff-card-head { flex-direction: column; }
+  .contacts-view-toggle { width: 100%; }
+  .contacts-view-tab { flex: 1; min-height: 34px; }
+  .contacts-reg-tab { font-size: 12px; padding: 8px 4px; }
+  .contacts-modal-body .field select { font-size: 16px; }
+  .contacts-action-manage .btn { min-height: 40px; }
 }
