@@ -27,6 +27,9 @@
   var auth = WS.auth;
   var cfg = WS.config;
   var productsLayer = WS.products;
+  /* 공통 사업장·파트 마스터(js/sites.js) — 스케줄에서 추가한 공장/파트 분류를 생산일지 분류 그리드에 병합 표시합니다.
+     미리보기 표시만 하며 운영 DB의 catData 원본은 건드리지 않습니다. */
+  var sitesLayer = WS.sites || null;
   var esc = util.esc;
 
   var PROD_DATA_PATH = cfg.paths.productionDiaryData;
@@ -493,6 +496,20 @@
       });
     }
     return out.length ? out : DEFAULT_CATS.slice();
+  }
+
+  /* 공통 사이트 마스터의 추가 분류 목록 — 보임 처리된 공장 파트 중 catData에 아직 없는 분류(미리보기 병합 전용).
+     운영 DB 원본 데이터는 일절 수정하지 않습니다. */
+  function siteExtraCategoryList(catData) {
+    if (!sitesLayer || typeof sitesLayer.productionExtraCategories !== 'function') return [];
+    var base = isObject(catData) ? Object.keys(catData).filter(function (k) {
+      return k !== '_deletedItems' && k.charAt(0) !== '_' && Array.isArray(catData[k]);
+    }) : [];
+    try { return sitesLayer.productionExtraCategories(null, base) || []; } catch (e) { return []; }
+  }
+
+  function isSiteExtraCategory(catData, cat) {
+    return siteExtraCategoryList(catData).some(function (x) { return x && x.category === cat; });
   }
 
   /* 날짜 기준 유효 품목 목록 (삭제된 제품도 deletedFrom > 날짜면 포함) */
@@ -1668,7 +1685,15 @@
     }
 
     function currentCategories() {
-      return getCategories(state.data.catData, categoryGuardInput());
+      var base = getCategories(state.data.catData, categoryGuardInput());
+      /* 공통 사업장·파트 마스터의 추가 공장/파트 분류를 뒤에 병합 표시 (운영 DB 원본은 그대로) */
+      var extras = siteExtraCategoryList(state.data.catData);
+      if (!extras.length) return base;
+      var out = base.slice();
+      extras.forEach(function (x) {
+        if (x && x.category && out.indexOf(x.category) < 0) out.push(x.category);
+      });
+      return out;
     }
 
     function ensureCategory() {
@@ -1953,12 +1978,16 @@
       var cats = currentCategories();
       var status = saveStateInfo();
       var flowCtx = currentFlows();
+      var siteExtras = siteExtraCategoryList(state.data.catData);
+      var extraSet = {};
+      siteExtras.forEach(function (x) { if (x && x.category) extraSet[x.category] = true; });
       var cells = cats.map(function (c) {
         var active = c === cat;
+        var isExtra = !!extraSet[c];
         var stats = computeCategoryStats(state.data.catData, state.draftDay, c, state.date, flowCtx);
-        return '<button type="button" class="cat-grid-cell' + (active ? ' is-active' : '') + '" role="tab" aria-selected="' + (active ? 'true' : 'false') + '" data-prod-action="category" data-category="' + esc(c) + '" title="' + esc(getCatDisplayLabel(c) + ' · 입력 품목 ' + stats.filled + ' / ' + stats.itemCount) + '">' +
+        return '<button type="button" class="cat-grid-cell' + (active ? ' is-active' : '') + (isExtra ? ' is-site-extra' : '') + '" role="tab" aria-selected="' + (active ? 'true' : 'false') + '" data-prod-action="category" data-category="' + esc(c) + '" title="' + esc(getCatDisplayLabel(c) + (isExtra ? ' · 미리보기 추가 분류(스케줄 사업장 마스터)' : '') + ' · 입력 품목 ' + stats.filled + ' / ' + stats.itemCount) + '">' +
           '<span class="cat-grid-name">' + esc(getCatDisplayLabel(c)) + '</span>' +
-          '<span class="cat-grid-count">' + stats.filled + '</span></button>';
+          '<span class="cat-grid-count">' + stats.filled + '</span>' + (isExtra ? '<span class="cat-grid-extra-tag">추가</span>' : '') + '</button>';
       }).join('');
       var fillers = '';
       var fillerCount = catGridFillers(cats.length);
@@ -2005,6 +2034,9 @@
         '<div class="cat-grid-wrap">' +
           '<p class="cat-grid-hint">분류 선택 — 칸을 클릭하면 해당 분류 품목만 표시됩니다</p>' +
           '<div class="cat-grid" role="tablist" aria-label="생산 분류 선택">' + cells + fillers + '</div>' +
+          (siteExtras.length
+            ? '<p class="hint cat-grid-site-note" data-site-extra-note>미리보기 추가 분류 ' + siteExtras.length + '개 — 스케줄의 <b>매장 · 공장 관리</b>에서 추가된 공장·파트 분류를 함께 보여 줍니다(' + esc(siteExtras.map(function (x) { return x.category; }).join(', ')) + '). 운영 DB 분류 원본은 변경하지 않습니다.</p>'
+            : '') +
         '</div>' +
         '<div id="prod-preview-strip" class="preview-strip" hidden></div>';
     }
@@ -2219,7 +2251,9 @@
       var readOnly = isReadOnly();
 
       if (!items.length) {
-        tableHost.innerHTML = '<div class="empty">이 분류에 등록된 품목이 없습니다. 기존 운영 포털의 ‘목록·항목 수정’에서 품목을 추가할 수 있습니다.</div>';
+        tableHost.innerHTML = isSiteExtraCategory(state.data.catData, cat)
+          ? '<div class="empty" data-site-extra-empty>스케줄의 <b>매장 · 공장 관리</b>에서 추가된 공장·파트 분류입니다. 미리보기에는 아직 등록된 품목이 없습니다. (운영 DB의 생산일지 분류 원본은 변경되지 않습니다.)</div>'
+          : '<div class="empty">이 분류에 등록된 품목이 없습니다. 기존 운영 포털의 ‘목록·항목 수정’에서 품목을 추가할 수 있습니다.</div>';
         return;
       }
       if (!visible.length) {
@@ -4073,6 +4107,8 @@
       normalizeProdData: normalizeProdData,
       hasProdData: hasProdData,
       getCategories: getCategories,
+      siteExtraCategoryList: siteExtraCategoryList,
+      isSiteExtraCategory: isSiteExtraCategory,
       catHasQuantity: catHasQuantity,
       isDeprecatedEmptyCat: isDeprecatedEmptyCat,
       cleanDeprecatedEmptyCats: cleanDeprecatedEmptyCats,

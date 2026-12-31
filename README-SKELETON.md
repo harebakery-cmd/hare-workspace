@@ -450,7 +450,14 @@ python3 -m http.server 8080
 ### 10-1. 기존 main / DB 조사 결과
 - 운영 `main`의 `view-schedule`은 "**연결된 스케줄 데이터가 없습니다.**" 안내만 있는 빈 화면이었습니다. 기존 schedule 데이터 구조·DB 경로는 없습니다.
 - `hareharePortal/shared/schedules`·`schedule`·`scheduleData`·`scheduleStore` 등 후보 경로는 `FIREBASE-IDENTITY-RULES.md`의 규칙에 없고, 2026-12-31 읽기 전용 GET 결과 모두 **HTTP 401 (Permission denied)**였습니다.
-- 점포 목록: `shared/catalog.stores`·`js/config.js` 모두 **매장 6곳**(`dunsan` 둔산점 · `galleria` 갤러리아점 · `doan` 도안점 · `yuseong` 유성점 · `kundae` 건양대병원점 · `dungok` 둔곡점)뿐이고, DB에 공장은 점포로 등록되어 있지 않습니다. 다만 생산일지 분류에 `1공장`·`공방`(표시명 2공장)이 있어, 매장/공장마다 근무조건이 다르다는 현장 설명에 맞춰 스케줄 대상에는 **공장 2곳(`factory1` 1공장, `factory2` 2공장(공방))**을 `config.js`의 `scheduleTargets`로 추가했습니다. (`config.stores` 6곳은 다른 화면용으로 그대로 유지)
+- 점포 목록: `shared/catalog.stores`·`js/config.js` 모두 **매장 6곳**(`dunsan` 둔산점 · `galleria` 갤러리아점 · `doan` 도안점 · `yuseong` 유성점 · `kundae` 건양대병원점 · `dungok` 둔곡점)뿐이고, DB에 공장은 점포로 등록되어 있지 않습니다. (`config.stores` 6곳은 다른 화면 호환을 위해 그대로 유지)
+- **공장 4곳 + 파트 매핑 (v30 · 2026-12-31)** — 사용자 확인: "공장은 도안·둔산·갤러리아·둔곡 이렇게 있고 그 안에서 파트가 더 나뉘면 도안이랑 둔곡이 나뉘는 걸로 알고 있음 / 공장 파트가 생산일지의 분류랑 비슷함". 운영 생산일지 `catData`를 읽기 전용으로 확인한 **실제 분류 19개**(가운뎃점 빈 중복 `둔곡(빵·파이1)`/`둔곡(빵·파이2)` 제외)를 근거로 `js/config.js`의 `FACTORIES`(→ `scheduleTargets`)와 공통 마스터 `js/sites.js`에 아래처럼 연결했습니다.
+  - `도안`(`factory-doan`) — 파트 3: `빵,파이1`→`도안(빵,파이1)` · `빵,파이2`→`도안(빵,파이2)` · `케익`→`도안(케익)`
+  - `둔산`(`factory-dunsan`) — 파트 1(파트 구분 없음): `둔산`(생산일지 분류 미연결)
+  - `갤러리아`(`factory-galleria`) — 파트 1(파트 구분 없음): `갤러리아`(생산일지 분류 미연결)
+  - `둔곡`(`factory-dungok`) — 파트 6: `빵,파이1` · `빵,파이2` · `케익` · `쿠키,쨈` · `다대파트` · `선물용 및 다대` → 각각 `둔곡(…)` 분류
+  - 나머지 4개 분류(`1공장` · `공방` · `마카롱,다쿠아즈` · `쿠키,쨈`)는 매장·공장 4곳에 속하지 않는 전사/기존 분류로 파트 매핑에 넣지 않았습니다. (15개 = 3+3+3+6 매핑 + 4 = 19개)
+  - 예전 임시 공장 `factory1`/`factory2`로 저장된 옛 미리보기 데이터가 `localStorage('hare-ws-schedule-v2')`에 남아 있어도 크래시 없이 무시되며, 대상 목록에는 나타나지 않습니다.
 
 ### 10-2. v2 화면 (`js/views/schedule.js`)
 - 2단계 흐름: `#/schedule` 점포·공장 카드 허브 → 카드 클릭 시 `#/schedule?store=<id>&month=YYYY-MM[&tab=calendar|matrix|overtime]` (예전 `?tab=leave` 쿼리는 `overtime` 탭으로 안전 매핑, **쿼리 없는 진입은 `월간 캘린더`가 기본**).
@@ -492,7 +499,23 @@ python3 -m http.server 8080
 - CSV(매트릭스): UTF-8 BOM(`\uFEFF`) · CRLF · RFC4180 인용, `= + - @ \t \r`(및 앞 공백 뒤 수식)로 시작하는 셀에 `'` 접두어로 수식 인젝션 방어. 날짜 칸에는 `오/미/마/휴/연/반/결` 기호(포스 담당은 `오(포)`/`미(포)`/`마(포)`, 예전 `pos` 셀은 `포`), 하단에 `일별 휴무 인원` 행과 `일별 근무조` 행(오픈/미들/마감 인원 + `포스 N` 담당자 수)이 함께 나갑니다. 파일명 `스케줄_<점포>_<YYYY-MM>.csv`.
 - CSV(연장근무 기록): 관리자만 내려받기 가능. UTF-8 BOM · CRLF · 수식 인젝션 방어. `날짜, 요일, 직원, 시간 구분, 시간, 시간수(h), 사유, 수정일, 작성자` + 총 건수·총 시간. 파일명 `연장근무_<점포>_<YYYY-MM>.csv`.
 - 반응형: ≤760px 에서 카드 1~2열, 탭 3등분, 전체 표·달력·연장근무 표는 가로 스크롤 + 40px 셀 높이 유지, 날짜 모달/직원 관리 모달은 하단 시트.
-- **연장근무 관리 탭** (매장 6곳 + 공장 2곳 = 전체 8곳 동일) — 2026-12-31 사용자 정정으로 `연차 관리`(연차 기록)를 **연장근무 작성란**으로 전면 교체
+- **공장 4곳 파트별 휴무 달력 (v30 · 매장 화면과 다른 초심플 UI)** — `targetDef.kind === 'factory'` 화면은 매장 스타일(`오픈/미들/마감 + 포스`)이 아니라 **휴무만 체크하는 달력**입니다.
+  - 상단 `미들 사용` / `포스 담당자 표시` 토글을 **숨기고**, 기본 탭은 매장과 같이 `월간 캘린더` | `전체 표` | `연장근무 관리` (인쇄 버튼 라벨은 `인쇄 (휴무 달력)`).
+  - **월간 캘린더**: 날짜 칸에 `날짜 + 메모 → 파트별 휴무자만` 표시. 파트가 2개 이상이면 `빵,파이1: 서연¹ 지훈²`처럼 파트 라벨을 붙이고, **휴무 없는 파트는 생략**합니다. 파트가 1개인 공장(둔산·갤러리아)은 라벨 없이 이름 + 누적 윗첨자만 굵게. 연차·반차·결근은 작은 글씨 `연·반·결` 태그, 기준 초과는 빨강 + `!`(CSS).
+  - **파트 필터**: 파트가 2개 이상인 공장 상단에 `파트 보기 [전체] [빵,파이1] …` 칩 — 전체 또는 특정 파트만 봅니다. 달력 아래 **파트별 휴무 누적 요약**(파트별 직원 `n/기준`, 초과 빨강) + `직원 관리` 버튼.
+  - **날짜 클릭 모달 (공장 전용)**: `1. 배정할 상태를 먼저 선택하세요` → **휴무 · 연차 · 반차 · 결근 · 비우기**만(오픈/미들/마감/포스 없음, 기본 선택 `휴무`) → `2. 적용할 직원 이름을 누르세요` — 직원이 **파트별 섹션**(파트 라벨 + 인원)으로 묶여 있어 해당 파트 직원을 톡톡 눌러 바로 체크. 요약 줄은 `휴무 N · 연차 N` 형태. 제출 완료 시 읽기 전용 안내·비활성은 매장과 동일.
+  - **전체 표**: 팔레트가 `휴 · 연 · 반 · 결 · 순환 · 지우기` 6개만(근무조 없음, 순환은 빈칸→휴→연→반→결→빈칸). 직원이 **파트별 그룹 행**(`빵,파이1  2명` 헤더 행)으로 묶여 표시됩니다. `일별 근무조` 행은 없고 `일별 휴무 인원` 행·`휴무 / 기준` 요약은 유지.
+  - **직원 소속 파트**: 직원 추가 폼·인라인 수정·직원 관리 모달에 `소속 파트` 선택(공장만). 새 달 승계·정규화(`employee.part`)에서도 보존됩니다.
+  - **CSV(공장)**: `직원, 파트, 직책, 메모, 1일…` 헤더에 파트 열 포함, `일별 근무조` 행 없음, BOM·수식 인젝션 방어·RFC4180 인용 그대로. 파일명 `스케줄_도안_2026-12.csv`.
+  - 인쇄는 같은 초심플 달력(파트 라벨·윗첨자·파트별 누적·월간 메모)을 A4 가로 1장으로 출력합니다.
+- **매장 · 공장 관리 (최고관리자 `hare01` 전용 · v30)** — 스케줄 허브 상단의 `⚙ 매장 · 공장 관리` 버튼. 비로그인·일반 직원에게는 `🔒 매장 · 공장 관리 [관리자 전용]`으로 표시되고 모달 자체를 렌더하지 않으며, **핸들러에서도 `account.isRoot === true`(최고관리자 hare01) 재검사**로 차단합니다.
+  - 공통 마스터 `js/sites.js` — `localStorage('hare-ws-sites-v2')` 미리보기 저장(운영 DB 쓰기 0건). 인터페이스: `defaultMaster` · `normalizeMaster` · `getMaster` · `saveMaster` · `listTargets` · `addStore/updateStore` · `addFactory/updateFactory` · `addPart/updatePart` · `productionExtraCategories` · `canManageSites` · `createFirebaseAdapter`(미사용 이관용).
+  - **매장**: 이름 수정 · 숨김/다시 보이기 · 새 매장 추가(이름 입력) → 허브 `매장` 섹션에 카드 자동 추가. 중복/빈 이름 거부, 숨긴 매장은 허브·대상 목록에서 빠지되 저장된 스케줄 데이터는 보존.
+  - **공장**: 이름 수정 · 숨김/다시 보이기 · 새 공장 추가(이름 + 파트 목록). 파트 목록은 줄바꿈 또는 `/`로 구분(`빵,파이1 / 케이크` — 파트 이름 안의 쉼표는 허용). 파트가 비어 있으면 공장 이름 그대로 1파트.
+  - **파트**: 기존 공장에 파트 추가 · 이름 수정 · 숨김/다시 보이기. 파트를 새로 만들면 생산일지 분류 키가 `공장명(파트명)`(예: `둔산(빵,파이1)`, `새공장(빵,파이1)`)으로 함께 만들어지고, 이름을 바꿔도 분류 키는 처음 이름 그대로 유지해 기존 연결을 끊지 않습니다.
+  - **생산일지 연동 (`js/views/production.js`)**: 마스터의 보임 공장·보임 파트 중 `category`가 있는데 운영 `catData`에 아직 없는 분류만 **`미리보기 추가 분류`**로 분류 그리드 뒤에 병합 표시(`추가` 태그·점선 칩·`data-site-extra-note` 안내 `미리보기 추가 분류 N개 — 스케줄의 매장 · 공장 관리에서 추가된 공장·파트 분류… 운영 DB 분류 원본은 변경하지 않습니다`). 해당 분류를 열면 `스케줄의 매장 · 공장 관리에서 추가된 공장·파트 분류입니다. 미리보기에는 아직 등록된 품목이 없습니다.` 안내만 표시되고, `getCategories`/`catData` 원본은 건드리지 않습니다(운영 DB 쓰기 0건). 기본 마스터 4곳은 실제 19개 분류와 모두 일치하므로 추가 분류 0개입니다.
+  - **허브 구분**: `매장 · 6곳`(근무조 · 포스 · 휴무) 섹션과 `공장 · 4곳`(파트별 휴무 달력) 섹션으로 나눠 카드 표시. 공장 카드에는 `파트 N개 · 이름…` 한 줄과 `휴무 달력 보기 →`가 추가됩니다.
+- **연장근무 관리 탭** (매장 6곳 + 공장 4곳 = 전체 10곳 동일) — 2026-12-31 사용자 정정으로 `연차 관리`(연차 기록)를 **연장근무 작성란**으로 전면 교체
   - 권한: `canManageScheduleOvertime(account, storeId)` = `account.active === true` 이고 (`account.isRoot` | `role` 이 `super`/`admin`/`manager`/`store_manager` | `account.managedStores`/`account.stores`에 해당 점포 포함). 최고관리자 `hare01`(isRoot) 포함. 기존 `js/auth.js` 계정 필드(`active`, `isRoot`, `role`, `displayName`) 기준.
   - 입력 항목: **직원 선택**(명단 드롭다운 + 직접 입력 폴백) · **날짜(일별)**(`YYYY-MM-DD`, 조회 중인 달 범위) · **시간** · **사유**(최대 200자) → 추가/수정/삭제. 날짜순 목록 표, 상단 요약 바 `총 N건 · 총 N시간`(연장근무 합계), `↓ 연장근무 기록 CSV(엑셀)`.
   - **시간 프리셋** (`timeType`): `range` **시간 지정**(기본 선택 · 시작~종료 예 `18:00~20:00` → 2시간 자동 계산, 자정 넘김 지원 예 `22:00~01:00` = 3h) / `h1` 1시간 / `h1_5` 1.5시간 / `h2` 2시간 / `h3` 3시간 / `custom` 시간 직접 입력(0.5~12h). 연장근무 시간은 **0.5~12시간** 범위만 허용(범위 밖·형식 오류는 저장 거부 + 안내).
@@ -502,6 +525,7 @@ python3 -m http.server 8080
   - **기존 `연`(연차) / `반`(반차) 셀 상태 코드는 실제 근무표 휴무 구분이라 그대로 유지**합니다(연장근무 탭과 무관).
 
 ### 10-3. 저장 구조 — localStorage 미리보기 ↔ 향후 Firebase 이관
+- **공통 사업장·파트 마스터 (`js/sites.js`)**: `localStorage('hare-ws-sites-v2')`에 `{ version: 1, updatedAt, stores: [{ id, name, kind: 'store', hidden }], factories: [{ id, name, kind: 'factory', hidden, parts: [{ id, name, category, hidden }] }] }` 한 덩어리로 저장합니다. 기본값은 `config.stores`(6곳)·`config.factories`(공장 4곳 + 파트)에서 만들고, 저장값이 없거나 일부가 망가져 있어도 `normalizeMaster`가 기본값과 안전하게 병합합니다(크래시 없음). 향후 Firebase 이관 시 단일 경로 `hareharePortal/shared/sites`에 그대로 옮기며, **최고관리자(hare01) 전용 쓰기**로 잠급니다. 아래 규칙 초안은 아직 적용하지 않았습니다(운영 규칙 변경 0건).
 - 운영 DB에 검증된 schedule 경로·쓰기 규칙이 없으므로 **v2는 운영 DB에 쓰지 않고** 브라우저 `localStorage('hare-ws-schedule-v2')`에 자동 저장합니다. 화면에는 항상 `미리보기 · 이 기기 저장` 배지와 안내 배너를 표시합니다.
 - 저장 어댑터를 분리했습니다: `createLocalAdapter()`(현재 사용) / `createFirebaseAdapter()`(미사용, 이관용). 공통 인터페이스는 `subscribe(cb, errCb)` · `saveMonth(monthKey, storeId, record)`.
 - 데이터는 월별·점포별 레코드 한 덩어리이며, Firebase 이관 시 그대로 `hareharePortal/shared/schedules/{YYYY-MM}/{storeId}` 문서가 됩니다:
@@ -532,4 +556,28 @@ python3 -m http.server 8080
 }
 ```
   (월/점포 키 검증 `$month.matches(/^\d{4}-\d{2}$/)`, 허용 store 8곳 검증은 `orders` 규칙과 같은 방식으로 추가 권장. 점포별 `managedStores` 제한은 프로필에 필드를 추가한 뒤 규칙에 반영해야 합니다.)
+- **`shared/sites` 규칙 초안 (공통 사업장·파트 마스터 · v30 — 아직 적용하지 않음 · 운영 규칙 변경 0건)**:
+```json
+"sites": {
+  ".read": true,
+  ".write": "auth !== null && auth.uid === '2gGRDUrXlyNwMpw1xpLA3iH35Fd2'",
+  ".validate": "newData.hasChildren(['stores','factories','updatedAt']) && newData.child('stores').isArray() && newData.child('factories').isArray()",
+  "stores": {
+    "$storeId": {
+      ".validate": "newData.hasChildren(['id','name','kind','hidden']) && newData.child('kind').val() === 'store' && newData.child('name').isString() && newData.child('name').val().length >= 1 && newData.child('name').val().length <= 30"
+    }
+  },
+  "factories": {
+    "$factoryId": {
+      ".validate": "newData.hasChildren(['id','name','kind','hidden','parts']) && newData.child('kind').val() === 'factory' && newData.child('parts').isArray()",
+      "parts": {
+        "$partId": {
+          ".validate": "newData.hasChildren(['id','name','category','hidden']) && newData.child('name').isString() && newData.child('name').val().length >= 1 && newData.child('name').val().length <= 40"
+        }
+      }
+    }
+  }
+}
+```
+  (`sites`는 공개 읽기 / **최고관리자 Firebase UID(`hare01` = `2gGRDUrXlyNwMpw1xpLA3iH35Fd2`)만 쓰기** — 매장·공장·파트 추가/수정/숨김은 앱에서도 `account.isRoot === true`만 허용합니다. `category`는 생산일지 분류 키 `공장명(파트명)`이며, 운영 DB의 `productionDiary/data/catData` 원본과는 별개로 유지됩니다. 이관 시 `productionDiary` 쓰기 규칙도 관리자 전용으로 잠가야 합니다.)
 - 관련 테스트: `smoke_schedule_v2.py`, `check_skeleton_v2.py`.

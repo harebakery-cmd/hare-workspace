@@ -55,8 +55,9 @@
     productionDiaryData: 'hareharePortal/shared/productionDiary/data',
     productSubmissions: 'hareharePortal/shared/productSubmissions',
     productWorkflow: 'hareharePortal/shared/productWorkflow',
-    /* 스케줄(향후 Firebase 이관용 경로) — 현재 규칙에 없음(읽기 401). v2는 localStorage 미리보기 저장을 사용합니다. */
+    /* 스케줄·사업장 마스터(향후 Firebase 이관용 경로) — 현재 규칙에 없음(읽기 401). v2는 localStorage 미리보기 저장을 사용합니다. */
     schedules: 'hareharePortal/shared/schedules',
+    sites: 'hareharePortal/shared/sites',
     identity: 'hareharePortal/identity',
     identityRequests: 'hareharePortal/identity/requests',
     identityProfiles: 'hareharePortal/identity/profiles'
@@ -73,13 +74,45 @@
   ];
 
   /*
-   * 스케줄 대상 — 매장 6곳 + 공장 2곳.
-   * 기존 main/DB의 점포 목록은 매장 6곳뿐이지만, 생산일지 분류에 '1공장'과 '공방'(표시명 2공장)이
-   * 있어 매장/공장마다 근무조건이 다르다는 현장 설명에 맞춰 공장 2곳도 스케줄 카드로 포함합니다.
+   * 공장 4곳 — 실제 운영 생산일지 분류(catData 19개) 기준으로 파트를 연결합니다.
+   *  · 도안/둔곡은 파트가 여러 개(도안 3 · 둔곡 6), 둔산/갤러리아는 1개(파트 구분 없음).
+   *  · part.category 는 생산일지 분류 키와 같은 이름이며(예: 도안(빵,파이1)),
+   *    새 공장·파트를 추가하면 '공장명(파트명)' 분류가 생산일지 분류 그리드에도 함께 표시됩니다.
+   *  · 최고관리자(hare01)는 스케줄 허브의 `매장 · 공장 관리`에서 이름·파트·숨김을 바꿀 수 있고,
+   *    실제 저장은 js/sites.js의 localStorage('hare-ws-sites-v2') 미리보기 마스터가 담당합니다.
    */
   var FACTORIES = [
-    { id: 'factory1', name: '1공장', kind: 'factory' },
-    { id: 'factory2', name: '2공장(공방)', kind: 'factory' }
+    {
+      id: 'factory-doan', name: '도안', kind: 'factory',
+      parts: [
+        { id: 'part-doan-bread-pie1', name: '빵,파이1', category: '도안(빵,파이1)' },
+        { id: 'part-doan-bread-pie2', name: '빵,파이2', category: '도안(빵,파이2)' },
+        { id: 'part-doan-cake', name: '케익', category: '도안(케익)' }
+      ]
+    },
+    {
+      id: 'factory-dunsan', name: '둔산', kind: 'factory',
+      parts: [
+        { id: 'part-dunsan-default', name: '둔산', category: '' }
+      ]
+    },
+    {
+      id: 'factory-galleria', name: '갤러리아', kind: 'factory',
+      parts: [
+        { id: 'part-galleria-default', name: '갤러리아', category: '' }
+      ]
+    },
+    {
+      id: 'factory-dungok', name: '둔곡', kind: 'factory',
+      parts: [
+        { id: 'part-dungok-bread-pie1', name: '빵,파이1', category: '둔곡(빵,파이1)' },
+        { id: 'part-dungok-bread-pie2', name: '빵,파이2', category: '둔곡(빵,파이2)' },
+        { id: 'part-dungok-cake', name: '케익', category: '둔곡(케익)' },
+        { id: 'part-dungok-cookie-jam', name: '쿠키,쨈', category: '둔곡(쿠키,쨈)' },
+        { id: 'part-dungok-dadae', name: '다대파트', category: '둔곡(다대파트)' },
+        { id: 'part-dungok-gift-dadae', name: '선물용 및 다대', category: '둔곡(선물용 및 다대)' }
+      ]
+    }
   ];
   var SCHEDULE_TARGETS = STORES.map(function (store) {
     return { id: store.id, name: store.name, kind: 'store' };
