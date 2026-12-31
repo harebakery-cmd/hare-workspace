@@ -1239,7 +1239,9 @@
         field('예금주', 'holder', val('holder', bank.holder)) +
         field('정산 / 용도 메모', 'bankMemo', val('bankMemo', bank.memo), true) +
       '</div>' +
-      '<p class="hint">저장하면 이 기기(localStorage) 미리보기 값으로만 반영됩니다. 운영 DB 쓰기는 없습니다.</p>';
+      '<p class="hint">' + (firebaseAvailable()
+        ? '저장하면 승인된 직원 기기에 실시간으로 반영됩니다.'
+        : '저장하면 이 기기(localStorage) 미리보기 값으로만 반영됩니다. 운영 DB 쓰기는 없습니다.') + '</p>';
   }
 
   function docFieldsHtml(store, entry, editingId, pendingImage, draft) {

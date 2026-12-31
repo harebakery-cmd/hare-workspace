@@ -9,13 +9,18 @@
  *  - 원산지 변형 자동 묶기: 끝 위첨자(¹²³…), 보이지 않는 태그 문자(U+E0000~U+E007F)를 떼어낸
  *    기본 제품명이 같고 "실제 원산지"가 다른 레코드들은 대표 제품 1개로 묶고 originOptions[]에
  *    버전을 모읍니다. (예: 우유마들렌 / 우유마들렌¹ / 우유마들렌² → 우유: 국산 / 폴란드산 / 독일산)
- *  - 선택된 원산지는 localStorage('hare-ws-origin-selection')에만 저장하는 v2 미리보기 값이며,
- *    운영 DB에는 쓰지 않습니다. getActiveOrigin(product)가 현재 적용 원산지·이름표 문구를 즉시 돌려줍니다.
+ *  - 선택된 원산지는 Firebase 실시간 동기화(hareharePortal/shared/catalog/originSelection)로
+ *    전 기기(원산지·쇼카드)에 즉시 공유합니다. 관리자(isRoot 또는 active admin)만 저장할 수 있고,
+ *    DB가 비어 있으면 기본값만 표시하며 자동 write는 0건입니다. getActiveOrigin(product)가
+ *    현재 적용 원산지·이름표 문구를 즉시 돌려줍니다.
+ *  - Firebase 연결이 없는 테스트/오프라인에서는 기존 localStorage('hare-ws-origin-selection')
+ *    v2 미리보기 저장소로 그대로 동작합니다.
  *  - 브랜드 접두어(하레수제/하레하레/하레)가 붙거나 빠진 이름은 같은 제품 별칭으로 연결합니다.
  *  - 딸기 몽블랑 ↔ 몽블랑, 딸기에그타르트 ↔ 에그타르트처럼 추가 재료 수식어(한글)가 붙은
  *    합성어는 유사 후보에서도 제외해 별도 제품으로 구분합니다.
  *
- * - 쓰기 없음: 운영 DB 쓰기 없음(로컬 localStorage 미리보기 선택값만 저장).
+ * - 쓰기: 실시간 모드에서는 관리자가 원산지 버전을 선택할 때만 originSelection 노드에 set.
+ *   (로드·구독·기본값 표시 시 자동 write 0건)
  */
 (function () {
   'use strict';
@@ -24,7 +29,20 @@
   var cfg = WS.config || {};
 
   var ORIGIN_SELECTION_KEY = 'hare-ws-origin-selection';
+  var ORIGIN_SELECTION_PATH = (cfg.paths && cfg.paths.catalogOriginSelection)
+    || (((cfg.paths && cfg.paths.catalog) || 'hareharePortal/shared/catalog') + '/originSelection');
   var LAST_INDEX = null;
+
+  /* 실시간 원산지 선택값 상태 (origin.js · showcard.js · order/production 미리보기 공용) */
+  var originState = {
+    started: false,
+    live: false,
+    ready: false,
+    error: '',
+    map: {},
+    unsub: null,
+    listeners: []
+  };
 
   var TAG_CHAR_RE = /[\uE000-\uF8FF]|[\uDB40][\uDC00-\uDFFF]/g;
   var SUPERSCRIPT_END_RE = /[\u00B9\u00B2\u00B3\u2070\u2074-\u2079]+$/;
@@ -198,7 +216,107 @@
     } catch (e) { /* 저장할 수 없으면 이번 화면에서만 유지 */ }
   }
 
+  /* ---------------- 원산지 선택 실시간 Firebase 동기화 (shared/catalog/originSelection) ----------------
+   * shared/catalog 는 이미 게시된 규칙상 읽기 공개 · 쓰기 hare01/active admin 이라
+   * 규칙을 다시 고치지 않아도 안전하게 실시간 동기화됩니다.
+   * DB가 비어 있으면(null) 기본값만 표시하고 자동 write는 0건입니다.
+   * 관리자(isRoot 또는 active && role==='admin')가 선택을 바꿀 때만 set 합니다. */
+
+  function originRealtimeAvailable() {
+    var st = WS.store;
+    return !!(st && st.db && typeof st.ref === 'function' && typeof st.set === 'function' && typeof st.onValue === 'function');
+  }
+
+  function originSelectionPath() {
+    return ORIGIN_SELECTION_PATH;
+  }
+
+  function isOriginRealtime() {
+    return originRealtimeAvailable();
+  }
+
+  function originAccount() {
+    return (WS.auth && typeof WS.auth.getAccount === 'function') ? WS.auth.getAccount() : null;
+  }
+
+  /* 관리자(최고관리자 isRoot 또는 승인된 active admin)만 원산지 선택을 저장할 수 있습니다. */
+  function canManageOriginSelection(account) {
+    var acc = account !== undefined ? account : originAccount();
+    if (!acc) return false;
+    if (acc.isRoot === true) return true;
+    return acc.active === true && acc.role === 'admin';
+  }
+
+  function normalizeOriginMap(raw) {
+    var out = {};
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+    Object.keys(raw).forEach(function (k) {
+      var v = raw[k];
+      if (k && typeof v === 'string' && v) out[k] = String(v);
+    });
+    return out;
+  }
+
+  function cloneOriginMap(map) {
+    var out = {};
+    if (!map || typeof map !== 'object') return out;
+    Object.keys(map).forEach(function (k) { out[k] = map[k]; });
+    return out;
+  }
+
+  function originSyncState() {
+    return {
+      live: originRealtimeAvailable(),
+      started: originState.started,
+      ready: originState.ready,
+      error: originState.error,
+      path: originSelectionPath()
+    };
+  }
+
+  function notifyOriginSubscribers() {
+    var snap = originSyncState();
+    snap.map = cloneOriginMap(originState.map);
+    originState.listeners.slice().forEach(function (cb) {
+      try { cb(snap); } catch (e) { /* ignore */ }
+    });
+  }
+
+  function startOriginSelectionSync() {
+    if (originState.started) return true;
+    if (!originRealtimeAvailable()) return false;
+    originState.started = true;
+    originState.live = true;
+    try {
+      originState.unsub = WS.store.onValue(originSelectionPath(), function (raw) {
+        originState.map = normalizeOriginMap(raw);
+        originState.ready = true;
+        originState.error = '';
+        notifyOriginSubscribers();
+      }, function (err) {
+        originState.ready = true;
+        originState.error = '원산지 선택값을 실시간으로 불러오지 못했습니다. ' + (err && err.message ? err.message : '연결 상태를 확인해 주세요.');
+        notifyOriginSubscribers();
+      });
+    } catch (e) {
+      originState.ready = true;
+      originState.error = '원산지 선택값을 실시간으로 불러오지 못했습니다. ' + (e && e.message ? e.message : '');
+    }
+    return true;
+  }
+
+  /* 뷰(원산지 · 쇼카드)가 실시간 스냅샷 도착 시 다시 그리도록 구독. 해제 함수를 반환합니다. */
+  function subscribeOriginSelection(cb) {
+    startOriginSelectionSync();
+    if (typeof cb === 'function') originState.listeners.push(cb);
+    return function () {
+      var i = originState.listeners.indexOf(cb);
+      if (i >= 0) originState.listeners.splice(i, 1);
+    };
+  }
+
   function getOriginSelection() {
+    if (originRealtimeAvailable()) return cloneOriginMap(originState.map);
     return readOriginSelection();
   }
 
@@ -207,11 +325,63 @@
     var map = getOriginSelection();
     if (optionKey === null || optionKey === undefined || optionKey === '') delete map[canonicalId];
     else map[canonicalId] = String(optionKey);
+    if (originRealtimeAvailable()) {
+      /* 실시간 모드: 메모리 반영 + originSelection 노드에만 set (자동 write 아님 — 사용자 선택 시점) */
+      originState.map = cloneOriginMap(map);
+      originState.ready = true;
+      try {
+        var ret = WS.store.set(originSelectionPath(), cloneOriginMap(map));
+        if (ret && typeof ret.catch === 'function') ret.catch(function () { /* saveOriginSelection에서 안내 */ });
+      } catch (e) { /* ignore — saveOriginSelection에서 안내 */ }
+      notifyOriginSubscribers();
+      return map;
+    }
     writeOriginSelection(map);
     return map;
   }
 
+  /* 뷰에서 사용하는 저장 함수: 실시간 모드에서는 originSelection 노드에 set 후 Promise 반환 */
+  function saveOriginSelection(canonicalId, optionKey) {
+    if (!canonicalId) return Promise.resolve(getOriginSelection());
+    if (!originRealtimeAvailable()) {
+      var localMap = setOriginSelection(canonicalId, optionKey);
+      return Promise.resolve(localMap);
+    }
+    var before = cloneOriginMap(originState.map);
+    var map = getOriginSelection();
+    if (optionKey === null || optionKey === undefined || optionKey === '') delete map[canonicalId];
+    else map[canonicalId] = String(optionKey);
+    originState.map = cloneOriginMap(map);
+    originState.ready = true;
+    notifyOriginSubscribers();
+    var ret;
+    try {
+      ret = WS.store.set(originSelectionPath(), cloneOriginMap(map));
+    } catch (e) {
+      originState.map = before;
+      notifyOriginSubscribers();
+      return Promise.reject(e);
+    }
+    return Promise.resolve(ret).then(function () {
+      return cloneOriginMap(map);
+    }, function (err) {
+      originState.map = before;
+      notifyOriginSubscribers();
+      throw err;
+    });
+  }
+
   function clearOriginSelection() {
+    if (originRealtimeAvailable()) {
+      originState.map = {};
+      originState.ready = true;
+      notifyOriginSubscribers();
+      try {
+        var ret = WS.store.set(originSelectionPath(), {});
+        if (ret && typeof ret.catch === 'function') ret.catch(function () {});
+      } catch (e) { /* ignore */ }
+      return {};
+    }
     writeOriginSelection({});
     return {};
   }
@@ -827,7 +997,7 @@
     var explicit = false;
 
     if (options.length) {
-      var map = readOriginSelection();
+      var map = getOriginSelection();
       var wanted = map[canonicalId];
       if (wanted) {
         for (var i = 0; i < options.length; i++) {
@@ -960,14 +1130,27 @@
       version: 2,
       exportedAt: new Date().toISOString(),
       storageKey: ORIGIN_SELECTION_KEY,
-      note: 'v2 미리보기 · localStorage 선택값 기준 · 운영 DB(main)에는 쓰지 않음',
+      realtime: originRealtimeAvailable(),
+      note: originRealtimeAvailable()
+        ? '실시간 동기화 · shared/catalog/originSelection 선택값 기준'
+        : 'v2 미리보기 · localStorage 선택값 기준 · 운영 DB(main)에는 쓰지 않음',
       overrides: map,
       selections: rows
     };
   }
 
+  /* Firebase 연결이 있으면 로드 시 바로 원산지 선택값 실시간 구독을 시작합니다 (읽기 전용 · 자동 write 0건). */
+  startOriginSelectionSync();
+
   WS.products = {
     ORIGIN_SELECTION_KEY: ORIGIN_SELECTION_KEY,
+    ORIGIN_SELECTION_PATH: ORIGIN_SELECTION_PATH,
+    originSelectionPath: originSelectionPath,
+    isOriginRealtime: isOriginRealtime,
+    canManageOriginSelection: canManageOriginSelection,
+    subscribeOriginSelection: subscribeOriginSelection,
+    getOriginSyncState: originSyncState,
+    saveOriginSelection: saveOriginSelection,
     normalizeText: normalizeText,
     normalizeName: normalizeName,
     compactKey: compactKey,
