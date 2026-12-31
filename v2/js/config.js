@@ -158,7 +158,7 @@
 
   /*
    * 확정된 사이드메뉴 구성 · 순서
-   * - view: 'dashboard' | 'notice' | 'calendar' | 'order' | 'production' | 'origin' | 'showcard' | 'admin' | 'placeholder'
+   * - view: 'dashboard' | 'notice' | 'calendar' | 'order' | 'production' | 'origin' | 'showcard' | 'recipe' | 'admin' | 'placeholder'
    * - hiddenInSidebar: true 인 항목은 라우팅/페이지 제목에는 쓰이지만 사이드메뉴에는 표시하지 않습니다(대시보드).
    * - 외부링크 그룹은 별도 collapsible 그룹으로 렌더링합니다.
    * - 관리자 그룹은 승인된 관리자(hare01 또는 role==='admin' && active===true)에게만 보입니다.
@@ -204,13 +204,8 @@
           }
         },
         {
-          id: 'recipe', no: 6, label: '배합표', view: 'placeholder',
-          placeholder: {
-            status: 'planned',
-            description: '제품별 배합과 원가 계산표를 관리합니다.',
-            body: '새 뼈대의 4-테이블 마스터 구조(products · ingredients · recipes · storeRules)로 이관할 첫 번째 후보입니다. 아직 이관 전이며, 현재 운영 포털(main)에서 계속 사용할 수 있습니다.',
-            source: '기존 내장 배합표 · 다음 단계 이관 대상'
-          }
+          id: 'recipe', no: 6, label: '배합표', view: 'recipe',
+          description: '제품별 배합 재료와 원가 계산표(단위 환산 · 오버헤드 · 목표 마진)를 관리합니다.'
         },
         {
           id: 'origin', no: 8, label: '원산지(원라벨 관리)', view: 'origin',
