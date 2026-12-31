@@ -1415,7 +1415,8 @@
         return;
       }
       if (action === 'staff-open') {
-        openStaffAction(btn.getAttribute('data-store-id') || state.storeId, btn.getAttribute('data-staff') || '');
+        var staffKey = btn.getAttribute('data-staff') || btn.getAttribute('data-staff-id') || '';
+        openStaffAction(btn.getAttribute('data-store-id') || state.storeId, staffKey);
         return;
       }
       if (action === 'action-close') {
@@ -1557,7 +1558,7 @@
         var btn = t && t.closest ? t.closest('[data-action="staff-open"], [data-action="store-select"]') : null;
         if (btn && btn.getAttribute('data-action') === 'staff-open') {
           if (e.preventDefault) e.preventDefault();
-          openStaffAction(btn.getAttribute('data-store-id') || state.storeId, btn.getAttribute('data-staff') || '');
+          openStaffAction(btn.getAttribute('data-store-id') || state.storeId, btn.getAttribute('data-staff') || btn.getAttribute('data-staff-id') || '');
         }
       }
     }
