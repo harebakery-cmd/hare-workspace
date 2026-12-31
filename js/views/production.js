@@ -80,16 +80,20 @@
   var PATH_UNSAFE = /[.$#\[\]\/]/;
 
   /* ---------- 흐름 유형 (일반 direct / 포장실 경유 packing) ----------
-   * 흐름 설정은 data.flowConfig(분류 단위) · data.itemFlows(분류__품목 단위 예외)에 둔다.
+   * 흐름 설정은 Firebase 실시간 동기화 경로 hareharePortal/shared/productionDiary/flowSettings 에
+   *   { flowConfig, itemFlows, updatedAt } 로 저장되어 전 기기에 즉시 반영된다. (규칙: productionDiary 공개 읽기/쓰기)
    *   { mode: 'direct' | 'packing', producers: [...], packer: '도안포장실', distributors: [...] }
-   * 아직 새 저장소로 이관되지 않은 상태(legacy/empty)에서는 localStorage('hare-ws-production-flows')
-   * 미리보기 저장소에만 저장한다. (운영 DB 쓰기 0건)
+   * DB(flowSettings)가 비어 있으면 자동 write 0건 — 기본값(또는 이 기기 localStorage 참고값 + 가져오기 버튼)만 표시한다.
+   * Firebase 연결이 없는 테스트/오프라인에서는 data.flowConfig/itemFlows(새 저장소) 또는
+   * localStorage('hare-ws-production-flows') 미리보기 저장소를 그대로 사용한다.
    * 수량은 기존 inputData/{date}/{cat}/{item} 아래 하위 키로 저장해 기존 열(둔산점 등)과 절대 겹치지 않는다.
    *   · prod:{지점}  생산(입고)   · pack:{포장실}  포장   · dist:{지점}  배분(출고)
    * 잔여 = 생산 합계(prod) − 배분 합계(dist). 포장(pack) 열은 중간 확인용이라 합계에 넣지 않는다.
    */
   var FLOW_STORE_KEY = 'hare-ws-production-flows';
   var FLOW_PREVIEW_VERSION = 2;
+  var FLOW_SETTINGS_PATH = (cfg.paths && cfg.paths.productionDiaryFlowSettings)
+    || (((cfg.paths && cfg.paths.productionDiary) || 'hareharePortal/shared/productionDiary') + '/flowSettings');
   var FLOW_STORES = ['둔산', '갤러리아', '도안', '유성', '건양대', '둔곡'];
   var FLOW_PACKERS = ['도안포장실', '둔곡포장실'];
   var FLOW_COL_SHORT = { '둔산점': '둔산', '갤러리아점': '갤러리아', '도안점': '도안', '유성점': '유성', '건양대점': '건양대', '둔곡점': '둔곡' };
@@ -407,6 +411,22 @@
     } catch (e) {
       return false;
     }
+  }
+
+  /* Firebase 실시간 환경(WS.store.db 연결) 여부 — 단위 테스트/오프라인에서는 false */
+  function flowFirebaseAvailable() {
+    var st = WS.store;
+    return !!(st && st.db && typeof st.ref === 'function' && typeof st.set === 'function' && typeof st.onValue === 'function');
+  }
+
+  /* flowSettings 저장 payload: { flowConfig, itemFlows, updatedAt } */
+  function buildFlowSettingsPayload(flows) {
+    var s = sanitizeFlows(flows);
+    return {
+      flowConfig: clone(s.flowConfig),
+      itemFlows: clone(s.itemFlows),
+      updatedAt: new Date().toISOString()
+    };
   }
 
   /* inputData 어느 날짜 · 어느 열이든 해당 분류에 1 이상의 수량이 있는지 (안전 가드) */
@@ -1559,6 +1579,12 @@
       settleMemo: null,
       /* 흐름 유형 미리보기 설정 (미이관 상태: localStorage 'hare-ws-production-flows') */
       previewFlows: readPreviewFlows(),
+      /* 흐름 설정 실시간 동기화 (hareharePortal/shared/productionDiary/flowSettings) */
+      flowLive: flowFirebaseAvailable(),
+      flowReady: !flowFirebaseAvailable(),
+      flowUpdatedAt: '',
+      flowError: '',
+      remoteFlows: { flowConfig: {}, itemFlows: {} },
       /* 목록·항목 수정 모달 */
       itemsCat: '',
       itemsDraft: null,
@@ -1571,6 +1597,7 @@
 
     var catalogUnsub = null;
     var newDataUnsub = null;
+    var flowSettingsUnsub = null;
     var currentLegacyDayDate = '';
 
     container.innerHTML =
@@ -1708,8 +1735,48 @@
       return state.category;
     }
 
-    /* 현재 적용 중인 흐름 설정: 새 저장소(new)는 data.flowConfig/itemFlows, 미이관은 기기 미리보기 */
+    function hasAnyFlow(flows) {
+      var f = flows || currentFlows();
+      return !!(Object.keys(f.flowConfig || {}).length || Object.keys(f.itemFlows || {}).length);
+    }
+
+    function remoteHasFlows() {
+      var f = state.remoteFlows || {};
+      return !!(Object.keys(f.flowConfig || {}).length || Object.keys(f.itemFlows || {}).length);
+    }
+
+    /* 실시간 모드에서 DB(flowSettings)가 비어 있을 때 참고용으로 보여 줄 기존 저장값:
+       이 기기 localStorage 미리보기 → (없으면) 예전 data.flowConfig/itemFlows 순서. 자동 write 금지. */
+    function referenceFlows() {
+      var pv = sanitizeFlows(state.previewFlows || {});
+      if (Object.keys(pv.flowConfig).length || Object.keys(pv.itemFlows).length) return pv;
+      if (state.source === 'new') {
+        var df = sanitizeFlows({
+          flowConfig: isObject(state.data.flowConfig) ? state.data.flowConfig : {},
+          itemFlows: isObject(state.data.itemFlows) ? state.data.itemFlows : {}
+        });
+        if (Object.keys(df.flowConfig).length || Object.keys(df.itemFlows).length) return df;
+      }
+      return { flowConfig: {}, itemFlows: {} };
+    }
+
+    function showsLocalReference() {
+      return !!(state.flowLive && state.flowReady && !remoteHasFlows() && hasAnyFlow(referenceFlows()));
+    }
+
+    /* 현재 적용 중인 흐름 설정
+       · 실시간 모드: flowSettings 실시간 값 (DB가 비어 있을 때만 기존 기기 참고값)
+       · 테스트/오프라인: 새 저장소(new)는 data.flowConfig/itemFlows, 미이관은 기기 미리보기 */
     function currentFlows() {
+      if (state.flowLive) {
+        if (remoteHasFlows()) {
+          return {
+            flowConfig: isObject(state.remoteFlows.flowConfig) ? state.remoteFlows.flowConfig : {},
+            itemFlows: isObject(state.remoteFlows.itemFlows) ? state.remoteFlows.itemFlows : {}
+          };
+        }
+        return referenceFlows();
+      }
       if (state.source === 'new') {
         return {
           flowConfig: isObject(state.data.flowConfig) ? state.data.flowConfig : {},
@@ -1720,12 +1787,8 @@
     }
 
     function flowsStoredOnDevice() {
+      if (state.flowLive) return false;
       return state.source !== 'new';
-    }
-
-    function hasAnyFlow(flows) {
-      var f = flows || currentFlows();
-      return !!(Object.keys(f.flowConfig || {}).length || Object.keys(f.itemFlows || {}).length);
     }
 
     function pickDefaultCategory(cats) {
@@ -1992,9 +2055,11 @@
       var fillers = '';
       var fillerCount = catGridFillers(cats.length);
       for (var f = 0; f < fillerCount; f++) fillers += '<span class="cat-grid-filler" aria-hidden="true"></span>';
-      var flowPreviewBadge = (flowsStoredOnDevice() && hasAnyFlow(flowCtx))
-        ? '<span class="badge badge-warn flow-preview-badge" title="미이관 상태에서는 흐름 설정이 이 기기(브라우저)에만 저장됩니다">흐름 · 기기 미리보기</span>'
-        : '';
+      var flowPreviewBadge = state.flowLive
+        ? '<span class="badge badge-ok flow-sync-badge" title="Firebase 실시간 동기화 — 저장하면 모든 기기에 즉시 반영됩니다">실시간 동기화</span>'
+        : ((flowsStoredOnDevice() && hasAnyFlow(flowCtx))
+          ? '<span class="badge badge-warn flow-preview-badge" title="미이관 상태에서는 흐름 설정이 이 기기(브라우저)에만 저장됩니다">흐름 · 기기 미리보기</span>'
+          : '');
 
       toolbarHost.innerHTML =
         '<div class="data-card-title prod-table-head">' +
@@ -2055,6 +2120,13 @@
       }
       if (state.catalogError) {
         html += '<div class="banner banner-warn"><span>제품 마스터를 불러오지 못해 품목이 “미연결”로 표시됩니다. ' + esc(state.catalogError) + '</span></div>';
+      }
+      if (state.flowError) {
+        html += '<div class="banner banner-warn" role="alert"><span>' + esc(state.flowError) + '</span></div>';
+      }
+      if (showsLocalReference()) {
+        html += '<div class="banner banner-warn" data-flow-import-banner><span>아직 실시간 동기화에 저장되지 않은 흐름 설정이 이 기기에 남아 있어 참고용으로 표시합니다. 저장하거나 <strong>이 기기 설정 가져오기</strong>로 전 기기에 반영해 주세요.</span>' +
+          '<span class="banner-actions"><button type="button" class="btn btn-sm" data-prod-action="flow-import-local">이 기기 설정 가져오기</button></span></div>';
       }
       if (!state.loading && isReadOnly()) {
         html += '<div class="banner banner-warn"><span><strong>' + esc(state.date) + '</strong> 은 잠금 상태입니다. 오늘 날짜가 아니면 관리자만 수정할 수 있습니다.</span>' +
@@ -2216,7 +2288,9 @@
         '<span class="flow-step"><b>③ 배분(출고)</b> ' + esc(flow.distributors.join(' · ')) + '</span>' +
         '<span class="flow-strip-note">잔여 = 생산 합계 − 배분 합계</span>' +
         (legacyForGroup > 0 ? '<span class="flow-strip-note">이전 방식 입력 ' + fmtInt(legacyForGroup) + '개는 집계·결산에 함께 반영</span>' : '') +
-        (flowsStoredOnDevice() ? '<span class="flow-strip-note flow-preview-note">흐름 설정 · 이 기기 미리보기</span>' : '') +
+        (state.flowLive
+          ? '<span class="flow-strip-note flow-sync-note">흐름 설정 · 실시간 동기화 (전 기기 반영)</span>'
+          : (flowsStoredOnDevice() ? '<span class="flow-strip-note flow-preview-note">흐름 설정 · 이 기기 미리보기</span>' : '')) +
       '</div>';
 
       return '<div class="flow-block">' + strip +
@@ -3169,9 +3243,16 @@
       var before = sanitizeFlows(currentFlows());
       var updates = buildFlowPatch(before, m.draft);
       var changeCount = Object.keys(updates).length;
-      var notice = flowsStoredOnDevice()
-        ? '<div class="banner banner-warn"><span>지금은 <strong>미이관(예전 생산일지 저장소)</strong> 상태라 흐름 설정이 <strong>이 기기(브라우저) 미리보기</strong>에만 저장됩니다. 운영 데이터베이스에는 쓰지 않습니다.</span></div>'
-        : '';
+      var notice = '';
+      if (state.flowLive) {
+        notice = '<div class="banner banner-ok flow-sync-banner"><span><strong>실시간 동기화 (전 기기 반영)</strong> — 저장하면 승인된 모든 기기에 즉시 반영됩니다.</span></div>';
+        if (showsLocalReference()) {
+          notice += '<div class="banner banner-warn"><span>이 기기에 남아 있는 흐름 설정을 참고용으로 표시하고 있습니다. 실시간 동기화로 옮기려면 <strong>이 기기 설정 가져오기</strong>를 눌러 주세요.</span>' +
+            '<span class="banner-actions"><button type="button" class="btn btn-sm" data-prod-action="flow-import-local"' + (m.saving ? ' disabled' : '') + '>이 기기 설정 가져오기</button></span></div>';
+        }
+      } else if (flowsStoredOnDevice()) {
+        notice = '<div class="banner banner-warn"><span>지금은 <strong>미이관(예전 생산일지 저장소)</strong> 상태라 흐름 설정이 <strong>이 기기(브라우저) 미리보기</strong>에만 저장됩니다. 운영 데이터베이스에는 쓰지 않습니다.</span></div>';
+      }
       var errHtml = m.error ? '<div class="banner banner-danger" role="alert"><span>' + esc(m.error) + '</span></div>' : '';
 
       var catEditor = '<div class="flow-section">' +
@@ -3255,6 +3336,46 @@
         return;
       }
 
+      if (state.flowLive) {
+        /* 실시간 동기화: flowSettings 노드에 통째로 set → 전 기기 즉시 반영 (사용자가 저장을 누를 때만) */
+        m.saving = true;
+        m.error = '';
+        renderFlowDialog();
+        var payload = buildFlowSettingsPayload(draft);
+        var fp;
+        try {
+          fp = store.set(FLOW_SETTINGS_PATH, payload);
+        } catch (err) {
+          m.saving = false;
+          m.error = 'Firebase에 연결하지 못했습니다. ' + (err && err.message ? err.message : '');
+          renderFlowDialog();
+          return;
+        }
+        if (!fp || typeof fp.then !== 'function') fp = Promise.resolve(fp);
+        fp.then(function () {
+          if (state.destroyed) return;
+          state.remoteFlows = { flowConfig: clone(draft.flowConfig), itemFlows: clone(draft.itemFlows) };
+          state.flowUpdatedAt = payload.updatedAt;
+          state.flowReady = true;
+          state.flowError = '';
+          state.dataRev = (state.dataRev || 0) + 1;
+          state.flowModal = null;
+          closeFlowDialog();
+          util.toast('흐름 설정을 저장했습니다. (실시간 동기화 — 전 기기 반영)');
+          renderAll();
+        }).catch(function (err) {
+          if (state.destroyed || !state.flowModal) return;
+          state.flowModal.saving = false;
+          var msg = err && err.message ? err.message : '연결 상태를 확인해 주세요.';
+          if (err && String(err.code || '') === 'PERMISSION_DENIED') {
+            msg = 'Firebase 쓰기 권한이 없습니다. productionDiary 규칙을 확인해 주세요.';
+          }
+          state.flowModal.error = '저장하지 못했습니다. ' + msg;
+          renderFlowDialog();
+        });
+        return;
+      }
+
       if (state.source === 'new') {
         /* 새 저장소: flowConfig · itemFlows 최소 patch로 저장 */
         m.saving = true;
@@ -3303,6 +3424,46 @@
       closeFlowDialog();
       util.toast('흐름 설정을 이 기기 미리보기에 저장했습니다. (미이관 상태라 운영 DB에는 저장하지 않습니다)');
       renderAll();
+    }
+
+    /* 이 기기에 남아 있는(참고 표시 중인) 흐름 설정을 flowSettings로 1회 가져오기 — 사용자가 버튼을 눌렀을 때만 write */
+    function importLocalFlows() {
+      if (!state.flowLive) return;
+      if (state.flowModal && state.flowModal.saving) return;
+      var refFlows = sanitizeFlows(referenceFlows());
+      if (!Object.keys(refFlows.flowConfig).length && !Object.keys(refFlows.itemFlows).length) {
+        util.toast('가져올 기기 저장 흐름 설정이 없습니다.', 'error');
+        return;
+      }
+      var payload = buildFlowSettingsPayload(refFlows);
+      if (state.flowModal) { state.flowModal.saving = true; state.flowModal.error = ''; renderFlowDialog(); }
+      var fp;
+      try {
+        fp = store.set(FLOW_SETTINGS_PATH, payload);
+      } catch (err) {
+        var connMsg = 'Firebase에 연결하지 못했습니다. ' + (err && err.message ? err.message : '');
+        if (state.flowModal) { state.flowModal.saving = false; state.flowModal.error = connMsg; renderFlowDialog(); }
+        else util.toast(connMsg, 'error');
+        return;
+      }
+      if (!fp || typeof fp.then !== 'function') fp = Promise.resolve(fp);
+      fp.then(function () {
+        if (state.destroyed) return;
+        state.remoteFlows = { flowConfig: clone(refFlows.flowConfig), itemFlows: clone(refFlows.itemFlows) };
+        state.flowUpdatedAt = payload.updatedAt;
+        state.flowReady = true;
+        state.flowError = '';
+        state.dataRev = (state.dataRev || 0) + 1;
+        if (state.flowModal) { state.flowModal.saving = false; renderFlowDialog(); }
+        util.toast('이 기기의 흐름 설정을 실시간 동기화로 가져왔습니다. (전 기기 반영)');
+        renderAll();
+      }).catch(function (err) {
+        if (state.destroyed) return;
+        var msg = err && err.message ? err.message : '연결 상태를 확인해 주세요.';
+        if (err && String(err.code || '') === 'PERMISSION_DENIED') msg = 'Firebase 쓰기 권한이 없습니다. productionDiary 규칙을 확인해 주세요.';
+        if (state.flowModal) { state.flowModal.saving = false; state.flowModal.error = '가져오지 못했습니다. ' + msg; renderFlowDialog(); }
+        util.toast('흐름 설정을 가져오지 못했습니다.', 'error');
+      });
     }
 
     /* --- 탭 전환 --- */
@@ -3547,6 +3708,28 @@
       });
     }
 
+    /* 흐름 설정 실시간 구독 (productionDiary/flowSettings) — DB가 비어 있으면(null) 아무것도 쓰지 않음 */
+    function startFlowSettingsSync() {
+      if (!state.flowLive) return;
+      if (flowSettingsUnsub) { try { flowSettingsUnsub(); } catch (e) { /* ignore */ } flowSettingsUnsub = null; }
+      flowSettingsUnsub = store.onValue(FLOW_SETTINGS_PATH, function (raw) {
+        if (state.destroyed) return;
+        state.remoteFlows = sanitizeFlows(raw);
+        state.flowReady = true;
+        state.flowError = '';
+        state.flowUpdatedAt = (raw && typeof raw.updatedAt === 'string') ? raw.updatedAt : '';
+        state.dataRev = (state.dataRev || 0) + 1;
+        if (state.flowModal) return; /* 흐름 설정 편집 중에는 초안 유지 */
+        if (state.loading) return;
+        if (totalDirty() === 0) renderAll();
+      }, function (err) {
+        if (state.destroyed) return;
+        state.flowReady = true;
+        state.flowError = '흐름 설정 실시간 구독 오류: ' + (err && err.message ? err.message : '연결 상태를 확인해 주세요.');
+        if (!state.loading) renderBanners();
+      });
+    }
+
     function loadLegacyDay(date) {
       currentLegacyDayDate = date;
       var base = LEGACY_BASE;
@@ -3734,8 +3917,8 @@
         renderActionBar();
         fetchJson(LEGACY_FULL_URL).then(function (full) {
           if (state.destroyed) return null;
-          /* 이 기기 미리보기에 설정해 둔 흐름 설정도 함께 이관 */
-          var merged = buildMigrationData(full, parts, date, state.data.unlockedDates, curFlows);
+          /* 이 기기 미리보기에 설정해 둔 흐름 설정도 함께 이관 (실시간 모드에서는 flowSettings가 따로 관리) */
+          var merged = buildMigrationData(full, parts, date, state.data.unlockedDates, state.flowLive ? null : curFlows);
           return store.set(PROD_DATA_PATH, merged).then(function () {
             if (state.destroyed) return;
             state.saving = false;
@@ -3882,6 +4065,7 @@
       else if (action === 'flow-save') saveFlowSettings();
       else if (action === 'flow-set-mode') setFlowDraftMode(btn.getAttribute('data-flow-scope') === 'item' ? 'item' : 'cat', btn.getAttribute('data-flow-item') || '', btn.getAttribute('data-mode') === 'packing' ? 'packing' : 'direct');
       else if (action === 'flow-apply-preset') applyFlowPreset(btn.getAttribute('data-flow-scope') === 'item' ? 'item' : 'cat', btn.getAttribute('data-flow-item') || '', btn.getAttribute('data-preset') || '');
+      else if (action === 'flow-import-local') importLocalFlows();
     }
 
     function setFlowDraftMode(scope, itemName, mode) {
@@ -4078,12 +4262,14 @@
       if (!state.loading) renderAll();
     });
 
+    startFlowSettingsSync();
     loadInitial();
 
     return function cleanup() {
       state.destroyed = true;
       if (catalogUnsub) { try { catalogUnsub(); } catch (e) { /* ignore */ } }
       if (newDataUnsub) { try { newDataUnsub(); } catch (e) { /* ignore */ } }
+      if (flowSettingsUnsub) { try { flowSettingsUnsub(); } catch (e) { /* ignore */ } }
       container.removeEventListener('click', handleClick);
       container.removeEventListener('input', handleInput);
       container.removeEventListener('change', handleChange);
@@ -4154,6 +4340,9 @@
       buildItemsPatch: buildItemsPatch,
       /* 흐름 유형(일반 / 포장실 경유) 헬퍼 */
       FLOW_STORE_KEY: FLOW_STORE_KEY,
+      FLOW_SETTINGS_PATH: FLOW_SETTINGS_PATH,
+      flowFirebaseAvailable: flowFirebaseAvailable,
+      buildFlowSettingsPayload: buildFlowSettingsPayload,
       FLOW_STORES: FLOW_STORES,
       FLOW_PACKERS: FLOW_PACKERS,
       FLOW_PRESETS: FLOW_PRESETS,

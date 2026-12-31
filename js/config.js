@@ -49,10 +49,14 @@
     bulletin: 'hareharePortal/shared/bulletin',
     calendarEvents: 'hareharePortal/shared/calendarEvents',
     catalog: 'hareharePortal/shared/catalog',
+    /* 원산지 선택값 실시간 동기화 — shared/catalog 공개 읽기/관리자 쓰기 규칙 아래 자식 노드 */
+    catalogOriginSelection: 'hareharePortal/shared/catalog/originSelection',
     orders: 'hareharePortal/shared/orders',
     production: 'hareharePortal/shared/production',
     productionDiary: 'hareharePortal/shared/productionDiary',
     productionDiaryData: 'hareharePortal/shared/productionDiary/data',
+    /* 포장실 경유 흐름 설정 실시간 동기화 — productionDiary 공개 읽기/쓰기 규칙 아래 */
+    productionDiaryFlowSettings: 'hareharePortal/shared/productionDiary/flowSettings',
     productSubmissions: 'hareharePortal/shared/productSubmissions',
     productWorkflow: 'hareharePortal/shared/productWorkflow',
     /* 스케줄·사업장 마스터 — 실시간 Firebase 동기화 경로 (규칙 적용 완료: sites 공개 읽기/최고관리자 쓰기, schedules 승인 직원 읽기, scheduleOvertime 관리자 전용) */

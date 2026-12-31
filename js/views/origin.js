@@ -5,8 +5,10 @@
  *  - 다중 원산지 선택: 원산지가 실제로 다른 중복 레코드(¹·² 변형)를 제품 1개 카드로 묶어
  *    버전 선택 · 이름표 미리보기 · 문구 복사 · 선택 내역 JSON 내보내기
  *  - 전체 제품 원산지: 단일 원산지까지 포함한 대표 제품 전체를 검색해 원산지·이름표 문구 확인 & 복사
- *  - 선택값은 이 기기(localStorage)의 v2 미리보기 값이며 운영 DB(main)에는 쓰지 않습니다.
- *  - 쇼카드 및 POP 스튜디오(showcard.js)와 같은 localStorage 선택값을 공유합니다.
+ *  - Firebase 연결 시 선택값은 hareharePortal/shared/catalog/originSelection 으로 실시간 동기화되어
+ *    쇼카드 및 POP 스튜디오(showcard.js)와 전 기기에서 즉시 공유됩니다. (관리자만 저장 · 비관리자 읽기 전용)
+ *    DB가 비어 있으면 기본 원산지만 표시하고 자동 write는 0건입니다.
+ *  - 테스트/오프라인(WS.store.db 없음)에서는 기존 localStorage('hare-ws-origin-selection') 미리보기로 동작합니다.
  */
 (function () {
   'use strict';
@@ -102,7 +104,29 @@
     return counts;
   }
 
-  function originCardHtml(rep) {
+  /* 안내 배너: 실시간 동기화 모드에서는 깔끔한 실시간 배지 + 전 기기 반영 안내, 오프라인은 기존 v2 미리보기 안내 */
+  function originNoticeHtml(opts) {
+    var o = opts || {};
+    if (!o.realtime) {
+      return '<section class="card origin-notice-card">' +
+          '<div class="origin-notice-row">' +
+            '<span class="badge badge-warn">v2 미리보기</span>' +
+            '<p>현재 선택값은 이 기기(<code>localStorage</code>)의 v2 미리보기 설정으로 저장되며, 운영 DB(<code>main</code>)에는 아직 쓰지 않습니다.</p>' +
+          '</div>' +
+        '</section>';
+    }
+    var admin = o.canManage === true;
+    return '<section class="card origin-notice-card is-realtime" data-origin-realtime>' +
+        '<div class="origin-notice-row">' +
+          '<span class="badge badge-ok">실시간 동기화</span>' +
+          '<p>선택값은 관리자 저장 즉시 전 기기(원산지·쇼카드)에 반영됩니다.' + (admin ? '' : ' 현재 계정은 <strong>읽기 전용</strong>입니다.') + '</p>' +
+        '</div>' +
+        (admin ? '' : '<p class="hint" data-origin-readonly>원산지 선택 변경은 관리자만 저장할 수 있습니다. (최고관리자 또는 승인된 관리자 계정으로 로그인)</p>') +
+        (o.syncError ? '<p class="hint" role="alert" data-origin-sync-error>' + esc(o.syncError) + '</p>' : '') +
+      '</section>';
+  }
+
+  function originCardHtml(rep, realtime) {
     var active = productsLayer ? productsLayer.getActiveOrigin(rep) : null;
     var options = (rep && rep.originOptions) || [];
     var name = rep.canonicalName || rep.name || '';
@@ -149,7 +173,7 @@
         '<span class="origin-active-cap">현재 선택</span>' +
         '<strong class="origin-active-label">' + esc(active ? active.label : '') + '</strong>' +
         '<span class="origin-active-diff">' + esc(activeDiff) + '</span>' +
-        (active && active.selected ? '<span class="badge badge-warn">이 기기 선택</span>' : '<span class="badge badge-muted">기본값</span>') +
+        (active && active.selected ? '<span class="badge badge-warn">' + (realtime ? '관리자 선택' : '이 기기 선택') + '</span>' : '<span class="badge badge-muted">기본값</span>') +
       '</p>' +
       '<div class="origin-preview">' +
         '<div class="origin-preview-head">' +
@@ -172,7 +196,7 @@
     if (!list.length) {
       return '<div class="card empty">조건에 맞는 다중 원산지 제품이 없습니다.</div>';
     }
-    return list.map(originCardHtml).join('');
+    return list.map(function (rep) { return originCardHtml(rep, o.realtime); }).join('');
   }
 
   function originResultsHtml(opts) {
@@ -189,13 +213,7 @@
 
   function originTabHtml(opts) {
     var o = opts || {};
-    var notice =
-      '<section class="card origin-notice-card">' +
-        '<div class="origin-notice-row">' +
-          '<span class="badge badge-warn">v2 미리보기</span>' +
-          '<p>현재 선택값은 이 기기(<code>localStorage</code>)의 v2 미리보기 설정으로 저장되며, 운영 DB(<code>main</code>)에는 아직 쓰지 않습니다.</p>' +
-        '</div>' +
-      '</section>';
+    var notice = originNoticeHtml(o);
     if (o.loading) {
       return notice + '<div class="card empty">원산지 버전 목록을 불러오는 중입니다…</div>';
     }
@@ -266,7 +284,7 @@
     return out;
   }
 
-  function fullProductCardHtml(entry) {
+  function fullProductCardHtml(entry, realtime) {
     var active = productsLayer ? productsLayer.getActiveOrigin(entry) : null;
     var options = (entry && entry.originOptions) || [];
     var hasOptions = options.length >= 2;
@@ -307,7 +325,7 @@
         ? '<p class="origin-active-line">' +
             '<span class="origin-active-cap">현재 선택</span>' +
             '<strong class="origin-active-label">' + esc(active.label) + '</strong>' +
-            (active.selected ? '<span class="badge badge-warn">이 기기 선택</span>' : '<span class="badge badge-muted">기본값</span>') +
+            (active.selected ? '<span class="badge badge-warn">' + (realtime ? '관리자 선택' : '이 기기 선택') + '</span>' : '<span class="badge badge-muted">기본값</span>') +
           '</p>'
         : '') +
       '<pre class="origin-label-text">' + esc(labelText) + '</pre>' +
@@ -323,7 +341,7 @@
     var pageSize = Number(o.limit) > 0 ? Number(o.limit) : ALL_PAGE_SIZE;
     var shown = list.slice(0, pageSize);
     var cards = shown.length
-      ? shown.map(fullProductCardHtml).join('')
+      ? shown.map(function (entry) { return fullProductCardHtml(entry, o.realtime); }).join('')
       : '<div class="card empty">조건에 맞는 제품이 없습니다.</div>';
     return '<div class="origin-list-head">' +
         '<strong>전체 대표 제품</strong>' +
@@ -337,13 +355,7 @@
 
   function fullTabHtml(opts) {
     var o = opts || {};
-    var notice =
-      '<section class="card origin-notice-card">' +
-        '<div class="origin-notice-row">' +
-          '<span class="badge badge-warn">v2 미리보기</span>' +
-          '<p>현재 선택값은 이 기기(<code>localStorage</code>)의 v2 미리보기 설정으로 저장되며, 운영 DB(<code>main</code>)에는 아직 쓰지 않습니다.</p>' +
-        '</div>' +
-      '</section>';
+    var notice = originNoticeHtml(o);
     if (o.loading) {
       return notice + '<div class="card empty">전체 제품 목록을 불러오는 중입니다…</div>';
     }
@@ -467,16 +479,29 @@
       }
     }
 
+    function realtimeOpts() {
+      var sync = (productsLayer && productsLayer.getOriginSyncState) ? productsLayer.getOriginSyncState() : {};
+      return {
+        realtime: !!(productsLayer && productsLayer.isOriginRealtime && productsLayer.isOriginRealtime()),
+        canManage: !!(productsLayer && productsLayer.canManageOriginSelection && productsLayer.canManageOriginSelection()),
+        syncError: sync.error || ''
+      };
+    }
+
     function render() {
       if (!panel) return;
       renderTabs();
+      var rt = realtimeOpts();
       if (state.tab === 'all') {
         panel.innerHTML = fullTabHtml({
           index: state.index,
           loading: state.loading,
           error: state.error,
           search: state.allSearch,
-          limit: state.allLimit
+          limit: state.allLimit,
+          realtime: rt.realtime,
+          canManage: rt.canManage,
+          syncError: rt.syncError
         });
       } else {
         panel.innerHTML = originTabHtml({
@@ -484,7 +509,10 @@
           loading: state.loading,
           error: state.error,
           search: state.originSearch,
-          filter: state.originFilter
+          filter: state.originFilter,
+          realtime: rt.realtime,
+          canManage: rt.canManage,
+          syncError: rt.syncError
         });
       }
     }
@@ -495,7 +523,8 @@
       host.innerHTML = originResultsHtml({
         index: state.index,
         search: state.originSearch,
-        filter: state.originFilter
+        filter: state.originFilter,
+        realtime: realtimeOpts().realtime
       });
     }
 
@@ -505,7 +534,8 @@
       host.innerHTML = fullResultsHtml({
         index: state.index,
         search: state.allSearch,
-        limit: state.allLimit
+        limit: state.allLimit,
+        realtime: realtimeOpts().realtime
       });
     }
 
@@ -522,6 +552,24 @@
       if (action === 'select-origin') {
         var optionKey = btn.getAttribute('data-option-key');
         if (!cid || !optionKey || !productsLayer) return;
+        if (productsLayer.isOriginRealtime && productsLayer.isOriginRealtime()) {
+          /* 실시간 모드: 관리자만 저장 가능, 비관리자는 읽기 전용 */
+          if (!productsLayer.canManageOriginSelection()) {
+            util.toast('원산지 선택은 관리자만 변경할 수 있습니다. (읽기 전용)', 'error');
+            return;
+          }
+          productsLayer.saveOriginSelection(cid, optionKey).then(function () {
+            var entryR = findEntry(cid);
+            var activeR = entryR ? productsLayer.getActiveOrigin(entryR) : null;
+            if (activeR) util.toast((activeR.displayName || '') + ' → ' + activeR.label + ' 선택 (실시간 동기화 — 전 기기 반영)');
+            render();
+          }).catch(function (err) {
+            var msg = err && err.message ? err.message : '연결 상태를 확인해 주세요.';
+            util.toast('원산지 선택을 저장하지 못했습니다. ' + msg, 'error');
+            render();
+          });
+          return;
+        }
         productsLayer.setOriginSelection(cid, optionKey);
         notifyOriginChange();
         var entry = findEntry(cid);
@@ -614,6 +662,13 @@
       render();
     });
 
+    /* 원산지 선택값 실시간 스냅샷(originSelection) 도착 시 다시 그리기 */
+    var offOriginSync = (productsLayer && productsLayer.subscribeOriginSelection)
+      ? productsLayer.subscribeOriginSelection(function () { if (!state.loading) render(); })
+      : null;
+    /* 로그인/권한 변경 시 읽기 전용 안내 갱신 */
+    var offAuth = (WS.auth && WS.auth.subscribe) ? WS.auth.subscribe(function () { render(); }) : null;
+
     container.addEventListener('click', handleClick);
     container.addEventListener('input', handleInput);
     window.addEventListener('storage', onStorage);
@@ -622,6 +677,8 @@
 
     return function cleanup() {
       if (offCatalog) { try { offCatalog(); } catch (e) { /* ignore */ } }
+      if (offOriginSync) { try { offOriginSync(); } catch (e) { /* ignore */ } }
+      if (offAuth) { try { offAuth(); } catch (e) { /* ignore */ } }
       container.removeEventListener('click', handleClick);
       container.removeEventListener('input', handleInput);
       window.removeEventListener('storage', onStorage);
@@ -638,6 +695,7 @@
       originMatchesFilter: originMatchesFilter,
       filterOriginGroups: filterOriginGroups,
       originFilterCounts: originFilterCounts,
+      originNoticeHtml: originNoticeHtml,
       originCardHtml: originCardHtml,
       originListHtml: originListHtml,
       originResultsHtml: originResultsHtml,

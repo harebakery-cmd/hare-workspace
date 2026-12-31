@@ -4,10 +4,12 @@
  * - 기존 쇼카드 앱(showcard) 열기 버튼과 함께,
  * - 단일 제품 마스터(products.js)와 직접 연동된 원산지 · 이름표(원라벨) · 쇼카드/POP 미리보기 카드를 제공합니다.
  *   · 제품 검색/선택 → 다중 원산지 제품이면 이 화면에서도 원산지 버전([국산] [폴란드산] [독일산])을 바로 전환
- *     (origin.js 와 같은 localStorage 선택값 'hare-ws-origin-selection' 을 실시간 공유)
+ *     (origin.js 와 같은 선택값을 공유 — Firebase 연결 시 shared/catalog/originSelection 실시간 동기화,
+ *      오프라인/테스트에서는 localStorage 'hare-ws-origin-selection' 미리보기)
+ *   · 원산지 선택 저장은 관리자(isRoot 또는 active admin)만 가능하고 비관리자는 읽기 전용입니다.
  *   · 선택 제품의 이름표(원라벨) 문구 · 쇼카드용 텍스트(제품명 · 가격 · 알레르기 · 원산지) 미리보기 + 복사
  *
- * 읽기 전용이며 운영 DB에는 쓰지 않습니다.
+ * 쇼카드 문구·이름표는 읽기 전용이며, 운영 DB에는 원산지 선택값(originSelection)만 관리자 선택 시 저장합니다.
  */
 (function () {
   'use strict';
@@ -81,6 +83,7 @@
       originShortLabel: hasOptions && active ? active.shortLabel : '',
       originOptionKey: active ? active.optionKey : '',
       originIsExplicit: !!(active && active.selected),
+      originRealtime: !!(productsLayer && productsLayer.isOriginRealtime && productsLayer.isOriginRealtime()),
       originOptions: options,
       hasOptions: hasOptions,
       labelText: labelText,
@@ -172,13 +175,14 @@
 
     var originBox = pv.hasOptions
       ? '<div class="showcard-origin-box">' +
-          '<span class="origin-preview-cap">원산지 버전 선택 <small>(원산지 관리 화면과 실시간 공유)</small></span>' +
+          '<span class="origin-preview-cap">원산지 버전 선택 <small>(' + (pv.originRealtime ? '실시간 동기화 · 전 기기 공유' : '원산지 관리 화면과 실시간 공유') + ')</small></span>' +
           '<div class="origin-pills" role="radiogroup" aria-label="' + esc(pv.title) + ' 원산지 버전 선택">' + pills + '</div>' +
           '<p class="origin-active-line">' +
             '<span class="origin-active-cap">현재 선택</span>' +
             '<strong class="origin-active-label">' + esc(pv.originLabel || pv.originShortLabel) + '</strong>' +
-            (pv.originIsExplicit ? '<span class="badge badge-warn">이 기기 선택</span>' : '<span class="badge badge-muted">기본값</span>') +
+            (pv.originIsExplicit ? '<span class="badge badge-warn">' + (pv.originRealtime ? '관리자 선택' : '이 기기 선택') + '</span>' : '<span class="badge badge-muted">기본값</span>') +
           '</p>' +
+          (pv.originRealtime ? '<p class="hint" data-showcard-origin-sync>' + ((productsLayer && productsLayer.canManageOriginSelection && productsLayer.canManageOriginSelection()) ? '선택하면 실시간으로 전 기기(원산지·쇼카드)에 반영됩니다.' : '원산지 선택 변경은 관리자만 저장할 수 있습니다. (읽기 전용)') + '</p>' : '') +
         '</div>'
       : '';
 
@@ -364,6 +368,23 @@
       if (action === 'select-origin') {
         var optionKey = actionBtn.getAttribute('data-option-key');
         if (!cid || !optionKey || !productsLayer) return;
+        if (productsLayer.isOriginRealtime && productsLayer.isOriginRealtime()) {
+          if (!productsLayer.canManageOriginSelection()) {
+            util.toast('원산지 선택은 관리자만 변경할 수 있습니다. (읽기 전용)', 'error');
+            return;
+          }
+          productsLayer.saveOriginSelection(cid, optionKey).then(function () {
+            var entryR = findCanonicalEntry(state.index, cid);
+            var activeR = entryR ? productsLayer.getActiveOrigin(entryR) : null;
+            if (activeR) util.toast((activeR.displayName || '') + ' → ' + activeR.label + ' 선택 (실시간 동기화 — 전 기기 반영)');
+            renderAll();
+          }).catch(function (err) {
+            var msg = err && err.message ? err.message : '연결 상태를 확인해 주세요.';
+            util.toast('원산지 선택을 저장하지 못했습니다. ' + msg, 'error');
+            renderAll();
+          });
+          return;
+        }
         productsLayer.setOriginSelection(cid, optionKey);
         notifyOriginChange();
         var entry = findCanonicalEntry(state.index, cid);
@@ -416,6 +437,12 @@
       renderAll();
     });
 
+    /* 원산지 선택값 실시간 스냅샷(originSelection) 도착 시 다시 그리기 */
+    var offOriginSync = (productsLayer && productsLayer.subscribeOriginSelection)
+      ? productsLayer.subscribeOriginSelection(function () { if (!state.loading && !state.error) renderAll(); })
+      : null;
+    var offAuth = (WS.auth && WS.auth.subscribe) ? WS.auth.subscribe(function () { if (!state.loading && !state.error) renderAll(); }) : null;
+
     container.addEventListener('click', handleClick);
     container.addEventListener('input', handleInput);
     window.addEventListener('storage', onStorage);
@@ -424,6 +451,8 @@
 
     return function cleanup() {
       if (offCatalog) { try { offCatalog(); } catch (e) { /* ignore */ } }
+      if (offOriginSync) { try { offOriginSync(); } catch (e) { /* ignore */ } }
+      if (offAuth) { try { offAuth(); } catch (e) { /* ignore */ } }
       container.removeEventListener('click', handleClick);
       container.removeEventListener('input', handleInput);
       window.removeEventListener('storage', onStorage);

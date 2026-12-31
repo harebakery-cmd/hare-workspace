@@ -657,3 +657,17 @@ python3 -m http.server 8080
 - `js/views/schedule.js`: `schedules/{YYYY-MM}/{storeId}` 실시간 구독·저장 + 연장근무 기록(`overtimeRecords`, 사유 포함)은 `scheduleOvertime/{YYYY-MM}/{storeId}` 관리자 전용 경로에 분리 저장(메인 문서에는 넣지 않음). 비로그인/401 → `로그인 후 스케줄을 볼 수 있습니다` 잠금 안내(샘플·localStorage 미리보기와 섞지 않음). 빈 점포/월은 깨끗한 빈 명단 + `직원 관리에서 직원을 추가하세요` 안내(샘플 직원 자동 시딩·자동 write 0건). 배지는 `실시간 동기화` / 비로그인 `로그인 필요`.
 - `js/views/contacts.js`: `storeContacts/{storeId}` 실시간 구독·저장. 비로그인/비승인(401) → `🔒 직원 연락처 및 서류는 승인된 직원만 열람할 수 있습니다. (로그인 필요)`만 표시하고 `(예시)` 샘플을 절대 시딩하지 않음. 승인 + 빈 점포 → 깔끔한 빈 상태 + 관리자 `+ 등록 버튼으로 첫 담당자·사업자·통장·서류를 등록하세요` 안내. 배지는 `실시간 동기화` / 비로그인 `로그인 필요`.
 - 관련 테스트: `smoke_firebase_sync_v2.py`(31 checks, QuickJS 목 DB), 기존 회귀 1,114 checks.
+
+### 10-6. 포장실 경유 흐름 설정 · 원산지 선택값 실시간 동기화 ON (root-v3 · 2026-12-31)
+- **추가 규칙 게시 없이** 이미 열려 있는 `hareharePortal/shared/productionDiary`(읽기/쓰기 공개) 와 `shared/catalog`(읽기 공개 · 쓰기 hare01/active admin) 아래 자식 노드만 사용합니다.
+- `js/views/production.js` — **`hareharePortal/shared/productionDiary/flowSettings`** 실시간 구독·저장:
+  - 값 형식 `{ flowConfig, itemFlows, updatedAt }`. `WS.store.db` 연결 시 `onValue`로 전 기기 즉시 반영, 흐름 설정 모달에서 저장하면 이 노드에 `set`.
+  - DB가 `null`이면 **자동 write 0건** — 기본값(또는 이 기기 `localStorage('hare-ws-production-flows')` 참고값 + `이 기기 설정 가져오기` 버튼, 클릭 시에만 1회 write)으로 표시. 안내 문구는 `실시간 동기화 (전 기기 반영)` / 배지 `실시간 동기화`.
+  - 테스트/오프라인(`WS.store.db` 없음)에서는 기존 `localStorage` 미리보기·`data.flowConfig` 경로 그대로 유지.
+- `js/products.js` · `js/views/origin.js` · `js/views/showcard.js` — **`hareharePortal/shared/catalog/originSelection`** 실시간 동기화:
+  - `products.js`가 로드 시 `onValue`로 구독(읽기 전용·자동 write 0건)하고 `getOriginSelection()`/`getActiveOrigin()`이 전 기기 선택값을 공유. DB가 `null`이면 기본 원산지만 표시.
+  - 관리자(`isRoot` 또는 `active && role === 'admin'`)가 원산지 버전을 선택할 때만 `originSelection` 자식 노드에 `{ canonicalId: optionKey }` 맵을 `set`. 비관리자는 읽기 전용 안내(저장 차단).
+  - `origin.js` 안내 배지: 실시간 모드 `실시간 동기화` + `선택값은 관리자 저장 즉시 전 기기(원산지·쇼카드)에 반영됩니다.` / 오프라인은 기존 `v2 미리보기 · localStorage` 안내 유지.
+- `js/views/contacts.js`: 등록 모달 정보 탭 힌트를 실시간 모드 `저장하면 승인된 직원 기기에 실시간으로 반영됩니다.` / 오프라인 기존 문구로 분기.
+- `sw.js` 캐시 `hare-ws-v2-root-v3`.
+- 관련 테스트: `smoke_firebase_sync_v2.py` 63 checks(신규 production·originSelection·힌트 검증 32건 추가), 기존 회귀 1,114 checks.
