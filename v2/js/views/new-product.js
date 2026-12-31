@@ -739,7 +739,7 @@
         '<strong id="np-preview-price">₩ ' + esc(formatNumber(price)) + '</strong>' +
       '</div>' +
       '<dl class="np-preview-list">' +
-        '<div><dt>고객 판매명</dt><dd>' + esc(name || '미입력') + '</dd></div>' +
+        '<div><dt>고객 판매명</dt><dd id="np-preview-sales-name">' + esc(name || '미입력') + '</dd></div>' +
         '<div><dt>발주표 약칭</dt><dd id="np-preview-order">' + esc(orderName || (name ? '제품명 사용' : '미입력')) + '</dd></div>' +
         '<div><dt>생산일지 약칭</dt><dd id="np-preview-production">' + esc(productionName || (name ? '제품명 사용' : '미입력')) + '</dd></div>' +
         '<div><dt>원산지</dt><dd id="np-preview-origins">' + esc(origins.length ? origins.join(' / ') : '미입력') + '</dd></div>' +
@@ -1103,6 +1103,7 @@
       var origins = normalizeOrigins(f.originRanks).filter(Boolean);
       var map = {
         'np-preview-name': name || '제품명을 입력하면 여기에 표시됩니다.',
+        'np-preview-sales-name': name || '미입력',
         'np-preview-category': toText(f.category) || '미분류',
         'np-preview-price': '₩ ' + formatNumber(price),
         'np-preview-order': toText(f.orderName) || (name ? '제품명 사용' : '미입력'),
