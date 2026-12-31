@@ -2116,7 +2116,7 @@
           '<span class="banner-actions"><button type="button" class="btn btn-sm btn-ghost" data-prod-action="dismiss-error">닫기</button></span></div>';
       }
       if (state.source === 'legacy') {
-        html += '<div class="banner banner-warn"><span>새 저장소(hareharePortal/shared/productionDiary)가 비어 있어 <strong>예전 생산일지 기록(production-log-27c8f)</strong>을 표시하고 있습니다. 저장을 누르면 예전 기록 전체를 새 저장소로 이관한 뒤 저장합니다.</span></div>';
+        html += '<div class="banner banner-warn"><span>예전 생산일지 기록을 불러와 보여주고 있어요. 오늘 수량을 입력하고 <strong>[생산일지 저장]</strong>을 한 번 누르면, 예전 기록 전체가 새 저장소로 자동 함께 옮겨집니다.</span></div>';
       }
       if (state.catalogError) {
         html += '<div class="banner banner-warn"><span>제품 마스터를 불러오지 못해 품목이 “미연결”로 표시됩니다. ' + esc(state.catalogError) + '</span></div>';
@@ -3904,9 +3904,8 @@
 
       if (state.source === 'legacy') {
         var ok = window.confirm(
-          '새 저장소(hareharePortal/shared/productionDiary)에 생산일지 데이터가 아직 없습니다.\n' +
-          '예전 생산일지 기록 전체(production-log-27c8f)를 새 저장소로 그대로 이관한 뒤\n' +
-          '이 날짜의 변경분을 저장합니다. 계속할까요?'
+          '예전 생산일지 기록 전체를 새 저장소로 함께 옮긴 뒤, 지금 입력하신 내용을 저장합니다.\n' +
+          '(한 번만 옮기면 다음부터는 이 창이 뜨지 않습니다.) 계속할까요?'
         );
         if (!ok) return;
         state.saving = true;

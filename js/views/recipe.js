@@ -693,23 +693,52 @@
     var title = product && hasRecipe(product) ? '배합표 수정' : '배합표 등록';
 
     var productSection;
+    var pickerQuery = String(state.productQuery || '').trim();
+    var pickerOpen = state.pickerOpen === true || pickerQuery !== '';
+    var pickerTitle = '제품 연결 · ' + (state.productId ? ((product && product.name) || '연결된 제품') : '선택된 제품 없음');
+    var pickerSummary;
+    if (state.productId) {
+      var pickerCat = (entry && entry.category) || (product && product.category) || '미분류';
+      var pickerPriceVal = entry && entry.price !== undefined && entry.price !== null ? entry.price : (product ? product.price : null);
+      var pickerPriceText = '';
+      if (pickerPriceVal !== null && pickerPriceVal !== undefined) {
+        try { pickerPriceText = productsLayer && productsLayer.formatPrice ? productsLayer.formatPrice(pickerPriceVal) : String(pickerPriceVal); }
+        catch (errPrice) { pickerPriceText = String(pickerPriceVal); }
+      }
+      pickerSummary = pickerCat + (pickerPriceText ? ' · ' + pickerPriceText : '');
+    } else {
+      pickerSummary = '제품명을 검색해 연결하세요 · 가격·원산지·알레르기·약칭을 자동으로 불러옵니다';
+    }
+    var pickerAccordionHtml =
+      '<div class="recipe-picker-accordion' + (pickerOpen ? ' is-open' : '') + '" data-recipe-picker-accordion>' +
+        '<button type="button" class="recipe-picker-toggle" data-action="toggle-product-picker" aria-expanded="' + (pickerOpen ? 'true' : 'false') + '" aria-controls="recipe-picker-panel">' +
+          '<span class="recipe-picker-toggle-main">' +
+            '<span class="recipe-picker-toggle-title" data-recipe-picker-title>' + esc(pickerTitle) + '</span>' +
+            '<span class="recipe-picker-toggle-sum" data-recipe-picker-summary>' + esc(pickerSummary) + '</span>' +
+          '</span>' +
+          '<span class="recipe-picker-toggle-chevron" data-recipe-picker-chevron>' + (pickerOpen ? '접기' : '검색 열기') + ' <span aria-hidden="true">' + (pickerOpen ? '▴' : '▾') + '</span></span>' +
+        '</button>' +
+        '<div id="recipe-picker-panel" class="recipe-picker-panel" data-recipe-picker-panel' + (pickerOpen ? '' : ' hidden') + '>' +
+          '<div class="recipe-picker-search">' +
+            '<label class="field recipe-picker-field">제품명 검색' +
+              '<input type="search" data-recipe-product-search value="' + esc(state.productQuery || '') + '" placeholder="제품명 또는 약칭 검색 (예: 우유마들렌, 밀봉)" aria-label="제품 마스터 검색" autocomplete="off">' +
+            '</label>' +
+            '<p class="hint">제품명을 입력하면 가격 · 원산지 · 알레르기 · 약칭을 제품 마스터에서 자동으로 불러옵니다.</p>' +
+          '</div>' +
+          '<div id="recipe-auto-ref" class="recipe-auto-ref">' + autoRefHtml(state.index, state.productQuery) + '</div>' +
+          '<div id="recipe-picker-results" class="recipe-picker-results">' + pickerResultsHtml(state.index, state.productQuery) + '</div>' +
+        '</div>' +
+      '</div>';
     if (state.productId) {
       productSection =
         '<div class="recipe-selected-head">' +
           '<div class="recipe-selected-label"><span class="badge badge-accent">연결된 제품</span><span class="hint">제품 마스터에서 가격 · 원산지 · 알레르기 · 약칭을 불러왔습니다.</span></div>' +
           '<button type="button" class="btn btn-sm" data-action="clear-product">제품 변경</button>' +
         '</div>' +
-        (entry ? recipeRefHtml(entry, preview) : '<div class="empty">선택한 제품을 제품 마스터에서 찾을 수 없습니다. 제품을 다시 선택해 주세요.</div>');
+        (entry ? recipeRefHtml(entry, preview) : '<div class="empty">선택한 제품을 제품 마스터에서 찾을 수 없습니다. 제품을 다시 선택해 주세요.</div>') +
+        pickerAccordionHtml;
     } else {
-      productSection =
-        '<div class="recipe-picker-search">' +
-          '<label class="field recipe-picker-field">제품명 검색' +
-            '<input type="search" data-recipe-product-search value="' + esc(state.productQuery || '') + '" placeholder="제품명 또는 약칭 검색 (예: 우유마들렌, 밀봉)" aria-label="제품 마스터 검색" autocomplete="off">' +
-          '</label>' +
-          '<p class="hint">제품명을 입력하면 가격 · 원산지 · 알레르기 · 약칭을 제품 마스터에서 자동으로 불러옵니다.</p>' +
-        '</div>' +
-        '<div id="recipe-auto-ref" class="recipe-auto-ref">' + autoRefHtml(state.index, state.productQuery) + '</div>' +
-        '<div id="recipe-picker-results" class="recipe-picker-results">' + pickerResultsHtml(state.index, state.productQuery) + '</div>';
+      productSection = pickerAccordionHtml;
     }
 
     var rowsHtml = state.rows.length
@@ -910,6 +939,7 @@
       boardLimit: BOARD_PAGE_SIZE,
       productId: '',
       productQuery: '',
+      pickerOpen: false,
       rows: [],
       settings: settingsWithDefaults(null),
       dirty: false,
@@ -1063,13 +1093,12 @@
       state.mode = 'edit';
       state.productId = '';
       state.productQuery = '';
+      state.pickerOpen = false;
       state.rows = recipeDefaults(null);
       state.settings = settingsWithDefaults(null);
       state.dirty = false;
       state.saveError = '';
       render();
-      var input = container.querySelector('[data-recipe-product-search]');
-      if (input && input.focus) { try { input.focus(); } catch (e) { /* ignore */ } }
     }
 
     function startEdit(productId) {
@@ -1079,6 +1108,7 @@
       state.mode = 'edit';
       state.productId = product.id;
       state.productQuery = '';
+      state.pickerOpen = false;
       state.rows = recipeDefaults(product);
       state.settings = recipeSettingsOf(product);
       state.dirty = false;
@@ -1210,11 +1240,21 @@
         render();
         return;
       }
+      if (action === 'toggle-product-picker') {
+        state.pickerOpen = !state.pickerOpen;
+        render();
+        if (state.pickerOpen) {
+          var pickerInput = container.querySelector('[data-recipe-product-search]');
+          if (pickerInput && pickerInput.focus) { try { pickerInput.focus(); } catch (errPicker) { /* ignore */ } }
+        }
+        return;
+      }
       if (action === 'select-product') {
         var product = findProduct(id);
         if (!product) { util.toast('제품을 찾을 수 없습니다.', 'error'); return; }
         state.productId = product.id;
         state.productQuery = '';
+        state.pickerOpen = false;
         state.rows = recipeDefaults(product);
         state.settings = recipeSettingsOf(product);
         state.dirty = false;
@@ -1225,6 +1265,7 @@
       if (action === 'clear-product') {
         state.productId = '';
         state.productQuery = '';
+        state.pickerOpen = true;
         state.rows = recipeDefaults(null);
         state.settings = settingsWithDefaults(null);
         state.dirty = false;
@@ -1413,6 +1454,7 @@
       }
       if (t.matches('[data-recipe-product-search]')) {
         state.productQuery = t.value || '';
+        state.pickerOpen = true;
         refreshPickerDom();
         return;
       }
@@ -1467,6 +1509,7 @@
           var pid = resolved.canonicalId || resolved.id;
           state.productId = pid;
           state.productQuery = '';
+          state.pickerOpen = false;
           var product = findProduct(pid);
           if (product) {
             state.rows = recipeDefaults(product);

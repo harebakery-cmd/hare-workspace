@@ -70,7 +70,10 @@
   var REALTIME_LABEL = '실시간 동기화';
   var LOGIN_LABEL = '로그인 필요';
   var LOGIN_REQUIRED_MESSAGE = '로그인 후 스케줄을 볼 수 있습니다';
-  var EMPTY_ROSTER_HINT = '직원 관리에서 직원을 추가하세요';
+  var EMPTY_ROSTER_HINT = '위 [직원 관리] 버튼에서 직원을 추가하세요';
+  var EMPTY_ROSTER_MESSAGE = '아직 등록된 직원이 없습니다. 위 [직원 관리] 버튼에서 직원을 추가하세요.';
+  var EMPTY_TABLE_MESSAGE = '아직 등록된 직원이 없습니다. 위 입력칸이나 [직원 관리]에서 직원을 추가해 주세요.';
+  var EMPTY_DAY_MODAL_MESSAGE = '등록된 직원이 없습니다. 상단 [직원 관리]에서 먼저 직원을 추가해 주세요.';
   var DEFAULT_TARGET = 8;
   var TARGET_MIN = 1;
   var TARGET_MAX = 31;
@@ -78,6 +81,10 @@
   var MAX_ALIAS_LEN = 24;
   var MAX_ROLE_LEN = 30;
   var MAX_MEMO_LEN = 80;
+  var MAX_LEAVE_MEMO_LEN = 40;
+  var MAX_LEAVE_ADJUST = 365;
+  var ANNUAL_LEAVE_BASE = 15;
+  var ANNUAL_LEAVE_MAX = 25;
   var MAX_DAY_NOTE_LEN = 60;
   var MAX_MONTH_MEMO_LEN = 2000;
   var MAX_REASON_LEN = 200;
@@ -448,6 +455,9 @@
         role: row[1] || '',
         memo: '',
         part: row[3] || fallbackPart,
+        hireDate: '',
+        leaveAdjust: 0,
+        leaveAdjustMemo: '',
         sample: true
       };
     });
@@ -509,6 +519,9 @@
         role: trimStr(e.role).slice(0, MAX_ROLE_LEN),
         memo: trimStr(e.memo).slice(0, MAX_MEMO_LEN),
         part: trimStr(e.part).slice(0, 80),
+        hireDate: normalizeHireDate(e.hireDate),
+        leaveAdjust: normalizeLeaveAdjust(e.leaveAdjust),
+        leaveAdjustMemo: trimStr(e.leaveAdjustMemo).slice(0, MAX_LEAVE_MEMO_LEN),
         sample: e.sample === true
       });
     });
@@ -665,7 +678,7 @@
     var settings;
     if (prev) {
       employees = (prev.employees || []).map(function (e) {
-        return { id: e.id, name: e.name, alias: e.alias || '', role: e.role || '', memo: e.memo || '', part: e.part || '', sample: e.sample === true };
+        return { id: e.id, name: e.name, alias: e.alias || '', role: e.role || '', memo: e.memo || '', part: e.part || '', hireDate: e.hireDate || '', leaveAdjust: normalizeLeaveAdjust(e.leaveAdjust), leaveAdjustMemo: e.leaveAdjustMemo || '', sample: e.sample === true };
       });
       targetValue = clampTarget(prev.target);
       settings = normalizeSettings(prev.settings);
@@ -731,6 +744,13 @@
     var p = input || {};
     var name = trimStr(p.name).slice(0, MAX_NAME_LEN);
     if (!name) return { ok: false, error: '직원 이름을 입력하세요.' };
+    var hireDate = '';
+    if (p.hireDate !== undefined && trimStr(p.hireDate) !== '') {
+      hireDate = normalizeHireDate(p.hireDate);
+      if (!hireDate) return { ok: false, error: '입사일은 YYYY-MM-DD 형식의 날짜로 입력하세요.' };
+    }
+    var adj = parseLeaveAdjust(p.leaveAdjust);
+    if (!adj.ok) return { ok: false, error: '연차 보정은 숫자(0.5 단위, ±일)로 입력하세요.' };
     var emp = {
       id: newEmployeeId(record),
       name: name,
@@ -738,6 +758,9 @@
       role: trimStr(p.role).slice(0, MAX_ROLE_LEN),
       memo: trimStr(p.memo).slice(0, MAX_MEMO_LEN),
       part: trimStr(p.part).slice(0, 80),
+      hireDate: hireDate,
+      leaveAdjust: adj.value,
+      leaveAdjustMemo: trimStr(p.leaveAdjustMemo).slice(0, MAX_LEAVE_MEMO_LEN),
       sample: false
     };
     if (!Array.isArray(record.employees)) record.employees = [];
@@ -752,11 +775,25 @@
     if (!emp) return '직원을 찾을 수 없습니다.';
     var name = trimStr(p.name).slice(0, MAX_NAME_LEN);
     if (!name) return '직원 이름을 입력하세요.';
+    var nextHireDate = emp.hireDate || '';
+    if (p.hireDate !== undefined) {
+      nextHireDate = trimStr(p.hireDate) === '' ? '' : normalizeHireDate(p.hireDate);
+      if (trimStr(p.hireDate) !== '' && !nextHireDate) return '입사일은 YYYY-MM-DD 형식의 날짜로 입력하세요.';
+    }
+    var nextAdjust = normalizeLeaveAdjust(emp.leaveAdjust);
+    if (p.leaveAdjust !== undefined) {
+      var adj = parseLeaveAdjust(p.leaveAdjust);
+      if (!adj.ok) return '연차 보정은 숫자(0.5 단위, ±일)로 입력하세요.';
+      nextAdjust = adj.value;
+    }
     emp.name = name;
     emp.alias = trimStr(p.alias).slice(0, MAX_ALIAS_LEN);
     emp.role = trimStr(p.role).slice(0, MAX_ROLE_LEN);
     emp.memo = trimStr(p.memo).slice(0, MAX_MEMO_LEN);
     if (p.part !== undefined) emp.part = trimStr(p.part).slice(0, 80);
+    emp.hireDate = nextHireDate;
+    emp.leaveAdjust = nextAdjust;
+    if (p.leaveAdjustMemo !== undefined) emp.leaveAdjustMemo = trimStr(p.leaveAdjustMemo).slice(0, MAX_LEAVE_MEMO_LEN);
     emp.sample = false;
     return '';
   }
@@ -1064,6 +1101,194 @@
     var hours = 0;
     list.forEach(function (r) { hours += Number(r.hours) || 0; });
     return { count: list.length, hours: Math.round(hours * 100) / 100 };
+  }
+
+  /* ---------- 4-2) 입사일 기반 연차 자동 계산 · 직접 보정(±일) · 연간 사용량/잔여 ---------- */
+
+  function normalizeHireDate(value) {
+    var s = trimStr(value);
+    return (s && isValidDateStr(s)) ? s : '';
+  }
+
+  /* 연차 직접 보정값(±일) 파싱 — 빈칸 = 0, 0.5 단위 반올림, ±365일 범위 */
+  function parseLeaveAdjust(value) {
+    var s = trimStr(value);
+    if (!s) return { ok: true, value: 0 };
+    var n = Number(s.replace(/,/g, '.'));
+    if (!isFinite(n)) return { ok: false, value: 0 };
+    n = Math.round(n * 2) / 2;
+    if (n > MAX_LEAVE_ADJUST) n = MAX_LEAVE_ADJUST;
+    if (n < -MAX_LEAVE_ADJUST) n = -MAX_LEAVE_ADJUST;
+    return { ok: true, value: n === 0 ? 0 : n };
+  }
+
+  function normalizeLeaveAdjust(value) {
+    var r = parseLeaveAdjust(value);
+    return r.ok ? r.value : 0;
+  }
+
+  function formatAdjustDays(n) {
+    var v = normalizeLeaveAdjust(n);
+    if (v > 0) return '+' + formatDays(v);
+    return formatDays(v);
+  }
+
+  /* 입력칸(value)용 — 0이면 빈칸으로 두어 placeholder(0)가 보이게 */
+  function leaveAdjustInputValue(n) {
+    var v = normalizeLeaveAdjust(n);
+    return v === 0 ? '' : formatDays(v);
+  }
+
+  /* 'YYYY-MM-DD' 두 날짜의 만 개월 수 (floor) */
+  function wholeMonthsBetween(fromDate, toDate) {
+    if (!isValidDateStr(fromDate) || !isValidDateStr(toDate)) return 0;
+    var fy = Number(fromDate.slice(0, 4)), fm = Number(fromDate.slice(5, 7)), fd = Number(fromDate.slice(8, 10));
+    var ty = Number(toDate.slice(0, 4)), tm = Number(toDate.slice(5, 7)), td = Number(toDate.slice(8, 10));
+    var months = (ty - fy) * 12 + (tm - fm);
+    if (td < fd) months -= 1;
+    return months;
+  }
+
+  /* 보고 있는 연도의 연차 기준일 — 올해면 오늘, 과거/미래 연도면 그 해 12-31 */
+  function leaveRefDateForYear(year, todayStr) {
+    var y = String(year || '').slice(0, 4);
+    var today = String(todayStr || util.todayKST());
+    if (y === today.slice(0, 4)) return today;
+    return y + '-12-31';
+  }
+
+  /*
+   * 연차 부여 일수 — 노션 수식 그대로:
+   *   if(year(now()) == year(입사일), floor(dateBetween(now(), 입사일, "months")),
+   *      min(15 + floor((year(now()) - year(입사일) - 1) / 2), 25))
+   *  + 예외 직접 보정(leaveAdjust, ±일 · 0.5 단위)
+   */
+  function computeAnnualLeaveQuota(emp, refDate) {
+    var e = emp || {};
+    var hire = normalizeHireDate(e.hireDate);
+    var adjust = normalizeLeaveAdjust(e.leaveAdjust);
+    var ref = isValidDateStr(refDate) ? String(refDate) : util.todayKST();
+    var refYear = Number(ref.slice(0, 4));
+    if (!hire) {
+      var onlyTotal = Math.round(Math.max(0, adjust) * 2) / 2;
+      return { hasHireDate: false, hireDate: '', hireYear: null, refDate: ref, refYear: refYear, base: null, adjust: adjust, total: onlyTotal };
+    }
+    var hireYear = Number(hire.slice(0, 4));
+    var base;
+    if (refYear < hireYear) base = 0;
+    else if (refYear === hireYear) base = Math.max(0, wholeMonthsBetween(hire, ref));
+    else base = Math.min(ANNUAL_LEAVE_BASE + Math.floor((refYear - hireYear - 1) / 2), ANNUAL_LEAVE_MAX);
+    var total = Math.round(Math.max(0, base + adjust) * 2) / 2;
+    return { hasHireDate: true, hireDate: hire, hireYear: hireYear, refDate: ref, refYear: refYear, base: base, adjust: adjust, total: total };
+  }
+
+  /* 연간 사용량 — 보고 있는 연도(YYYY-*)의 해당 점포/공장 전체 월 데이터에서 연차(1일) + 반차(0.5일) 합산 */
+  function computeAnnualLeaveUsage(data, storeId, empOrId, year) {
+    var y = String(year || '').slice(0, 4);
+    if (!data || !data.months || !y) return 0;
+    var isObj = !!(empOrId && typeof empOrId === 'object');
+    var empId = isObj ? String(empOrId.id || '') : String(empOrId || '');
+    var empName = isObj ? trimStr(empOrId.name) : '';
+    var total = 0;
+    Object.keys(data.months).forEach(function (mk) {
+      if (String(mk).slice(0, 4) !== y) return;
+      var bucket = data.months[mk] || {};
+      var rec = bucket[storeId];
+      if (!rec) return;
+      var c = rec.cells && rec.cells[empId];
+      if (!c && empName && Array.isArray(rec.employees)) {
+        /* 월마다 직원 id가 새로 발급된 경우(명단을 새로 만든 달)에는 같은 이름의 직원으로 안전하게 연결 */
+        for (var i = 0; i < rec.employees.length; i++) {
+          if (trimStr(rec.employees[i].name) === empName) { c = rec.cells && rec.cells[rec.employees[i].id]; break; }
+        }
+      }
+      if (!c) return;
+      Object.keys(c).forEach(function (dayKey) {
+        var m = MARKS[normalizeCode(c[dayKey])];
+        if (m && m.annualHalf) total += m.annualHalf;
+      });
+    });
+    return Math.round(total * 10) / 10;
+  }
+
+  /* 부여 · 연간 사용 · 잔여 연차 한 묶음 */
+  function computeLeaveStatus(emp, data, storeId, year, todayStr) {
+    var y = String(year || '').slice(0, 4);
+    var refDate = leaveRefDateForYear(y, todayStr);
+    var quota = computeAnnualLeaveQuota(emp, refDate);
+    var usedYear = computeAnnualLeaveUsage(data, storeId, emp, y);
+    var remaining = Math.round((quota.total - usedYear) * 10) / 10;
+    return { quota: quota, usedYear: usedYear, remaining: remaining, over: remaining < 0, year: y, refDate: refDate, showLeave: quota.hasHireDate || quota.adjust !== 0 };
+  }
+
+  function leaveQuotaDetailText(quota) {
+    if (!quota.hasHireDate) {
+      return quota.adjust !== 0 ? ('보정 ' + formatAdjustDays(quota.adjust) + '일') : '입사일 미입력';
+    }
+    var text = '자동 ' + formatDays(quota.base);
+    if (quota.adjust > 0) text += ' + 보정 ' + formatDays(quota.adjust);
+    else if (quota.adjust < 0) text += ' − 보정 ' + formatDays(-quota.adjust);
+    return text;
+  }
+
+  function leaveStatusText(st) {
+    var q = st.quota;
+    var remain = st.remaining < 0 ? ('초과 ' + formatDays(-st.remaining) + '일') : ('잔여 ' + formatDays(st.remaining) + '일');
+    return '부여 ' + formatDays(q.total) + '일 (' + leaveQuotaDetailText(q) + ') · 사용 ' + formatDays(st.usedYear) + '일 · ' + remain;
+  }
+
+  function leaveTitleText(emp, st) {
+    var q = st.quota;
+    var bits = [];
+    if (q.hasHireDate) bits.push('입사일 ' + q.hireDate);
+    bits.push('기준일 ' + q.refDate);
+    bits.push('부여 ' + formatDays(q.total) + '일 (' + leaveQuotaDetailText(q) + ')');
+    bits.push('연간 사용 ' + formatDays(st.usedYear) + '일');
+    bits.push(st.remaining < 0 ? ('잔여 ' + formatDays(st.remaining) + '일 (초과)') : ('잔여 ' + formatDays(st.remaining) + '일'));
+    if (emp && emp.leaveAdjustMemo) bits.push('보정 메모: ' + emp.leaveAdjustMemo);
+    return bits.join(' · ');
+  }
+
+  /* 전체 표 우측 요약 열 — 입사일(또는 보정)이 있는 직원만 연차 잔여/초과 표시 */
+  function tableLeaveSummaryHtml(emp, st) {
+    var over = st.remaining < 0;
+    var label = over
+      ? ('연차 초과 ' + formatDays(-st.remaining) + '일')
+      : ('연차 ' + formatDays(st.remaining) + ' / ' + formatDays(st.quota.total) + '일');
+    return '<div class="sched-sum-sub sched-sum-leave' + (over ? ' is-over' : '') + '" data-sched-row="leave"' +
+      ' data-leave-remaining="' + esc(formatDays(st.remaining)) + '" data-leave-total="' + esc(formatDays(st.quota.total)) + '" data-leave-used="' + esc(formatDays(st.usedYear)) + '"' +
+      ' title="' + esc(leaveTitleText(emp, st)) + '">' + esc(label) + '</div>';
+  }
+
+  /* 월간 캘린더 하단 누적 요약 칩 — 인쇄(본문 달력 칸)에는 나오지 않게 sched-no-print */
+  function calendarLeaveChipHtml(emp, st) {
+    var over = st.remaining < 0;
+    var label = over
+      ? ('연차 초과 ' + formatDays(-st.remaining) + '일')
+      : ('연차 잔여 ' + formatDays(st.remaining) + '일');
+    return '<span class="sched-cal-leave sched-no-print' + (over ? ' is-over' : '') + '" data-cal-leave-emp="' + esc(emp.id) + '" title="' + esc(leaveTitleText(emp, st)) + '">' + esc(label) + '</span>';
+  }
+
+  function calendarLeaveChipFor(emp, data, storeId, year, todayStr) {
+    var st = computeLeaveStatus(emp, data, storeId, year, todayStr);
+    if (!st.showLeave) return '';
+    return calendarLeaveChipHtml(emp, st);
+  }
+
+  /* 직원 관리 모달 행 아래 실시간 요약 한 줄 */
+  function empLeaveStatusLineHtml(emp, st) {
+    if (!st.quota.hasHireDate && st.quota.adjust === 0) {
+      return '<span class="sched-em-leave-title">연차</span> 입사일을 입력하면 자동 계산됩니다 · 사용 ' + esc(formatDays(st.usedYear)) + '일';
+    }
+    return '<span class="sched-em-leave-title">연차</span> ' + esc(leaveStatusText(st)) +
+      (emp && emp.leaveAdjustMemo ? ' <span class="sched-em-leave-memo">메모: ' + esc(emp.leaveAdjustMemo) + '</span>' : '');
+  }
+
+  function empLeaveSummaryHtml(emp, st) {
+    var over = st.remaining < 0;
+    return '<div class="sched-em-leave-summary' + (over ? ' is-over' : '') + '" data-em-leave-summary="' + esc(emp.id) + '">' +
+      empLeaveStatusLineHtml(emp, st) +
+    '</div>';
   }
 
   /* ---------- 5) 계산 (요약 · 일별 인원 · 상태 · CSV) ---------- */
@@ -1750,6 +1975,8 @@
       '<label class="sched-add-field sched-add-alias"><span>표시 이름 <small>달력용·선택</small></span><input id="sched-new-alias" data-new-field="alias" type="text" maxlength="' + MAX_ALIAS_LEN + '" placeholder="예: 서연, A" autocomplete="off"' + dis + '></label>' +
       '<label class="sched-add-field"><span>직책 <small>선택</small></span><input id="sched-new-role" data-new-field="role" type="text" maxlength="' + MAX_ROLE_LEN + '" placeholder="예: 매니저, 파트" autocomplete="off"' + dis + '></label>' +
       partField +
+      '<label class="sched-add-field"><span>입사일 <small>선택 · 연차 자동</small></span><input id="sched-new-hire" data-new-field="hireDate" type="date" aria-label="입사일 (선택)"' + dis + '></label>' +
+      '<label class="sched-add-field"><span>연차 보정 <small>±일</small></span><input id="sched-new-adjust" data-new-field="leaveAdjust" type="number" step="0.5" inputmode="decimal" min="-' + MAX_LEAVE_ADJUST + '" max="' + MAX_LEAVE_ADJUST + '" placeholder="0" aria-label="연차 보정 (일)"' + dis + '></label>' +
       '<label class="sched-add-field sched-add-memo"><span>메모 <small>선택</small></span><input id="sched-new-memo" data-new-field="memo" type="text" maxlength="' + MAX_MEMO_LEN + '" placeholder="예: 오전 근무" autocomplete="off"' + dis + '></label>' +
       '<button type="button" class="btn btn-primary btn-sm sched-add-btn" data-action="emp-add"' + dis + '>+ 직원 추가</button>' +
     '</div>';
@@ -1766,6 +1993,9 @@
         '<input class="sched-emp-input" data-emp-field="alias" type="text" maxlength="' + MAX_ALIAS_LEN + '" value="' + esc(emp.alias || '') + '" placeholder="표시 이름(달력용·선택)" aria-label="표시 이름">' +
         '<input class="sched-emp-input" data-emp-field="role" type="text" maxlength="' + MAX_ROLE_LEN + '" value="' + esc(emp.role || '') + '" placeholder="직책(선택)" aria-label="직책">' +
         partField +
+        '<input class="sched-emp-input" data-emp-field="hireDate" type="date" value="' + esc(emp.hireDate || '') + '" aria-label="입사일 (선택)" title="입사일 (선택) — 입력하면 연차 자동 계산">' +
+        '<input class="sched-emp-input" data-emp-field="leaveAdjust" type="number" step="0.5" inputmode="decimal" min="-' + MAX_LEAVE_ADJUST + '" max="' + MAX_LEAVE_ADJUST + '" value="' + esc(leaveAdjustInputValue(emp.leaveAdjust)) + '" placeholder="연차 보정(±일)" aria-label="연차 보정 (일)">' +
+        '<input class="sched-emp-input" data-emp-field="leaveAdjustMemo" type="text" maxlength="' + MAX_LEAVE_MEMO_LEN + '" value="' + esc(emp.leaveAdjustMemo || '') + '" placeholder="보정 메모(선택)" aria-label="연차 보정 메모">' +
         '<input class="sched-emp-input" data-emp-field="memo" type="text" maxlength="' + MAX_MEMO_LEN + '" value="' + esc(emp.memo || '') + '" placeholder="메모(선택)" aria-label="메모">' +
         '<div class="sched-emp-edit-actions">' +
           '<button type="button" class="btn btn-sm btn-primary" data-action="emp-save" data-emp="' + esc(emp.id) + '">저장</button>' +
@@ -1781,6 +2011,8 @@
     }
     if (emp.role) sub.push(emp.role);
     if (emp.alias && emp.alias !== emp.name) sub.push('달력 ' + emp.alias);
+    if (emp.hireDate) sub.push('입사일 ' + emp.hireDate);
+    if (normalizeLeaveAdjust(emp.leaveAdjust) !== 0) sub.push('연차 보정 ' + formatAdjustDays(emp.leaveAdjust) + '일');
     if (emp.memo) sub.push(emp.memo);
     return '<div class="sched-emp-wrap">' +
       '<div class="sched-emp-main">' +
@@ -1808,6 +2040,9 @@
     var factory = isFactoryTarget(targetDef);
     var partFilter = factory ? normalizePartFilter(targetDef, o.partFilter) : '';
     var multiPart = factory && visibleParts(targetDef).length > 1;
+    var leaveData = o.data || null;
+    var leaveStoreId = o.storeId || (targetDef && targetDef.id) || '';
+    var leaveYear = String(monthKey || '').slice(0, 4);
 
     var head = '<thead><tr>' +
       '<th scope="col" class="sched-emp-th">직원</th>';
@@ -1840,19 +2075,24 @@
         '</td>';
       }
       var sumCls = s.state === 'over' ? 'badge badge-danger' : (s.state === 'under' ? 'badge badge-warn' : 'badge badge-ok');
+      var sumSubHtml = '<div class="sched-sum-sub">연차·반차 ' + formatDays(s.annualHalf) + '</div>';
+      if (leaveData) {
+        var leaveSt = computeLeaveStatus(emp, leaveData, leaveStoreId, leaveYear, todayStr);
+        if (leaveSt.showLeave) sumSubHtml = tableLeaveSummaryHtml(emp, leaveSt);
+      }
       row += '<td class="sched-sum-cell">' +
         '<div class="sched-sum-main">' +
           '<strong class="sched-sum-count is-' + s.state + '" data-sched-row="off">' + s.off + ' / ' + s.target + '</strong>' +
           '<span class="' + sumCls + ' sched-sum-badge" data-sched-row="badge">' + esc(s.label) + '</span>' +
         '</div>' +
-        '<div class="sched-sum-sub">연차·반차 ' + formatDays(s.annualHalf) + '</div>' +
+        sumSubHtml +
       '</td></tr>';
       return row;
     }
 
     var body = '<tbody>';
     if (!employees.length) {
-      body += '<tr class="sched-empty-row"><td class="sched-empty-cell" colspan="' + (days + 2) + '">아직 등록된 직원이 없습니다. 위 입력칸에서 직원을 추가해 주세요.</td></tr>';
+      body += '<tr class="sched-empty-row"><td class="sched-empty-cell" colspan="' + (days + 2) + '">' + esc(EMPTY_TABLE_MESSAGE) + '</td></tr>';
     } else if (factory) {
       /* 공장: 직원을 소속 파트별 그룹 행으로 묶어 표시 */
       var allGroups = groupEmployeesByPart(record, targetDef);
@@ -1870,7 +2110,7 @@
         }
       });
       if (!shown && !partFilter) {
-        body += '<tr class="sched-empty-row"><td class="sched-empty-cell" colspan="' + (days + 2) + '">아직 등록된 직원이 없습니다. 위 입력칸에서 직원을 추가해 주세요.</td></tr>';
+        body += '<tr class="sched-empty-row"><td class="sched-empty-cell" colspan="' + (days + 2) + '">' + esc(EMPTY_TABLE_MESSAGE) + '</td></tr>';
       }
     } else {
       employees.forEach(function (emp) { body += empRowHtml(emp); });
@@ -2054,17 +2294,23 @@
     }
     body += '</tbody>';
 
+    var leaveData = (state && state.data) || null;
+    var leaveStoreId = (targetDef && targetDef.id) || '';
+    var leaveYear = String(monthKey).slice(0, 4);
+    var calEmployees = record.employees || [];
+    var totalsListHtml = calEmployees.length
+      ? calEmployees.map(function (emp) {
+          var s = computeRowSummary(record, emp.id);
+          var over = s.off > target;
+          return '<span class="sched-cal-total' + (over ? ' is-over' : '') + '" data-cal-total-emp="' + esc(emp.id) + '">' +
+            '<span class="sched-cal-total-name">' + esc(displayName(emp)) + '</span> <b>' + s.off + '/' + s.target + '</b>' +
+            calendarLeaveChipFor(emp, leaveData, leaveStoreId, leaveYear, todayStr2) +
+          '</span>';
+        }).join('')
+      : '<span class="sched-cal-empty" data-cal-empty-roster>' + esc(EMPTY_ROSTER_MESSAGE) + '</span>';
     var totalsHtml = '<div class="sched-cal-totals">' +
       '<span class="sched-cal-totals-label">휴무 누적</span>' +
-      '<span class="sched-cal-totals-list">' +
-      (record.employees || []).map(function (emp) {
-        var s = computeRowSummary(record, emp.id);
-        var over = s.off > target;
-        return '<span class="sched-cal-total' + (over ? ' is-over' : '') + '" data-cal-total-emp="' + esc(emp.id) + '">' +
-          '<span class="sched-cal-total-name">' + esc(displayName(emp)) + '</span> <b>' + s.off + '/' + s.target + '</b>' +
-        '</span>';
-      }).join('') +
-      '</span>' +
+      '<span class="sched-cal-totals-list">' + totalsListHtml + '</span>' +
       '<button type="button" class="btn btn-sm sched-cal-emp-manage sched-no-print" data-action="emp-manage">직원 관리</button>' +
     '</div>';
 
@@ -2186,9 +2432,13 @@
     /* 파트별 휴무 누적 요약 */
     var groups = groupEmployeesByPart(record, targetDef);
     var multi = visibleParts(targetDef).length > 1;
+    var leaveDataF = (state && state.data) || null;
+    var leaveStoreIdF = (targetDef && targetDef.id) || '';
+    var leaveYearF = String(monthKey).slice(0, 4);
     var totals = '<div class="sched-cal-totals sched-fcal-totals">' +
       '<span class="sched-cal-totals-label">파트별 휴무 누적</span>' +
       '<span class="sched-cal-totals-list">' +
+      ((record.employees || []).length ? '' : '<span class="sched-cal-empty" data-cal-empty-roster>' + esc(EMPTY_ROSTER_MESSAGE) + '</span>') +
       groups.map(function (g) {
         if (partFilter && g.partId !== partFilter) return '';
         if (!g.employees.length) return '';
@@ -2197,6 +2447,7 @@
           var over = s.off > target;
           return '<span class="sched-cal-total' + (over ? ' is-over' : '') + '" data-cal-total-emp="' + esc(emp.id) + '">' +
             '<span class="sched-cal-total-name">' + esc(displayName(emp)) + '</span> <b>' + s.off + '/' + s.target + '</b>' +
+            calendarLeaveChipFor(emp, leaveDataF, leaveStoreIdF, leaveYearF, todayStr2) +
           '</span>';
         }).join('');
         if (multi) {
@@ -2343,7 +2594,7 @@
         return dayModalChipHtml(emp, cellValue(record, emp.id, day), locked, st.splitPos && isPos(record, emp.id, day));
       }).join('');
     }
-    if (!chips) chips = '<p class="sched-dm-empty">등록된 직원이 없습니다. 달력 아래 <strong>직원 관리</strong>에서 먼저 직원을 추가해 주세요.</p>';
+    if (!chips) chips = '<p class="sched-dm-empty">' + esc(EMPTY_DAY_MODAL_MESSAGE) + '</p>';
     var lockedNotice = locked
       ? '<div class="sched-dm-locked" data-day-modal-locked role="status">제출 완료된 스케줄입니다. 읽기 전용으로 조회만 할 수 있습니다. (수정으로 되돌리면 편집할 수 있습니다.)</div>'
       : '';
@@ -2382,10 +2633,12 @@
 
   /* ---- 직원 명단 관리 모달 (달력 화면에서 이름·표시 이름·직책 추가/수정/삭제) ---- */
 
-  function empModalInputHtml(empId, field, label, value, maxLen, placeholder, extra) {
+  function empModalInputHtml(empId, field, label, value, maxLen, placeholder, extra, inputType) {
     var attrs = extra ? ' ' + extra : '';
+    var type = inputType || 'text';
+    var maxAttr = maxLen ? ' maxlength="' + maxLen + '"' : '';
     return '<label class="sched-em-field"><span>' + label + '</span>' +
-      '<input type="text" data-em-emp="' + esc(empId) + '" data-em-field="' + field + '" maxlength="' + maxLen + '" value="' + esc(value || '') + '"' + (placeholder ? ' placeholder="' + esc(placeholder) + '"' : '') + ' autocomplete="off"' + attrs + '>' +
+      '<input type="' + type + '" data-em-emp="' + esc(empId) + '" data-em-field="' + field + '"' + maxAttr + ' value="' + esc(value || '') + '"' + (placeholder ? ' placeholder="' + esc(placeholder) + '"' : '') + ' autocomplete="off"' + attrs + '>' +
     '</label>';
   }
 
@@ -2395,21 +2648,30 @@
     var dis = locked ? ' disabled' : '';
     var factory = isFactoryTarget(targetDef);
     var employees = record.employees || [];
+    var leaveData = (state && state.data) || null;
+    var leaveStoreId = (targetDef && targetDef.id) || '';
+    var leaveYear = String(monthKey || '').slice(0, 4);
+    var todayStr = util.todayKST();
     var rows = employees.map(function (emp) {
       var eid = esc(emp.id);
       var partField = factory
         ? '<label class="sched-em-field"><span>소속 파트</span><select data-em-emp="' + eid + '" data-em-field="part" aria-label="' + esc(emp.name + ' 소속 파트') + '"' + dis + '>' + partSelectOptions(targetDef, emp.part) + '</select></label>'
         : '';
+      var leaveSt = computeLeaveStatus(emp, leaveData, leaveStoreId, leaveYear, todayStr);
       return '<div class="sched-em-row" data-em-row="' + eid + '">' +
         empModalInputHtml(emp.id, 'name', '이름', emp.name, MAX_NAME_LEN, '이름', 'aria-label="' + esc(emp.name + ' 이름') + '"' + dis) +
         empModalInputHtml(emp.id, 'alias', '표시 이름 <small>달력용</small>', emp.alias, MAX_ALIAS_LEN, '예: 서연, A', 'aria-label="' + esc(emp.name + ' 표시 이름') + '"' + dis) +
         empModalInputHtml(emp.id, 'role', '직책 <small>선택</small>', emp.role, MAX_ROLE_LEN, '예: 파트', 'aria-label="' + esc(emp.name + ' 직책') + '"' + dis) +
         partField +
+        empModalInputHtml(emp.id, 'hireDate', '입사일 <small>선택</small>', emp.hireDate || '', 0, '', 'aria-label="' + esc(emp.name + ' 입사일') + '"' + dis, 'date') +
+        empModalInputHtml(emp.id, 'leaveAdjust', '연차 보정 <small>±일 · 0.5 단위</small>', leaveAdjustInputValue(emp.leaveAdjust), 0, '0', 'step="0.5" inputmode="decimal" min="-' + MAX_LEAVE_ADJUST + '" max="' + MAX_LEAVE_ADJUST + '" aria-label="' + esc(emp.name + ' 연차 보정 (일)') + '"' + dis, 'number') +
+        empModalInputHtml(emp.id, 'leaveAdjustMemo', '보정 메모 <small>선택</small>', emp.leaveAdjustMemo || '', MAX_LEAVE_MEMO_LEN, '예: 전년 이월', 'aria-label="' + esc(emp.name + ' 연차 보정 메모') + '"' + dis) +
         empModalInputHtml(emp.id, 'memo', '메모 <small>선택</small>', emp.memo, MAX_MEMO_LEN, '예: 오전 근무', 'aria-label="' + esc(emp.name + ' 메모') + '"' + dis) +
         '<div class="sched-em-row-actions">' +
           '<button type="button" class="btn btn-sm btn-primary" data-action="em-save" data-emp="' + eid + '"' + dis + '>저장</button>' +
           '<button type="button" class="btn btn-sm btn-ghost sched-em-del" data-action="em-del" data-emp="' + eid + '"' + dis + '>삭제</button>' +
         '</div>' +
+        empLeaveSummaryHtml(emp, leaveSt) +
       '</div>';
     }).join('');
     if (!rows) rows = '<p class="sched-em-empty">등록된 직원이 없습니다. 위에서 첫 직원을 추가해 주세요.</p>';
@@ -2420,7 +2682,7 @@
       '<div class="sched-em-card" role="dialog" aria-modal="true" aria-labelledby="sched-em-title" data-emp-modal>' +
         '<div class="sched-em-head">' +
           '<strong class="sched-em-title" id="sched-em-title">직원 명단 관리</strong>' +
-          '<span class="sched-em-sub">' + esc(targetDef ? targetDef.name : '') + (factory ? ' · 이름 · 표시 이름(별칭) · 소속 파트' : ' · 이름 · 표시 이름(별칭) · 직책') + '</span>' +
+          '<span class="sched-em-sub">' + esc(targetDef ? targetDef.name : '') + (factory ? ' · 이름 · 표시 이름(별칭) · 소속 파트 · 입사일' : ' · 이름 · 표시 이름(별칭) · 직책') + '</span>' +
           '<button type="button" class="icon-btn sched-dm-close" data-action="em-close" aria-label="닫기" title="닫기">✕</button>' +
         '</div>' +
         '<div class="sched-em-body" data-emp-modal-scroll>' +
@@ -2431,6 +2693,9 @@
               '<label class="sched-em-field"><span>표시 이름 <small>달력용·선택</small></span><input type="text" data-em-new="alias" maxlength="' + MAX_ALIAS_LEN + '" placeholder="예: 서연, A" autocomplete="off"' + dis + '></label>' +
               '<label class="sched-em-field"><span>직책 <small>선택</small></span><input type="text" data-em-new="role" maxlength="' + MAX_ROLE_LEN + '" placeholder="예: 매니저, 파트" autocomplete="off"' + dis + '></label>' +
               addPartField +
+              '<label class="sched-em-field"><span>입사일 <small>선택 · 입력하면 연차 자동 계산</small></span><input type="date" data-em-new="hireDate" aria-label="입사일 (선택)"' + dis + '></label>' +
+              '<label class="sched-em-field"><span>연차 보정 <small>±일 · 0.5 단위 · 선택</small></span><input type="number" data-em-new="leaveAdjust" step="0.5" inputmode="decimal" min="-' + MAX_LEAVE_ADJUST + '" max="' + MAX_LEAVE_ADJUST + '" placeholder="0" aria-label="연차 보정 (일)"' + dis + '></label>' +
+              '<label class="sched-em-field"><span>보정 메모 <small>선택</small></span><input type="text" data-em-new="leaveAdjustMemo" maxlength="' + MAX_LEAVE_MEMO_LEN + '" placeholder="예: 전년 이월" autocomplete="off" aria-label="연차 보정 메모"' + dis + '></label>' +
               '<label class="sched-em-field"><span>메모 <small>선택</small></span><input type="text" data-em-new="memo" maxlength="' + MAX_MEMO_LEN + '" placeholder="예: 오전 근무" autocomplete="off"' + dis + '></label>' +
             '</div>' +
             '<button type="button" class="btn btn-sm btn-primary sched-em-add-btn" data-action="em-add"' + dis + '>+ 직원 추가</button>' +
@@ -2701,6 +2966,7 @@
           /* 공장은 미들 사용 / 포스 담당자 표시 설정 없음 — 매장 화면과 명확히 구분되는 초심플 달력 */
           (factory ? '' : settingsHtml(record, locked)) +
           '<div class="ws-toolbar-group sched-actions">' +
+            '<button type="button" class="btn btn-sm sched-top-emp-btn" data-action="emp-manage" data-emp-manage-top title="직원 추가 · 입사일 · 연차 보정 관리">직원 관리</button>' +
             '<button type="button" class="btn btn-sm" data-action="csv">↓ CSV(엑셀)</button>' +
             '<button type="button" class="btn btn-sm" data-action="print" data-print-mode="calendar" title="A4 가로 한 장 월간 캘린더로 인쇄">' + (factory ? '인쇄 (휴무 달력)' : '인쇄 (월간 캘린더)') + '</button>' +
             '<button type="button" class="btn btn-sm" data-action="print-matrix" title="월간 표를 가로 A4로 인쇄">표 인쇄</button>' +
@@ -2744,7 +3010,7 @@
         '<section class="card sched-table-card">' +
           '<div class="sched-print-head"><strong>' + esc(targetDef.name) + '</strong> · ' + esc(util.formatMonthTitle(monthKey)) + (factory ? ' 파트별 휴무표' : ' 스케줄') + ' <span>월 기준 휴무 ' + clampTarget(record.target) + '회 · ' + esc(st.label) + '</span></div>' +
           '<div class="sched-table-scroll">' +
-            tableHtml(record, monthKey, { locked: locked, todayStr: todayStr, editingEmpId: state.editingEmpId, storeName: targetDef.name, targetDef: targetDef, partFilter: state && state.partFilter }) +
+            tableHtml(record, monthKey, { locked: locked, todayStr: todayStr, editingEmpId: state.editingEmpId, storeName: targetDef.name, targetDef: targetDef, partFilter: state && state.partFilter, data: state && state.data, storeId: state && state.storeId }) +
           '</div>' +
           '<p class="hint sched-legend sched-no-print">' + matrixLegend + '</p>' +
         '</section>' +
@@ -2860,6 +3126,7 @@
 
     function render() {
       setPrintMode();
+      state.data = data;
       if (useFb && state.locked) {
         container.innerHTML = loginRequiredHtml(state);
         return;
@@ -2924,6 +3191,8 @@
         alias: fieldValue('[data-new-field="alias"]'),
         role: fieldValue('[data-new-field="role"]'),
         memo: fieldValue('[data-new-field="memo"]'),
+        hireDate: fieldValue('[data-new-field="hireDate"]'),
+        leaveAdjust: fieldValue('[data-new-field="leaveAdjust"]'),
         part: isFactoryTarget(td) ? fieldValue('[data-new-field="part"]') : undefined
       });
       if (!res.ok) { util.toast(res.error, 'error'); return; }
@@ -2945,6 +3214,9 @@
         alias: fieldValue('[data-emp-field="alias"]'),
         role: fieldValue('[data-emp-field="role"]'),
         memo: fieldValue('[data-emp-field="memo"]'),
+        hireDate: fieldValue('[data-emp-field="hireDate"]'),
+        leaveAdjust: fieldValue('[data-emp-field="leaveAdjust"]'),
+        leaveAdjustMemo: fieldValue('[data-emp-field="leaveAdjustMemo"]'),
         part: isFactoryTarget(td) ? fieldValue('[data-emp-field="part"]') : undefined
       });
       if (err) { util.toast(err, 'error'); return; }
@@ -3118,6 +3390,9 @@
         alias: fieldValue('[data-em-new="alias"]'),
         role: fieldValue('[data-em-new="role"]'),
         memo: fieldValue('[data-em-new="memo"]'),
+        hireDate: fieldValue('[data-em-new="hireDate"]'),
+        leaveAdjust: fieldValue('[data-em-new="leaveAdjust"]'),
+        leaveAdjustMemo: fieldValue('[data-em-new="leaveAdjustMemo"]'),
         part: isFactoryTarget(td) ? fieldValue('[data-em-new="part"]') : undefined
       });
       if (!res.ok) { util.toast(res.error, 'error'); return; }
@@ -3135,6 +3410,9 @@
         alias: empModalField(empId, 'alias'),
         role: empModalField(empId, 'role'),
         memo: empModalField(empId, 'memo'),
+        hireDate: empModalField(empId, 'hireDate'),
+        leaveAdjust: empModalField(empId, 'leaveAdjust'),
+        leaveAdjustMemo: empModalField(empId, 'leaveAdjustMemo'),
         part: isFactoryTarget(td) ? empModalField(empId, 'part') : undefined
       });
       if (err) { util.toast(err, 'error'); return; }
@@ -3586,6 +3864,28 @@
       }
     }
 
+    /* 직원 관리 모달에서 입사일 · 연차 보정을 입력하는 동안 그 행의 연차 요약을 바로 갱신 (저장 전 미리보기) */
+    function refreshEmpLeavePreview(empId) {
+      var rec = currentRecord();
+      if (!rec) return;
+      var emp = null;
+      (rec.employees || []).forEach(function (e) { if (e.id === empId) emp = e; });
+      if (!emp) return;
+      var host = null;
+      try { host = container.querySelector('[data-em-leave-summary="' + empId + '"]'); } catch (e1) { host = null; }
+      if (!host) return;
+      var probe = {
+        id: emp.id,
+        name: emp.name,
+        hireDate: fieldValue('[data-em-emp="' + empId + '"][data-em-field="hireDate"]'),
+        leaveAdjust: fieldValue('[data-em-emp="' + empId + '"][data-em-field="leaveAdjust"]'),
+        leaveAdjustMemo: fieldValue('[data-em-emp="' + empId + '"][data-em-field="leaveAdjustMemo"]')
+      };
+      var st = computeLeaveStatus(probe, state.data || null, state.storeId, String(state.month || '').slice(0, 4), util.todayKST());
+      host.innerHTML = empLeaveStatusLineHtml(probe, st);
+      host.className = 'sched-em-leave-summary' + (st.remaining < 0 ? ' is-over' : '');
+    }
+
     /* 모달 날짜 메모 한글 입력 등 실시간 자동 저장 (재렌더 없이 레코드·localStorage만 갱신) */
     function handleInput(e) {
       var t = e && e.target ? e.target : null;
@@ -3597,6 +3897,15 @@
         if (!rec || rec.status === 'submitted' || !state.modalDay) return;
         setDayNote(rec, state.modalDay, t.value);
         saveRecord(rec);
+        return;
+      }
+      var isEmLeave = false;
+      try {
+        isEmLeave = t.matches('[data-em-field="hireDate"]') || t.matches('[data-em-field="leaveAdjust"]') || t.matches('[data-em-field="leaveAdjustMemo"]');
+      } catch (errEmLeave) { isEmLeave = false; }
+      if (isEmLeave && state.empModal) {
+        var emId = t.getAttribute ? String(t.getAttribute('data-em-emp') || '') : '';
+        if (emId) refreshEmpLeavePreview(emId);
       }
     }
 
@@ -3790,6 +4099,29 @@
       LOGIN_LABEL: LOGIN_LABEL,
       LOGIN_REQUIRED_MESSAGE: LOGIN_REQUIRED_MESSAGE,
       EMPTY_ROSTER_HINT: EMPTY_ROSTER_HINT,
+      EMPTY_ROSTER_MESSAGE: EMPTY_ROSTER_MESSAGE,
+      EMPTY_TABLE_MESSAGE: EMPTY_TABLE_MESSAGE,
+      EMPTY_DAY_MODAL_MESSAGE: EMPTY_DAY_MODAL_MESSAGE,
+      MAX_LEAVE_MEMO_LEN: MAX_LEAVE_MEMO_LEN,
+      MAX_LEAVE_ADJUST: MAX_LEAVE_ADJUST,
+      ANNUAL_LEAVE_BASE: ANNUAL_LEAVE_BASE,
+      ANNUAL_LEAVE_MAX: ANNUAL_LEAVE_MAX,
+      normalizeHireDate: normalizeHireDate,
+      parseLeaveAdjust: parseLeaveAdjust,
+      normalizeLeaveAdjust: normalizeLeaveAdjust,
+      formatAdjustDays: formatAdjustDays,
+      leaveAdjustInputValue: leaveAdjustInputValue,
+      wholeMonthsBetween: wholeMonthsBetween,
+      leaveRefDateForYear: leaveRefDateForYear,
+      computeAnnualLeaveQuota: computeAnnualLeaveQuota,
+      computeAnnualLeaveUsage: computeAnnualLeaveUsage,
+      computeLeaveStatus: computeLeaveStatus,
+      leaveQuotaDetailText: leaveQuotaDetailText,
+      leaveStatusText: leaveStatusText,
+      leaveTitleText: leaveTitleText,
+      tableLeaveSummaryHtml: tableLeaveSummaryHtml,
+      calendarLeaveChipHtml: calendarLeaveChipHtml,
+      empLeaveSummaryHtml: empLeaveSummaryHtml,
       firebaseAvailable: firebaseAvailable,
       isPermissionDenied: isPermissionDenied,
       canWriteOvertimeRole: canWriteOvertimeRole,
