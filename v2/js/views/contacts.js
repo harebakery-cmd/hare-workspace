@@ -911,11 +911,12 @@
       '</div>';
   }
 
-  function docModalHtml(store, entry, editingId, pendingImage) {
+  function docModalHtml(store, entry, editingId, pendingImage, draft) {
     var doc = editingId ? findDoc(entry, editingId) : null;
-    var title = doc ? doc.title : '';
-    var memo = doc ? doc.memo : '';
-    var url = doc ? doc.url : '';
+    var d = isObject(draft) ? draft : {};
+    var title = d.title !== undefined ? d.title : (doc ? doc.title : '');
+    var memo = d.memo !== undefined ? d.memo : (doc ? doc.memo : '');
+    var url = d.url !== undefined ? d.url : (doc ? doc.url : '');
     var image = pendingImage || (doc ? doc.image : '');
     return '' +
       '<div class="contacts-modal-backdrop" data-contacts-doc-modal data-action="modal-backdrop">' +
@@ -1146,6 +1147,7 @@
       staffModal: false,
       staffEditingId: '',
       pendingImage: '',
+      docDraft: null,
       error: ''
     };
 
@@ -1227,7 +1229,7 @@
         else state.actionStaffId = '';
       }
       if (state.infoModal) html += infoModalHtml(store, entry);
-      if (state.docModal) html += docModalHtml(store, entry, state.docEditingId, state.pendingImage);
+      if (state.docModal) html += docModalHtml(store, entry, state.docEditingId, state.pendingImage, state.docDraft);
       if (state.staffModal) html += staffModalHtml(store, entry, state.staffEditingId);
       return html;
     }
@@ -1343,6 +1345,7 @@
       state.docModal = false;
       state.docEditingId = '';
       state.pendingImage = '';
+      state.docDraft = null;
       render();
       util.toast('서류를 저장했습니다.');
     }
@@ -1390,6 +1393,12 @@
         if (err || !dataUrl) { util.toast(err || '이미지를 읽지 못했습니다.', 'error'); return; }
         if (!isSafeImageData(dataUrl)) { util.toast('이미지가 너무 큽니다. 더 작은 사진으로 다시 시도해 주세요.', 'error'); return; }
         state.pendingImage = dataUrl;
+        /* 이미지 미리보기를 그리느라 다시 그려도 입력 중이던 제목·메모·링크는 유지합니다. */
+        state.docDraft = {
+          title: fieldValue('[data-doc-field="title"]'),
+          memo: fieldValue('[data-doc-field="memo"]'),
+          url: fieldValue('[data-doc-field="url"]')
+        };
         render();
         util.toast('이미지 미리보기를 준비했습니다. 저장을 눌러 주세요.');
       });
@@ -1458,6 +1467,7 @@
         state.docModal = true;
         state.docEditingId = '';
         state.pendingImage = '';
+        state.docDraft = null;
         render();
         return;
       }
@@ -1466,6 +1476,7 @@
         state.docModal = true;
         state.docEditingId = btn.getAttribute('data-doc') || '';
         state.pendingImage = '';
+        state.docDraft = null;
         render();
         return;
       }
@@ -1473,6 +1484,7 @@
         state.docModal = false;
         state.docEditingId = '';
         state.pendingImage = '';
+        state.docDraft = null;
         render();
         return;
       }
