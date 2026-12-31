@@ -1241,6 +1241,20 @@
           '<div class="contacts-body" data-contacts-body>' + bodyHtml() + '</div>' +
           modalsHtml() +
         '</div>';
+      focusModal();
+    }
+
+    /* 팝업이 열려 있으면 닫기 버튼으로 초점을 옮겨 Esc·스크린리더가 바로 동작하게 합니다. */
+    function focusModal() {
+      if (!hasModal()) return;
+      try {
+        var el = container.querySelector('[data-action="action-close"], [data-action="info-cancel"], [data-action="doc-cancel"], [data-action="staff-cancel"]');
+        if (el && typeof el.focus === 'function') el.focus();
+      } catch (e) { /* ignore */ }
+    }
+
+    function hasModal() {
+      return !!(state.actionStaffId || state.infoModal || state.docModal || state.staffModal);
     }
 
     /* 검색 입력은 결과 영역만 다시 그려 포커스를 유지합니다. */
@@ -1546,7 +1560,7 @@
     function handleKeydown(e) {
       var key = e && e.key;
       if (key === 'Escape') {
-        if (state.actionStaffId || state.infoModal || state.docModal || state.staffModal) {
+        if (hasModal()) {
           if (e.preventDefault) e.preventDefault();
           closeModals();
           render();
@@ -1563,6 +1577,15 @@
       }
     }
 
+    /* Esc 는 초점이 화면 밖에 있어도(모달을 누른 뒤 등) 닫히도록 문서 전체에서 받습니다. */
+    function handleDocumentKeydown(e) {
+      if (!e || e.key !== 'Escape') return;
+      if (!hasModal()) return;
+      if (e.preventDefault) e.preventDefault();
+      closeModals();
+      render();
+    }
+
     var offAuth = (WS.auth && WS.auth.subscribe) ? WS.auth.subscribe(function (account) {
       state.account = account || null;
       if (state.infoModal || state.docModal || state.staffModal) return; /* 입력 중 보호 */
@@ -1573,10 +1596,12 @@
     container.addEventListener('input', handleInput);
     container.addEventListener('change', handleChange);
     container.addEventListener('keydown', handleKeydown);
+    try { if (typeof document !== 'undefined' && document && document.addEventListener) document.addEventListener('keydown', handleDocumentKeydown); } catch (e0) { /* ignore */ }
     render();
 
     return function cleanup() {
       try { if (offAuth) offAuth(); } catch (e) { /* ignore */ }
+      try { if (typeof document !== 'undefined' && document && document.removeEventListener) document.removeEventListener('keydown', handleDocumentKeydown); } catch (e0) { /* ignore */ }
       container.removeEventListener('click', handleClick);
       container.removeEventListener('input', handleInput);
       container.removeEventListener('change', handleChange);
