@@ -164,3 +164,13 @@ Firebase 콘솔 → Realtime Database → 규칙에서 **전체를 교체하여 
 - **규칙 확인 필요(이번 작업에서는 규칙을 바꾸지 않음)**
   - `shared/catalog` 은 위 규칙 초안 기준 `.write: true` 라 서버 측 계정 제한이 없습니다. 앱에서는 최고관리자(`isRoot`)만 쓰도록 가드하지만, 서버 강제가 필요하면 `menuConfig` 처럼 관리자 UID/프로필 조건을 추가해야 합니다.
   - `shared/productSubmissions` · `shared/productWorkflow` 는 이 문서의 규칙에 없습니다. 2026-12-31 읽기 전용 GET 기준 HTTP 401(권한 거부)이었습니다. 공개 등록 요청(비인증 push+set)과 최고관리자 확인 대기 목록 읽기/삭제가 동작하려면 해당 경로의 규칙(예: `productSubmissions: { ".read": "최고관리자", ".write": "!data.exists() && newData.hasChildren(...)" }` 등)을 Firebase 콘솔에서 별도로 추가해야 합니다. v2는 이 경로가 막혀 있으면 오류 메시지로 안내하고, 임시 저장은 브라우저 `localStorage`만 사용합니다.
+
+## 변경 없음 확인 — 2026-12-31 스케줄 이관
+
+새 `clean-skeleton` 스케줄 화면(`js/views/schedule.js`)은 **위 규칙을 한 글자도 바꾸지 않고** 동작합니다.
+
+- 기존 `main`의 `view-schedule`은 "연결된 스케줄 데이터가 없습니다." 안내만 있는 빈 화면이었고, schedule 관련 DB 경로·규칙은 없습니다.
+- 2026-12-31 읽기 전용 GET 기준 `hareharePortal/shared/schedules`(및 `schedule`·`scheduleData`·`scheduleStore`)는 모두 **HTTP 401 Permission denied** 였습니다.
+- 따라서 v2 스케줄은 **운영 DB에 쓰지 않고** 브라우저 `localStorage('hare-ws-schedule-v2')`에만 자동 저장하며(`미리보기 · 이 기기 저장` 배지), 저장 어댑터(`createLocalAdapter` / 미사용 `createFirebaseAdapter`)를 분리해 두었습니다.
+- 향후 이관 경로: `hareharePortal/shared/schedules/{YYYY-MM}/{storeId}` = 월별 점포 레코드 `{ target, employees[], cells{}, status, submittedAt, submittedBy, updatedAt }`.
+- 이 경로를 열려면 Firebase 콘솔에서 위 규칙에 `schedules` 블록을 추가해야 합니다(초안은 `README-SKELETON.md` 10-3 참고). 이번 작업에서는 규칙·운영 DB 변경 없음.

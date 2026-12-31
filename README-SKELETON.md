@@ -29,6 +29,7 @@ hare-workspace/  (branch: clean-skeleton)
 │       ├── showcard.js        쇼카드 및 POP 스튜디오 — 제품 검색 · 원산지 전환 · 원라벨/쇼카드 문구 미리보기
 │       ├── recipe.js          배합표 — 제품별 재료·단가·단위 환산·오버헤드·목표 마진 원가 계산 (shared/catalog 제품 레코드)
 │       ├── new-product.js     신제품 등록 — 공개 등록 요청 → 최고관리자 확인·확정/반려 · 최근 3일 신제품 · 3칸 약칭 제품 수정 (shared/catalog + shared/productSubmissions)
+│       ├── schedule.js        스케줄 — 점포·공장 선택 허브 → 월간 근무/휴무표 · 빠른 작성(브러시/순환) · 월 8회 기준 · CSV/인쇄/제출 (localStorage 미리보기, Firebase 이관 어댑터 분리)
 │       └── placeholder.js     아직 이관 전인 메뉴의 깔끔한 준비 화면 + 기존 외부 앱 연결
 ├── data/
 │   └── product-name-audit.md  발주표 ↔ 생산일지 제품명 불일치 점검 리포트 (읽기 전용 분석 결과)
@@ -73,7 +74,7 @@ hare-workspace/  (branch: clean-skeleton)
 | 8 | 제품 · 레시피 | 원산지(원라벨 관리) | `origin` | 새 화면 (다중 원산지 선택 35 · 전체 제품 원산지 464 · 이름표 문구 복사 · 선택 내역 JSON) |
 | 11 | 제품 · 레시피 | 쇼카드 및 POP 스튜디오 | `showcard` | 새 화면 (제품 검색 · 원산지 전환 · 이름표/쇼카드 문구 미리보기·복사 · 쇼카드 앱 열기) |
 | 12 | 제품 · 레시피 | 케이크 메뉴판 | `cake` | 준비 화면 (이관 예정) |
-| 9 | 인사 · 운영 | 스케줄 | `schedule` | 준비 화면 (이관 예정) |
+| 9 | 인사 · 운영 | 스케줄 | `schedule` | 새 화면 (실제 동작 · 점포·공장 선택 허브 → 월간 근무/휴무표 · 빠른 작성 · 월 기준 휴무 · CSV/인쇄/제출 · `localStorage` 미리보기 저장) |
 | 10 | 인사 · 운영 | 직원 연락처 및 서류 | `contacts` | 준비 화면 (이관 예정) |
 | 13-1 | 외부링크 | 하레하레 멤버십 관리자용 | — | 새 탭 열기 |
 | 13-2 | 외부링크 | 알레르기 유발물질 | — | 새 탭 열기 |
@@ -199,12 +200,13 @@ hare01            → harebakery@gmail.com     (기존 adminEmail 매핑 그대�
 - ✅ **쇼카드 및 POP 스튜디오** — `js/views/showcard.js` (제품 마스터 연동 · 원산지 전환 · 원라벨/쇼카드 문구 미리보기·복사)
 - ✅ **배합표** — `js/views/recipe.js` (운영 `main` 배합표 규칙 이관 · 등록 데이터 0건 빈 상태 · 제품 마스터 검색 연동 · 미리보기/인쇄 · JSON/CSV)
 - ✅ **신제품 등록** — `js/views/new-product.js` (main `legacy-master.js` 규칙 이관 · 공개 등록 요청 → 최고관리자 확인·확정/반려 · 72시간 최근 신제품 · 3칸 약칭 · 제품 수정 이력 · 이미지 로컬 미리보기)
+- ✅ **스케줄** — `js/views/schedule.js` (점포·공장 선택 허브 → 월간 근무/휴무표 · 브러시/순환 빠른 작성 · 월 8회 기준 휴무 · 일별 휴무 인원 · CSV/인쇄/제출 · localStorage 미리보기)
 - ✅ **단일 제품 마스터 조회 레이어** — `js/products.js` (`resolveProduct` / `searchProducts` / `buildProductIndex` / `getPreview`)
 - ✅ **제품명 불일치 점검 리포트** — `data/product-name-audit.md` (읽기 전용 분석, 운영 DB 미변경)
 
 **다음 단계**
 1. **원산지(원라벨) 운영 DB 연동** — `PRODUCT_IDENTITY.md`의 `originProfiles`/`ingredients` 이력 구조로 이관, 알레르기 `hare-allergen1` 원본과 `sourceRefs.allergen` 연결 (현재 선택값은 이 기기 localStorage 미리보기)
-2. 그 외: 케이크 메뉴판 · 스케줄 · 직원 연락처/서류
+2. 그 외: 케이크 메뉴판 · 직원 연락처/서류
 3. 게시판/메뉴 편집 화면(현재 `게시판 설정` 탭은 안내 화면) — `shared/menuConfig` 규칙 활용
 4. 제품명 통일 데이터 정리(운영 DB 반영은 사용자 확인 후) — `data/product-name-audit.md` 참고
 
@@ -217,7 +219,7 @@ python3 -m http.server 8080
 ```
 
 - `clean-skeleton` 브랜치는 push만으로 GitHub Pages에 배포되지 않습니다(운영 배포는 `main` 기준). 운영 사이트를 바꾸지 않고 확인할 수 있습니다.
-- `main`과 병합하기 전에는 위 표의 미이관 메뉴(케이크 메뉴판·스케줄·직원 연락처 등)가 준비 화면/외부 링크로 대체된다는 점을 꼭 확인하세요. 기존 1.28MB 포털은 `main`과 git 히스토리에 그대로 남아 있습니다.
+- `main`과 병합하기 전에는 위 표의 미이관 메뉴(케이크 메뉴판·직원 연락처 등)가 준비 화면/외부 링크로 대체된다는 점을 꼭 확인하세요. 기존 1.28MB 포털은 `main`과 git 히스토리에 그대로 남아 있습니다.
 
 ## 7. 이관된 발주표 · 생산일지 상세 (2026-12-30)
 
@@ -442,3 +444,44 @@ python3 -m http.server 8080
 ### 9-3. 권한 · DB 규칙 확인 사항
 - `shared/catalog`는 문서 규칙상 `.write: true`라 서버 측 계정 제한이 없습니다. 앱의 최고관리자 가드는 클라이언트 가드이며, 강제하려면 `catalog` 규칙에 관리자 UID/프로필 조건을 추가해야 합니다(이번 작업에서는 규칙·운영 DB 변경 없음).
 - `shared/productSubmissions`·`shared/productWorkflow`는 `FIREBASE-IDENTITY-RULES.md`에 규칙이 없고 2026-12-31 읽기 전용 GET에서 HTTP 401을 반환했습니다. 공개 등록 요청/확인 대기 목록이 동작하려면 해당 경로의 서버 규칙(공개 push 허용 + 최고관리자 읽기/삭제)이 필요합니다.
+
+## 10. 이관된 스케줄 상세 (2026-12-31)
+
+### 10-1. 기존 main / DB 조사 결과
+- 운영 `main`의 `view-schedule`은 "**연결된 스케줄 데이터가 없습니다.**" 안내만 있는 빈 화면이었습니다. 기존 schedule 데이터 구조·DB 경로는 없습니다.
+- `hareharePortal/shared/schedules`·`schedule`·`scheduleData`·`scheduleStore` 등 후보 경로는 `FIREBASE-IDENTITY-RULES.md`의 규칙에 없고, 2026-12-31 읽기 전용 GET 결과 모두 **HTTP 401 (Permission denied)**였습니다.
+- 점포 목록: `shared/catalog.stores`·`js/config.js` 모두 **매장 6곳**(`dunsan` 둔산점 · `galleria` 갤러리아점 · `doan` 도안점 · `yuseong` 유성점 · `kundae` 건양대병원점 · `dungok` 둔곡점)뿐이고, DB에 공장은 점포로 등록되어 있지 않습니다. 다만 생산일지 분류에 `1공장`·`공방`(표시명 2공장)이 있어, 매장/공장마다 근무조건이 다르다는 현장 설명에 맞춰 스케줄 대상에는 **공장 2곳(`factory1` 1공장, `factory2` 2공장(공방))**을 `config.js`의 `scheduleTargets`로 추가했습니다. (`config.stores` 6곳은 다른 화면용으로 그대로 유지)
+
+### 10-2. v2 화면 (`js/views/schedule.js`)
+- 2단계 흐름: `#/schedule` 점포·공장 카드 허브 → 카드 클릭 시 `#/schedule?store=<id>&month=YYYY-MM` 월간 표.
+- 허브 카드: 점포명 · 매장/공장 구분 · 등록 인원 · 월 기준 휴무 · 제출 상태 배지(`작성 전` / `작성 중` / `제출 완료 · 시각`) · 입력 칸 수. 월 이동(`‹ 2026년 12월 ›`, `이번 달`).
+- 월간 표 상단 바: `← 점포 선택` · 점포명 · 월 이동 · `월 기준 휴무 [8]회`(1~31, 기본 8, 스테퍼/직접 입력) · `↓ CSV(엑셀)` · `인쇄` · `제출 완료`/`수정으로 되돌리기`.
+- 빠른 작성: 입력 상태 팔레트(순환 · 근무(빈칸) · 정기 휴무 `휴` · 연차 `연` · 반차 `반`(0.5) · 결근·기타 `결` · 특근·대체 `특`). 브러시 모드는 선택한 값을 셀 클릭/탭으로 바로 찍고, 순환 모드는 셀을 누를 때마다 근무→휴→연→반→결→특 순서로 바뀝니다.
+- 직원: 추가(이름 필수 · 직책/메모 선택, 빈 이름 거부) · 인라인 수정(✎) · 삭제(✕, 확인 후). 처음 미리보기에는 사용감을 위해 점포별 샘플 직원 명단(`sample:true`, "샘플" 태그)이 들어 있으며 그대로 수정·삭제할 수 있습니다.
+- 표: 1일~월말(토 파랑 `--sat` / 일 빨강 `--sun` · 오늘 강조), 1px hairline, 직원명 열 sticky 고정, 오른쪽 요약 열 `휴무 / 기준`(예: `6 / 8`, `충족`/`부족 N`/`초과 N` 배지) + `연차·반차` 합계(반차 0.5 포함), 하단 `일별 휴무 인원` 행(휴·연차·결근 1, 반차 0.5, 특근 0 — title 에 유형별 내역).
+- 제출: `제출 완료` 클릭 시 상태·제출 시각(ISO)·제출자(로그인 계정 표시명, 비로그인은 `이 기기 사용자`) 기록, 편집 잠금(셀·팔레트·직원·기준 휴무 비활성) + `읽기 전용` 배지. `수정으로 되돌리기`로 다시 편집.
+- CSV: UTF-8 BOM(`\uFEFF`) · CRLF · RFC4180 인용, `= + - @ \t \r`(및 앞 공백 뒤 수식)로 시작하는 셀에 `'` 접두어로 수식 인젝션 방어. 파일명 `스케줄_<점포>_<YYYY-MM>.csv`. 인쇄는 landscape A4 용지로 표만 출력.
+- 반응형: ≤760px 에서 카드 1~2열, 표는 가로 스크롤 + 직원명 sticky + 40px 셀 높이 유지.
+
+### 10-3. 저장 구조 — localStorage 미리보기 ↔ 향후 Firebase 이관
+- 운영 DB에 검증된 schedule 경로·쓰기 규칙이 없으므로 **v2는 운영 DB에 쓰지 않고** 브라우저 `localStorage('hare-ws-schedule-v2')`에 자동 저장합니다. 화면에는 항상 `미리보기 · 이 기기 저장` 배지와 안내 배너를 표시합니다.
+- 저장 어댑터를 분리했습니다: `createLocalAdapter()`(현재 사용) / `createFirebaseAdapter()`(미사용, 이관용). 공통 인터페이스는 `subscribe(cb, errCb)` · `saveMonth(monthKey, storeId, record)`.
+- 데이터는 월별·점포별 레코드 한 덩어리이며, Firebase 이관 시 그대로 `hareharePortal/shared/schedules/{YYYY-MM}/{storeId}` 문서가 됩니다:
+  `{ target: 8, employees: [{ id, name, role, memo, sample }], cells: { [empId]: { [day]: 'off'|'annual'|'half'|'absent'|'special' } }, status: 'draft'|'submitted', submittedAt, submittedBy: { id, name }, updatedAt }`
+- 새 달을 열면 가장 가까운 이전 달의 명단·기준 휴무를 승계하고 셀은 빈 상태로 시작합니다(`ensureMonth` · `newMonthRecord`).
+- **필요한 Realtime Database 규칙 초안** (아직 적용하지 않음 — 운영 규칙 변경 0건):
+```json
+"schedules": {
+  ".read": true,
+  "$month": {
+    "$store": {
+      ".write": "auth !== null && (auth.uid === '2gGRDUrXlyNwMpw1xpLA3iH35Fd2' || (root.child('hareharePortal/identity/profiles/'+auth.uid+'/active').val() === true))",
+      ".validate": "newData.hasChildren(['target','employees','cells','status','updatedAt']) && newData.child('target').isNumber() && newData.child('target').val() >= 1 && newData.child('target').val() <= 31 && (newData.child('status').val() === 'draft' || newData.child('status').val() === 'submitted')",
+      "$other": { ".validate": true }
+    }
+  }
+}
+```
+  (월/점포 키 검증 `$month.matches(/^\d{4}-\d{2}$/)`, 허용 store 8곳 검증은 `orders` 규칙과 같은 방식으로 추가 권장)
+- 관련 테스트: `smoke_schedule_v2.py`, `check_skeleton_v2.py`.
+

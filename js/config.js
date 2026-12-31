@@ -55,6 +55,8 @@
     productionDiaryData: 'hareharePortal/shared/productionDiary/data',
     productSubmissions: 'hareharePortal/shared/productSubmissions',
     productWorkflow: 'hareharePortal/shared/productWorkflow',
+    /* 스케줄(향후 Firebase 이관용 경로) — 현재 규칙에 없음(읽기 401). v2는 localStorage 미리보기 저장을 사용합니다. */
+    schedules: 'hareharePortal/shared/schedules',
     identity: 'hareharePortal/identity',
     identityRequests: 'hareharePortal/identity/requests',
     identityProfiles: 'hareharePortal/identity/profiles'
@@ -69,6 +71,19 @@
     { id: 'kundae', name: '건양대병원점' },
     { id: 'dungok', name: '둔곡점' }
   ];
+
+  /*
+   * 스케줄 대상 — 매장 6곳 + 공장 2곳.
+   * 기존 main/DB의 점포 목록은 매장 6곳뿐이지만, 생산일지 분류에 '1공장'과 '공방'(표시명 2공장)이
+   * 있어 매장/공장마다 근무조건이 다르다는 현장 설명에 맞춰 공장 2곳도 스케줄 카드로 포함합니다.
+   */
+  var FACTORIES = [
+    { id: 'factory1', name: '1공장', kind: 'factory' },
+    { id: 'factory2', name: '2공장(공방)', kind: 'factory' }
+  ];
+  var SCHEDULE_TARGETS = STORES.map(function (store) {
+    return { id: store.id, name: store.name, kind: 'store' };
+  }).concat(FACTORIES);
 
   /* 외부링크 4개 — 모두 새 탭에서 엽니다 */
   var EXTERNAL_LINKS = [
@@ -225,13 +240,8 @@
       group: '인사 · 운영',
       items: [
         {
-          id: 'schedule', no: 9, label: '스케줄', view: 'placeholder',
-          placeholder: {
-            status: 'planned',
-            description: '직원 근무 스케줄을 관리합니다.',
-            body: '기존 포털에서도 연결된 스케줄 데이터가 없는 준비 단계 화면이었습니다. 스케줄 데이터 구조는 다음 단계에서 설계합니다.',
-            source: '이관 예정'
-          }
+          id: 'schedule', no: 9, label: '스케줄', view: 'schedule',
+          description: '점포·공장별 월간 근무·휴무표를 작성하고 제출합니다.'
         },
         {
           id: 'contacts', no: 10, label: '직원 연락처 및 서류', view: 'placeholder',
@@ -273,6 +283,8 @@
     idEmailDomain: ID_EMAIL_DOMAIN,
     paths: PATHS,
     stores: STORES,
+    factories: FACTORIES,
+    scheduleTargets: SCHEDULE_TARGETS,
     externalLinks: EXTERNAL_LINKS,
     extraFirebase: EXTRA_FIREBASE,
     legacyApps: LEGACY_APPS,
