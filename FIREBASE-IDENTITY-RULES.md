@@ -151,3 +151,16 @@ Firebase 콘솔 → Realtime Database → 규칙에서 **전체를 교체하여 
 - `shared/catalog` 규칙은 `.write: true` 라서 **DB 규칙 자체에는 계정 제한이 없습니다**. 기존 `main`의 `save-recipe` 도 관리자 확인 없이 저장했습니다.
   v2 는 앱에서 `canEditRecipe`(로그인 + active + isRoot 또는 role==='admin')로 저장을 가드하고, 바뀐 4개 필드만 multi-path `update` 합니다.
   서버 측 제한이 필요하면 `menuConfig` 처럼 관리자 UID/프로필 조건을 `catalog` 규칙에 추가해야 합니다(이번 작업에서는 규칙을 바꾸지 않음).
+
+
+## 변경 없음 확인 — 2026-12-31 신제품 등록 이관
+
+새 `clean-skeleton` 신제품 등록 화면(`js/views/new-product.js`)은 **위 규칙을 한 글자도 바꾸지 않고** `main`의 `legacy-master.js`가 쓰는 경로·스키마와 호환되도록 맞췄습니다.
+
+- 요청 접수: `hareharePortal/shared/productSubmissions` 에 push+set (`name`, `price`, `originRanks[5]`, `allergens`, `storeIds`, `category`, `submittedAt`, 선택 `orderName`/`productionName`).
+- 확인·확정: 최고관리자(hare01)만 `shared/catalog` 을 transaction 으로 갱신해 `products[]`에 `id: p-{요청키}`, `isNew:true`, `active:true`, `orderListed:true`, `origins`(1~3순위), `originRanks[5]`, `registeredAt`, `confirmedAt`, `confirmedBy:'hare01'`, `sourceSubmissionId`, `changeHistory[]` 를 추가하고 `productSubmissions/{sid}` 를 삭제합니다.
+- 완료 처리: `products/{key}/boardDone` · `updatedAt` 2개 필드만 multi-path `update` 합니다.
+- 제품 수정: `shared/catalog` transaction 으로 해당 제품만 갱신하고 `changeHistory`(최대 50건)를 남깁니다.
+- **규칙 확인 필요(이번 작업에서는 규칙을 바꾸지 않음)**
+  - `shared/catalog` 은 위 규칙 초안 기준 `.write: true` 라 서버 측 계정 제한이 없습니다. 앱에서는 최고관리자(`isRoot`)만 쓰도록 가드하지만, 서버 강제가 필요하면 `menuConfig` 처럼 관리자 UID/프로필 조건을 추가해야 합니다.
+  - `shared/productSubmissions` · `shared/productWorkflow` 는 이 문서의 규칙에 없습니다. 2026-12-31 읽기 전용 GET 기준 HTTP 401(권한 거부)이었습니다. 공개 등록 요청(비인증 push+set)과 최고관리자 확인 대기 목록 읽기/삭제가 동작하려면 해당 경로의 규칙(예: `productSubmissions: { ".read": "최고관리자", ".write": "!data.exists() && newData.hasChildren(...)" }` 등)을 Firebase 콘솔에서 별도로 추가해야 합니다. v2는 이 경로가 막혀 있으면 오류 메시지로 안내하고, 임시 저장은 브라우저 `localStorage`만 사용합니다.

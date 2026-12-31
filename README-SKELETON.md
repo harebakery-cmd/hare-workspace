@@ -28,6 +28,7 @@ hare-workspace/  (branch: clean-skeleton)
 │       ├── origin.js          원산지(원라벨 관리) — 다중 원산지 35 선택 · 전체 제품 464 원산지/이름표 문구 확인·복사
 │       ├── showcard.js        쇼카드 및 POP 스튜디오 — 제품 검색 · 원산지 전환 · 원라벨/쇼카드 문구 미리보기
 │       ├── recipe.js          배합표 — 제품별 재료·단가·단위 환산·오버헤드·목표 마진 원가 계산 (shared/catalog 제품 레코드)
+│       ├── new-product.js     신제품 등록 — 공개 등록 요청 → 최고관리자 확인·확정/반려 · 최근 3일 신제품 · 3칸 약칭 제품 수정 (shared/catalog + shared/productSubmissions)
 │       └── placeholder.js     아직 이관 전인 메뉴의 깔끔한 준비 화면 + 기존 외부 앱 연결
 ├── data/
 │   └── product-name-audit.md  발주표 ↔ 생산일지 제품명 불일치 점검 리포트 (읽기 전용 분석 결과)
@@ -67,7 +68,7 @@ hare-workspace/  (branch: clean-skeleton)
 | 3 | 발주 · 생산 | 제품 발주표(전지점) | `order` | 새 화면 (실제 동작 · `shared/catalog` + `shared/orders`) · `#/order?store=dunsan` 매장 바로 진입 |
 | 4 | 발주 · 생산 | 제품 발주표(둔곡점, 단독) | `dungok` | 새 화면 (실제 동작 · `order.js`의 dungok 모드, 같은 `shared/orders`에서 지점만 dungok 필터) |
 | 7 | 발주 · 생산 | 생산일지 | `production` | 새 화면 (실제 동작 · `shared/productionDiary/data`, 비어 있으면 예전 `production-log-27c8f` 원본 표시) |
-| 5 | 제품 · 레시피 | 신제품 등록 | `new-product` | 기존 외부 앱 연결 (hare-new) |
+| 5 | 제품 · 레시피 | 신제품 등록 | `new-product` | 새 화면 (실제 동작 · 공개 등록 요청 → 최고관리자 확인/확정/반려 · 최근 3일 신제품 · 3칸 약칭 제품 수정 · `shared/catalog` + `shared/productSubmissions`) |
 | 6 | 제품 · 레시피 | 배합표 | `recipe` | 새 화면 (실제 동작 · `shared/catalog` 제품의 `배합표`·`배합표설정`·`recipeUpdatedAt` · 제품 마스터 검색 연동 · 미리보기/인쇄 · JSON/CSV 내보내기) |
 | 8 | 제품 · 레시피 | 원산지(원라벨 관리) | `origin` | 새 화면 (다중 원산지 선택 35 · 전체 제품 원산지 464 · 이름표 문구 복사 · 선택 내역 JSON) |
 | 11 | 제품 · 레시피 | 쇼카드 및 POP 스튜디오 | `showcard` | 새 화면 (제품 검색 · 원산지 전환 · 이름표/쇼카드 문구 미리보기·복사 · 쇼카드 앱 열기) |
@@ -197,12 +198,13 @@ hare01            → harebakery@gmail.com     (기존 adminEmail 매핑 그대�
 - ✅ **원산지(원라벨 관리)** — `js/views/origin.js` (다중 원산지 35 선택 · 전체 제품 464 원산지/이름표 문구 · localStorage 미리보기 선택 공유)
 - ✅ **쇼카드 및 POP 스튜디오** — `js/views/showcard.js` (제품 마스터 연동 · 원산지 전환 · 원라벨/쇼카드 문구 미리보기·복사)
 - ✅ **배합표** — `js/views/recipe.js` (운영 `main` 배합표 규칙 이관 · 등록 데이터 0건 빈 상태 · 제품 마스터 검색 연동 · 미리보기/인쇄 · JSON/CSV)
+- ✅ **신제품 등록** — `js/views/new-product.js` (main `legacy-master.js` 규칙 이관 · 공개 등록 요청 → 최고관리자 확인·확정/반려 · 72시간 최근 신제품 · 3칸 약칭 · 제품 수정 이력 · 이미지 로컬 미리보기)
 - ✅ **단일 제품 마스터 조회 레이어** — `js/products.js` (`resolveProduct` / `searchProducts` / `buildProductIndex` / `getPreview`)
 - ✅ **제품명 불일치 점검 리포트** — `data/product-name-audit.md` (읽기 전용 분석, 운영 DB 미변경)
 
 **다음 단계**
 1. **원산지(원라벨) 운영 DB 연동** — `PRODUCT_IDENTITY.md`의 `originProfiles`/`ingredients` 이력 구조로 이관, 알레르기 `hare-allergen1` 원본과 `sourceRefs.allergen` 연결 (현재 선택값은 이 기기 localStorage 미리보기)
-2. 그 외: 신제품 등록 · 케이크 메뉴판 · 스케줄 · 직원 연락처/서류
+2. 그 외: 케이크 메뉴판 · 스케줄 · 직원 연락처/서류
 3. 게시판/메뉴 편집 화면(현재 `게시판 설정` 탭은 안내 화면) — `shared/menuConfig` 규칙 활용
 4. 제품명 통일 데이터 정리(운영 DB 반영은 사용자 확인 후) — `data/product-name-audit.md` 참고
 
@@ -416,3 +418,27 @@ python3 -m http.server 8080
 - v2 에서는 앱에서 `canEditRecipe(account)`(로그인 + `active === true` + `isRoot` 또는 `role === 'admin'`)로 저장을 가드합니다. 비로그인 클릭 시 로그인 대화상자, 일반 직원은 오류 토스트. 입력·미리보기·내보내기는 가드 없이 가능.
 - 저장은 제품 레코드 전체를 덮어쓰지 않고 multi-path `update` 로 `products/{key}/배합표 · 배합표설정 · recipeUpdatedAt · updatedAt` 4개 필드만 기록합니다. (v2 발주표 품목 관리와 같은 방식)
 - 서버 측 제한이 필요하면 `menuConfig` 처럼 관리자 UID/프로필 조건을 `catalog` 규칙에 추가해야 합니다(이번 작업에서는 규칙 자체를 바꾸지 않음).
+
+## 9. 이관된 신제품 등록 상세 (2026-12-31)
+
+### 9-1. 기존(main) 규칙 조사 결과
+- 운영 `main`의 `view-newprod`는 `index.html` 내장 양식 위에 `dashboard-enhancements.js`가 동적으로 `legacy-master.js`를 불러와 덮어쓰는 구조입니다. 최종 화면 규칙은 `legacy-master.js`(제품 콘솔)를 기준으로 하였고, `index.html` 내장 `view-newprod`·`app-sources`의 옛 `new` 앱(hare-new)도 함께 조사했습니다.
+- 옛 hare-new 앱은 별도 Firebase `hare-allergen1`의 `products/{id}`에 `제품이름·판매금액·원산지[3]·원산지이미지(Cloudinary 업로드 최대 3장)·배합표·비알레르기 Yes/No·판매점포·등록일시·등록상태`를 저장했습니다. 현재 `main`의 통합 콘솔은 이 DB를 쓰지 않고 `hareharePortal/shared/catalog`만 사용합니다.
+- **등록 요청(공개)**: 누구나(비로그인 포함) 작성 → `hareharePortal/shared/productSubmissions`에 push+set. payload `{ name, price, originRanks[5], allergens, storeIds, category, submittedAt }`(v2에서 3칸 약칭 `orderName`·`productionName` 선택값 추가). 요청은 즉시 제품 목록에 반영되지 않습니다.
+- **확인·확정(최고관리자 전용)**: 요청을 검토·수정 후 확정하면 `p-{요청키}` 제품 ID를 발급해 `shared/catalog → products[]`에 `isNew:true`, `active:true`, `orderListed:true`, `origins=originRanks 1~3순위`, `originRanks[5]`, `registeredAt/confirmedAt`, `confirmedBy:'hare01'`, `sourceSubmissionId`, `changeHistory[]`와 함께 추가하고 요청 문서를 삭제합니다. 같은 요청 재실행은 `sourceSubmissionId`로 중복을 막습니다.
+- **최근 신제품**: `isNew && active && confirmedAt(또는 registeredAt)` 기준 72시간 안의 제품만 `등록된 신제품`에 표시하며, 관리자 완료(`boardDone:true`)면 N 배지/카운트에서 제외합니다.
+- **제품 수정(최고관리자 전용)**: 제품명·금액·분류·알레르기·원산지 5순위·판매 지점·비고·3칸 약칭을 수정하고 `changeHistory`에 최대 50건(`at/by/summary/note`)을 남깁니다. 활성 제품 중복 이름은 차단합니다.
+- **연동**: 확정된 제품은 같은 `catalog` 레코드이므로 발주표(`order.js`)는 `orderListed`·`storeIds`에 따라 품목으로 보이고, 원산지(`origin.js`)·쇼카드(`showcard.js`)는 `origins`/약칭을 그대로 읽습니다. 배합표는 제품 ID로 연결되며, 생산일지는 별도 `productionDiary/data/catData` 목록을 쓰므로 자동 추가되지 않습니다.
+
+### 9-2. v2 화면 (`js/views/new-product.js`)
+- 탭: **신제품 등록** | **등록된 신제품** | **제품 목록**. 최고관리자에게는 `등록된 신제품` 탭에 **확인 대기** 목록과 검토 폼(확정·반려·비고·수정 설명)이 표시됩니다.
+- 등록 양식: 제품명(고객 판매명)·금액·발주표 약칭·생산일지 약칭·원산지 1~5순위·알레르기 22종 체크 + 기타 직접입력·판매/생산 지점 6곳·원산지 증빙 이미지(최대 3장)·실시간 등록 미리보기. 분류는 최고관리자만 확인/수정 단계에서 선택합니다(공개 요청은 `미분류`로 접수).
+- 이미지: v2에는 외부 이미지 저장소 설정이 없어 **브라우저에서 최대 1200px JPEG로 자동 축소한 미리보기만** 제공하며 저장 payload에는 이미지 데이터를 넣지 않습니다(외부 업로드·`fetch` 없음).
+- 상태: `NEW`(확정 후 72시간·미완료) / `완료`(`boardDone:true`) / 일반 제품. 최고관리자는 최근 신제품에 `완료 처리`/`완료 취소`를 사용할 수 있습니다.
+- 임시 저장: 운영 `main`은 `shared/productWorkflow/drafts`(규칙 문서에 없고 비인증 읽기 401)를 쓰지만, v2에서는 최고관리자 입력을 브라우저 `localStorage('hare-ws-product-draft')`에만 임시 저장합니다(운영 DB 쓰기 없음).
+- 권한: 제출은 기존처럼 공개, 확정·반려·제품 수정·완료 처리는 `canManageProducts(account) = active && isRoot`(최고관리자 hare01)만 가능합니다.
+- 관련 테스트: `smoke_new_product_v2.py`, `check_skeleton_v2.py`.
+
+### 9-3. 권한 · DB 규칙 확인 사항
+- `shared/catalog`는 문서 규칙상 `.write: true`라 서버 측 계정 제한이 없습니다. 앱의 최고관리자 가드는 클라이언트 가드이며, 강제하려면 `catalog` 규칙에 관리자 UID/프로필 조건을 추가해야 합니다(이번 작업에서는 규칙·운영 DB 변경 없음).
+- `shared/productSubmissions`·`shared/productWorkflow`는 `FIREBASE-IDENTITY-RULES.md`에 규칙이 없고 2026-12-31 읽기 전용 GET에서 HTTP 401을 반환했습니다. 공개 등록 요청/확인 대기 목록이 동작하려면 해당 경로의 서버 규칙(공개 push 허용 + 최고관리자 읽기/삭제)이 필요합니다.

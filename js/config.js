@@ -53,6 +53,8 @@
     production: 'hareharePortal/shared/production',
     productionDiary: 'hareharePortal/shared/productionDiary',
     productionDiaryData: 'hareharePortal/shared/productionDiary/data',
+    productSubmissions: 'hareharePortal/shared/productSubmissions',
+    productWorkflow: 'hareharePortal/shared/productWorkflow',
     identity: 'hareharePortal/identity',
     identityRequests: 'hareharePortal/identity/requests',
     identityProfiles: 'hareharePortal/identity/profiles'
@@ -193,15 +195,8 @@
       group: '제품 · 레시피',
       items: [
         {
-          id: 'new-product', no: 5, label: '신제품 등록', view: 'placeholder', externalApp: true,
-          placeholder: {
-            status: 'external',
-            description: '새 제품 정보를 등록하고 알레르기 · 원산지 자료를 관리합니다.',
-            body: '기존 신제품 등록 앱(hare-new)으로 바로 연결합니다.',
-            url: 'https://harebakery-cmd.github.io/hare-new/',
-            urlLabel: '신제품 등록 앱 열기',
-            source: '기존 신제품 앱 · Firebase 프로젝트 hare-allergen1'
-          }
+          id: 'new-product', no: 5, label: '신제품 등록', view: 'new-product',
+          description: '새 제품을 요청하고 최고관리자 확인 후 공통 제품 마스터에 반영합니다.'
         },
         {
           id: 'recipe', no: 6, label: '배합표', view: 'recipe',
