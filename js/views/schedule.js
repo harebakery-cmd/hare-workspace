@@ -77,7 +77,7 @@
   var TAB_ALIASES = { leave: 'overtime' };
   /* 그날 스케줄 입력 모달의 상태 버튼 순서 — 근무조(오픈·미들·마감·포스) → 휴무/예외 → 비우기(해제) */
   var DAY_MODAL_STATES = ['open', 'middle', 'close', 'pos', 'off', 'annual', 'half', 'absent', 'clear'];
-  var DAY_MODAL_STATE_LABELS = { open: '오픈', middle: '미들', close: '마감', pos: '포스', off: '휴무', annual: '연차', half: '반차', absent: '결근', clear: '비우기' };
+  var DAY_MODAL_STATE_LABELS = { open: '오픈', middle: '미들', close: '마감', pos: '포스', off: '정기 휴무', annual: '연차', half: '반차', absent: '결근', clear: '비우기' };
   var CAL_LEGEND_TEXT = '줄 순서: 오픈 → 미들/포스 → 마감 → 휴무(누적) · 칸을 누르면 바로 배정';
 
   var MARKS = {
@@ -248,7 +248,7 @@
     return true;
   }
 
-  /* 그날 요약 한 줄: `오픈 3 · 마감 3 · 휴무 1` (설정 OFF인 근무조와 0명인 휴무/예외는 생략) */
+  /* 그날 요약 한 줄: `오픈 3 · 마감 3 · 정기 휴무 1` (설정 OFF인 근무조와 0명인 휴무/예외는 생략) */
   function dayModalSummaryText(record, day) {
     var st = normalizeSettings(record.settings);
     var sc = dayShiftCounts(record, day);
@@ -257,7 +257,7 @@
     if (st.useMiddle && sc.middle > 0) parts.push('미들 ' + sc.middle);
     parts.push('마감 ' + sc.close);
     if (st.splitPos && sc.pos > 0) parts.push('포스 ' + sc.pos);
-    if (b.off) parts.push('휴무 ' + b.off);
+    if (b.off) parts.push('정기 휴무 ' + b.off);
     if (b.annual) parts.push('연차 ' + b.annual);
     if (b.half) parts.push('반차 ' + b.half);
     if (b.absent) parts.push('결근 ' + b.absent);
