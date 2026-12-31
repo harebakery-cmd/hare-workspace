@@ -9,16 +9,19 @@
  *
  *  - 기본 휴무 공식: 월 8회 (점포·공장마다 월 기준 휴무를 1~31회 범위에서 조정, 기본 8)
  *  - 셀 입력:
- *      · 근무조: open(오) 오픈 · middle(미) 미들 · close(마) 마감 · pos(포) 포스
+ *      · 근무조: open(오) 오픈 · middle(미) 미들 · close(마) 마감  (+ posMarks[empId][day] = 포스 담당 플래그)
  *      · 휴무/예외: off(휴) 휴무(월 기준 차감) · annual(연) 연차 · half(반) 반차(0.5) · absent(결) 결근·기타
  *      · 빈칸 = 미지정(근무)
  *      · 브러시 모드: 팔레트에서 상태를 고른 뒤 셀을 누르면 바로 찍힘
- *      · 순환 모드  : 셀을 누를 때마다 미지정 → 오픈 → 미들 → 마감 → 포스 → 휴 → 연 → 반 → 결 → 미지정
+ *      · 순환 모드  : 셀을 누를 때마다 미지정 → 오픈 → 미들 → 마감 → 휴 → 연 → 반 → 결 → 미지정
+ *      · 포스는 별도 근무 상태가 아니라 오픈/미들/마감 직원의 담당 플래그(posMarks)입니다.
+ *        예전 데이터의 pos(포) 셀 코드는 지우지 않고 '포스(기존)'로 안전하게 표시만 합니다(신규 입력 불가).
  *      · 예전 데이터에 남아 있는 'special'(특근) 값은 더 이상 쓰지 않으므로 빈칸(미지정)으로 안전하게 무시합니다.
  *
  *  - 월간 캘린더(달력 중심 · 초심플 엑셀 스타일): 일~토 7열 달력. 배지·색 태그·경고 배지 없이
- *      날짜+메모 → 오픈 줄 → 미들/포스 줄(설정 ON이고 그날 인원이 있을 때만) → 마감 줄 → 맨 아래 굵게
+ *      날짜+메모 → 오픈 줄 → 미들 줄(`미들 사용` ON이고 그날 인원이 있을 때만) → 마감 줄 → 맨 아래 굵게
  *      휴무자 이름 + 누적 휴무 윗첨자( sup ). 월 기준 초과 시에만 빨간 강조 + `!`.
+ *      포스 담당은 별도 줄 없이 이름 뒤 (포스) 로 표시합니다(`포스 담당자 표시` ON일 때).
  *      칸을 누르면 그날 스케줄 입력 모달(상태 선택 → 직원 이름 톡톡, 날짜 메모, 이전/다음날, 실시간 자동 저장)이 열립니다.
  *      달력 아래 휴무 누적 요약 · `직원 관리`(명단 추가/편집/삭제 모달) · 월간 비고/변경 메모. 인쇄 → A4 가로 1장 동일 스타일.
  *  - 전체 표(매트릭스 입력): 기존 팔레트/셀 입력/순환/브러시 방식 그대로 유지.
@@ -75,25 +78,27 @@
   var DEFAULT_TAB = 'calendar';
   var TABS = ['calendar', 'matrix', 'overtime'];
   var TAB_ALIASES = { leave: 'overtime' };
-  /* 그날 스케줄 입력 모달의 상태 버튼 순서 — 근무조(오픈·미들·마감·포스) → 휴무/예외 → 비우기(해제) */
-  var DAY_MODAL_STATES = ['open', 'middle', 'close', 'pos', 'off', 'annual', 'half', 'absent', 'clear'];
-  var DAY_MODAL_STATE_LABELS = { open: '오픈', middle: '미들', close: '마감', pos: '포스', off: '휴무', annual: '연차', half: '반차', absent: '결근', clear: '비우기' };
-  var CAL_LEGEND_TEXT = '줄 순서: 오픈 → 미들/포스 → 마감 → 휴무(누적) · 칸을 누르면 바로 배정';
+  /* 그날 스케줄 입력 모달의 상태 버튼 순서 — 근무조(오픈·미들·마감) → 휴무/예외 → 비우기(해제).
+     포스는 별도 상태가 아니라 오픈/미들/마감 직원의 담당 플래그(posMarks)입니다. */
+  var DAY_MODAL_STATES = ['open', 'middle', 'close', 'off', 'annual', 'half', 'absent', 'clear'];
+  var DAY_MODAL_STATE_LABELS = { open: '오픈', middle: '미들', close: '마감', off: '휴무', annual: '연차', half: '반차', absent: '결근', clear: '비우기' };
+  var CAL_LEGEND_TEXT = '줄 순서: 오픈 → 미들 → 마감 → 휴무(누적) · 포스 담당은 이름 뒤 (포스) · 칸을 누르면 바로 배정';
 
   var MARKS = {
     open: { code: 'open', symbol: '오', name: '오픈', desc: '오픈 근무', kind: 'work', dayWeight: 0, annualHalf: 0 },
     middle: { code: 'middle', symbol: '미', name: '미들', desc: '미들 근무', kind: 'work', dayWeight: 0, annualHalf: 0 },
     close: { code: 'close', symbol: '마', name: '마감', desc: '마감 근무', kind: 'work', dayWeight: 0, annualHalf: 0 },
-    pos: { code: 'pos', symbol: '포', name: '포스', desc: '포스 근무', kind: 'work', dayWeight: 0, annualHalf: 0 },
+    pos: { code: 'pos', symbol: '포', name: '포스(기존)', desc: '예전 포스 값 — 새 방식은 오픈·미들·마감 + 포스 담당자 지정', kind: 'work', dayWeight: 0, annualHalf: 0, legacy: true },
     off: { code: 'off', symbol: '휴', name: '휴무', desc: '휴무 · 월 기준 차감', kind: 'off', dayWeight: 1, annualHalf: 0 },
     annual: { code: 'annual', symbol: '연', name: '연차', desc: '연차', kind: 'off', dayWeight: 1, annualHalf: 1 },
     half: { code: 'half', symbol: '반', name: '반차', desc: '반차 · 0.5일', kind: 'off', dayWeight: 0.5, annualHalf: 0.5 },
     absent: { code: 'absent', symbol: '결', name: '결근', desc: '결근·기타', kind: 'off', dayWeight: 1, annualHalf: 0 }
   };
-  var WORK_CODES = ['open', 'middle', 'close', 'pos'];
+  var WORK_CODES = ['open', 'middle', 'close'];
+  var POS_SHIFT_CODES = ['open', 'middle', 'close'];
   var OFF_CODES = ['off', 'annual', 'half', 'absent'];
   var MARK_CODES = ['open', 'middle', 'close', 'pos', 'off', 'annual', 'half', 'absent'];
-  var CYCLE_ORDER = ['', 'open', 'middle', 'close', 'pos', 'off', 'annual', 'half', 'absent'];
+  var CYCLE_ORDER = ['', 'open', 'middle', 'close', 'off', 'annual', 'half', 'absent'];
 
   /* 연장근무 시간 프리셋 — `range`(시간 지정: 시작~종료)가 기본, 나머지는 고정 시간, custom은 0.5~12시간 직접 입력 */
   var OVERTIME_MIN_HOURS = 0.5;
@@ -122,11 +127,20 @@
 
   /* 빈 localStorage 첫 진입 때만 첫 점포(둔산점)에 들어가는 예시 근무조 (empIndex: {day: code}) */
   var SAMPLE_SCHEDULE = {
-    0: { 1: 'open', 2: 'pos', 3: 'open', 4: 'off', 5: 'close', 6: 'open', 7: 'off', 8: 'open', 9: 'close', 10: 'off' },
-    1: { 1: 'close', 2: 'open', 3: 'pos', 4: 'middle', 5: 'open', 6: 'off', 7: 'open', 8: 'close', 9: 'middle', 10: 'off' },
-    2: { 1: 'middle', 2: 'close', 3: 'close', 4: 'open', 5: 'middle', 6: 'pos', 7: 'close', 8: 'off', 9: 'open', 10: 'off' },
-    3: { 1: 'pos', 2: 'middle', 3: 'off', 4: 'close', 5: 'pos', 6: 'close', 7: 'middle', 8: 'open', 9: 'off', 10: 'open' },
-    4: { 1: 'off', 2: 'off', 3: 'middle', 4: 'pos', 5: 'off', 6: 'middle', 7: 'pos', 8: 'middle', 9: 'pos', 10: 'close' }
+    0: { 1: 'open', 2: 'open', 3: 'open', 4: 'off', 5: 'close', 6: 'open', 7: 'off', 8: 'open', 9: 'close', 10: 'off' },
+    1: { 1: 'close', 2: 'open', 3: 'open', 4: 'middle', 5: 'open', 6: 'off', 7: 'open', 8: 'close', 9: 'middle', 10: 'off' },
+    2: { 1: 'middle', 2: 'close', 3: 'close', 4: 'open', 5: 'middle', 6: 'open', 7: 'close', 8: 'off', 9: 'open', 10: 'off' },
+    3: { 1: 'close', 2: 'middle', 3: 'off', 4: 'close', 5: 'open', 6: 'close', 7: 'middle', 8: 'open', 9: 'off', 10: 'open' },
+    4: { 1: 'off', 2: 'off', 3: 'middle', 4: 'close', 5: 'off', 6: 'middle', 7: 'middle', 8: 'middle', 9: 'close', 10: 'close' }
+  };
+
+  /* 예시 근무조의 포스 담당 샘플 — 직원 인덱스별 날짜 목록 (오픈/미들/마감인 날에만 적용) */
+  var SAMPLE_POS_MARKS = {
+    0: [1, 8],
+    1: [3],
+    2: [6],
+    3: [5, 10],
+    4: [4, 7, 9]
   };
 
   var empSeq = 0;
@@ -244,7 +258,6 @@
     if (stateKey === 'clear') return true;
     if (!MARKS[stateKey]) return false;
     if (stateKey === 'middle' && !st.useMiddle) return false;
-    if (stateKey === 'pos' && !st.splitPos) return false;
     return true;
   }
 
@@ -377,6 +390,25 @@
         if (Object.keys(clean).length) cells[eid] = clean;
       });
     }
+    /* 포스 담당 플래그: 오픈/미들/마감 셀에만 유효. 상태가 바뀐 것처럼 남은 값은 정규화 때 자동 정리 */
+    var posMarks = {};
+    if (r.posMarks && typeof r.posMarks === 'object') {
+      Object.keys(r.posMarks).forEach(function (eid) {
+        if (!ids[eid]) return;
+        var pmDays = r.posMarks[eid];
+        if (!pmDays || typeof pmDays !== 'object') return;
+        var cleanPm = {};
+        Object.keys(pmDays).forEach(function (dayKey) {
+          var day = parseInt(dayKey, 10);
+          if (!(day >= 1 && day <= 31)) return;
+          if (!pmDays[dayKey]) return;
+          var code = (cells[eid] && cells[eid][String(day)]) || '';
+          if (POS_SHIFT_CODES.indexOf(code) < 0) return;
+          cleanPm[String(day)] = true;
+        });
+        if (Object.keys(cleanPm).length) posMarks[eid] = cleanPm;
+      });
+    }
     var dayNotes = {};
     if (r.dayNotes && typeof r.dayNotes === 'object') {
       Object.keys(r.dayNotes).forEach(function (dayKey) {
@@ -416,6 +448,7 @@
       settings: normalizeSettings(r.settings),
       employees: employees,
       cells: cells,
+      posMarks: posMarks,
       dayNotes: dayNotes,
       monthMemo: monthMemo,
       overtimeRecords: overtimeRecords,
@@ -461,6 +494,16 @@
       });
       if (Object.keys(empCells).length) record.cells[emp.id] = empCells;
     });
+    if (!record.posMarks) record.posMarks = {};
+    Object.keys(SAMPLE_POS_MARKS).forEach(function (idxKey) {
+      var emp = emps[Number(idxKey)];
+      if (!emp) return;
+      var pm = record.posMarks[emp.id] || {};
+      (SAMPLE_POS_MARKS[idxKey] || []).forEach(function (dnum) {
+        if (POS_SHIFT_CODES.indexOf(cellValue(record, emp.id, dnum)) >= 0) pm[String(dnum)] = true;
+      });
+      if (Object.keys(pm).length) record.posMarks[emp.id] = pm;
+    });
     record.dayNotes = record.dayNotes || {};
     record.dayNotes['1'] = monthKey === '2027-01' ? '새해첫날' : '월초 인력 점검';
     if (monthKey === '2026-12') record.dayNotes['25'] = '성탄절';
@@ -496,6 +539,7 @@
       settings: settings,
       employees: employees,
       cells: {},
+      posMarks: {},
       dayNotes: {},
       monthMemo: '',
       overtimeRecords: [],
@@ -578,6 +622,7 @@
     var before = (record.employees || []).length;
     record.employees = (record.employees || []).filter(function (e) { return e.id !== empId; });
     if (record.cells && record.cells[empId]) delete record.cells[empId];
+    if (record.posMarks && record.posMarks[empId]) delete record.posMarks[empId];
     return record.employees.length !== before;
   }
 
@@ -597,7 +642,83 @@
     else delete empCells[String(d)];
     if (Object.keys(empCells).length) record.cells[empId] = empCells;
     else delete record.cells[empId];
+    /* 오픈/미들/마감이 아닌 값(휴무·연차·반차·결근·비우기)으로 바뀌면 그날 포스 담당 플래그는 자동 해제 */
+    if (POS_SHIFT_CODES.indexOf(next) < 0) clearPosMark(record, empId, d);
     return next;
+  }
+
+  /* ---------- 4-1) 포스 담당 플래그 (오픈/미들/마감 직원의 담당 표시) ---------- */
+
+  function isPosAllowedCode(code) {
+    return POS_SHIFT_CODES.indexOf(normalizeCode(code)) >= 0;
+  }
+
+  function clearPosMark(record, empId, day) {
+    if (!record || !record.posMarks || !record.posMarks[empId]) return false;
+    var key = String(Number(day));
+    if (!record.posMarks[empId][key]) return false;
+    delete record.posMarks[empId][key];
+    if (!Object.keys(record.posMarks[empId]).length) delete record.posMarks[empId];
+    return true;
+  }
+
+  function isPos(record, empId, day) {
+    if (!isPosAllowedCode(cellValue(record, empId, day))) return false;
+    var m = record && record.posMarks && record.posMarks[empId];
+    return !!(m && m[String(day)] === true);
+  }
+
+  function setPosMark(record, empId, day, on) {
+    var d = Number(day);
+    if (!(d >= 1 && d <= 31)) return false;
+    if (!isPosAllowedCode(cellValue(record, empId, d))) return false;
+    if (on !== true) { clearPosMark(record, empId, d); return false; }
+    if (!record.posMarks || typeof record.posMarks !== 'object') record.posMarks = {};
+    var m = record.posMarks[empId] || {};
+    m[String(d)] = true;
+    record.posMarks[empId] = m;
+    return true;
+  }
+
+  function togglePosMark(record, empId, day) {
+    if (isPos(record, empId, day)) { clearPosMark(record, empId, day); return false; }
+    return setPosMark(record, empId, day, true);
+  }
+
+  function posCountForDay(record, day) {
+    var d = Number(day);
+    var n = 0;
+    (record.employees || []).forEach(function (emp) {
+      var code = cellValue(record, emp.id, d);
+      if (code === 'pos' || isPos(record, emp.id, d)) n += 1;
+    });
+    return n;
+  }
+
+  function legacyPosCount(record) {
+    var n = 0;
+    var c = (record && record.cells) || {};
+    Object.keys(c).forEach(function (eid) {
+      Object.keys(c[eid] || {}).forEach(function (dayKey) {
+        if (normalizeCode(c[eid][dayKey]) === 'pos') n += 1;
+      });
+    });
+    return n;
+  }
+
+  /* 그날 포스 담당자 지정 영역: 오픈/미들/마감 배정 직원을 근무조별로 묶어 반환 */
+  function posGroupsForDay(record, day, settings) {
+    var st = normalizeSettings(settings);
+    var groups = [];
+    [{ code: 'open', label: '오픈' }, { code: 'middle', label: '미들' }, { code: 'close', label: '마감' }].forEach(function (g) {
+      if (g.code === 'middle' && !st.useMiddle) return;
+      var emps = [];
+      (record.employees || []).forEach(function (emp) {
+        if (cellValue(record, emp.id, day) === g.code) emps.push(emp);
+      });
+      if (emps.length) groups.push({ code: g.code, label: g.label, employees: emps });
+    });
+    return groups;
   }
 
   /* 셀 클릭 시 다음 값: 순환 모드면 빈칸→오→미→마→포→휴→연→반→결→빈칸, 브러시 모드면 선택한 값을 그대로 찍음 */
@@ -608,6 +729,7 @@
       return CYCLE_ORDER[(idx + 1) % CYCLE_ORDER.length];
     }
     if (brush === 'blank') return '';
+    if (brush === 'pos') return 'off'; /* 포스는 더 이상 별도 상태가 아닙니다(레거시 값은 cellValue 로만 호환) */
     return normalizeCode(brush) || 'off';
   }
 
@@ -837,9 +959,10 @@
   function dayShiftCounts(record, day) {
     var b = { open: 0, middle: 0, close: 0, pos: 0 };
     (record.employees || []).forEach(function (emp) {
-      var m = MARKS[cellValue(record, emp.id, day)];
-      if (!m || m.kind !== 'work') return;
-      b[m.code] += 1;
+      var code = cellValue(record, emp.id, day);
+      if (code === 'open' || code === 'middle' || code === 'close') b[code] += 1;
+      /* pos = 오픈/미들/마감 포스 담당자 수(+ 예전 'pos' 셀 값 호환) */
+      if (code === 'pos' || isPos(record, emp.id, day)) b.pos += 1;
     });
     return b;
   }
@@ -901,8 +1024,9 @@
     var t = { open: 0, middle: 0, close: 0, pos: 0 };
     (record.employees || []).forEach(function (emp) {
       var s = computeRowSummary(record, emp.id);
-      t.open += s.open; t.middle += s.middle; t.close += s.close; t.pos += s.pos;
+      t.open += s.open; t.middle += s.middle; t.close += s.close;
     });
+    for (var d = 1; d <= 31; d++) t.pos += posCountForDay(record, d);
     return t;
   }
 
@@ -943,7 +1067,8 @@
         if (!(day >= 1 && day <= 31)) return;
         var code = normalizeCode(c[dayKey]);
         if (!code) return;
-        if (WORK_CODES.indexOf(code) >= 0) buckets[day][code].push(emp);
+        if (code === 'pos') buckets[day].pos.push(emp); /* 예전 포스 셀 값 — 안전 호환 */
+        else if (WORK_CODES.indexOf(code) >= 0) buckets[day][code].push(emp);
         else if (OFF_CODES.indexOf(code) >= 0) buckets[day].off.push({ emp: emp, code: code });
       });
     });
@@ -997,7 +1122,8 @@
       var row = [emp.name, emp.role || '', emp.memo || ''];
       for (var day = 1; day <= days; day++) {
         var m = MARKS[cellValue(record, emp.id, day)];
-        row.push(m ? m.symbol : '');
+        var posCsv = sdef.splitPos && isPos(record, emp.id, day);
+        row.push(m ? (posCsv ? m.symbol + '(포)' : m.symbol) : '');
       }
       var s = computeRowSummary(record, emp.id);
       row.push(String(s.off), String(s.target), formatDays(s.annualHalf), s.label);
@@ -1172,7 +1298,7 @@
         '<div>' +
           '<span class="eyebrow">SCHEDULE · SHIFT</span>' +
           '<h2>스케줄</h2>' +
-          '<p>점포·공장을 선택해 월간 근무조(오픈·미들·마감·포스)와 휴무를 작성하고, 월간 캘린더로 확인·인쇄하며 연장근무 기록을 관리합니다.</p>' +
+          '<p>점포·공장을 선택해 월간 근무조(오픈·미들·마감)와 휴무를 작성하고, 월간 캘린더로 확인·인쇄하며 연장근무 기록을 관리합니다.</p>' +
         '</div>' +
         '<div class="page-actions sched-page-actions">' + previewBadgeHtml() + '</div>' +
       '</div>' +
@@ -1195,8 +1321,7 @@
     var workItems = [
       { brush: 'open', symbol: '오', label: '오픈', title: '오픈 근무 — 월간 캘린더 오픈 줄에 표시됩니다.' },
       { brush: 'middle', symbol: '미', label: '미들', title: '미들 근무 — 월간 캘린더 미들 줄에 표시됩니다.' },
-      { brush: 'close', symbol: '마', label: '마감', title: '마감 근무 — 월간 캘린더 마감 줄에 표시됩니다.' },
-      { brush: 'pos', symbol: '포', label: '포스', title: '포스 근무 — 월간 캘린더 포스 줄에 표시됩니다.' }
+      { brush: 'close', symbol: '마', label: '마감', title: '마감 근무 — 월간 캘린더 마감 줄에 표시됩니다.' }
     ];
     if (!st.useMiddle) workItems = workItems.filter(function (it) { return it.brush !== 'middle'; });
     var offItems = [
@@ -1206,7 +1331,7 @@
       { brush: 'absent', symbol: '결', label: '결근', title: '결근·기타' }
     ];
     var toolItems = [
-      { brush: 'cycle', symbol: '↻', label: '순환', title: '셀을 누를 때마다 미지정 → 오픈 → 미들 → 마감 → 포스 → 휴 → 연 → 반 → 결 순서로 바뀝니다.' },
+      { brush: 'cycle', symbol: '↻', label: '순환', title: '셀을 누를 때마다 미지정 → 오픈 → 미들 → 마감 → 휴 → 연 → 반 → 결 순서로 바뀝니다.' },
       { brush: 'blank', symbol: '지', label: '지우기', title: '셀을 미지정(빈칸)으로 되돌립니다.' }
     ];
 
@@ -1234,7 +1359,7 @@
   }
 
   function brushHint(brush, settings) {
-    if (brush === 'cycle') return '순환 모드 · 셀을 누를 때마다 미지정 → 오픈 → 미들 → 마감 → 포스 → 휴 → 연 → 반 → 결 → 미지정 순서로 바뀝니다.';
+    if (brush === 'cycle') return '순환 모드 · 셀을 누를 때마다 미지정 → 오픈 → 미들 → 마감 → 휴 → 연 → 반 → 결 → 미지정 순서로 바뀝니다.';
     if (brush === 'blank') return '지우기 모드 · 셀을 누르면 미지정(빈칸)으로 되돌립니다.';
     if (brush === 'off') return '휴무 모드 · 셀을 누르면 ‘휴’가 찍히고 월 기준 휴무에서 1회 차감됩니다.';
     var m = MARKS[brush];
@@ -1324,9 +1449,10 @@
           var wcls2 = wk2 === 6 ? ' is-sat' : (wk2 === 0 ? ' is-sun' : '');
           var tcls2 = (isThisMonth && day === todayDay) ? ' is-today' : '';
           var m = MARKS[code];
-          var aria = emp.name + ' ' + day + '일 ' + (m ? m.name : '미지정');
+          var posOn = !!m && code !== 'pos' && sdef.splitPos && isPos(record, emp.id, day);
+          var aria = emp.name + ' ' + day + '일 ' + (m ? (posOn ? m.name + '(포스)' : m.name) : '미지정');
           body += '<td class="sched-day-cell' + wcls2 + tcls2 + '">' +
-            '<button type="button" class="sched-cell' + (m ? ' is-' + code : ' is-blank') + (locked ? ' is-locked' : '') + '" data-action="cell" data-emp="' + esc(emp.id) + '" data-day="' + day + '" aria-label="' + esc(aria) + '"' + (locked ? ' disabled' : '') + '>' + (m ? esc(m.symbol) : '') + '</button>' +
+            '<button type="button" class="sched-cell' + (m ? ' is-' + code : ' is-blank') + (posOn ? ' has-pos' : '') + (locked ? ' is-locked' : '') + '" data-action="cell" data-emp="' + esc(emp.id) + '" data-day="' + day + '" aria-label="' + esc(aria) + '"' + (locked ? ' disabled' : '') + '>' + (m ? esc(m.symbol) : '') + (posOn ? '<span class="sched-cell-pos">(포)</span>' : '') + '</button>' +
           '</td>';
         }
         var sumCls = s.state === 'over' ? 'badge badge-danger' : (s.state === 'under' ? 'badge badge-warn' : 'badge badge-ok');
@@ -1396,26 +1522,35 @@
     return (list || []).map(function (emp) { return esc(displayName(emp)); }).join(' ');
   }
 
+  /* 근무조 이름 하나 — `포스 담당자 표시` ON이고 그 직원이 그날 포스 담당이면 이름 뒤에 (포스) */
+  function calNameHtml(emp, st, record, day) {
+    var pos = !!(st && st.splitPos && isPos(record, emp.id, day));
+    return esc(displayName(emp)) + (pos ? '<span class="sched-cal-pos">(포스)</span>' : '');
+  }
+
+  function calNamesHtml(list, st, record, day) {
+    return (list || []).map(function (emp) { return calNameHtml(emp, st, record, day); }).join(' ');
+  }
+
   /* 근무조 한 줄 — 라벨/배지 없이 이름만 공백으로 나열. 빈 줄도 자리를 지켜 줄 위치가 일정합니다. */
-  function calSimpleLine(key, list) {
+  function calSimpleLine(key, list, st, record, day) {
     return '<div class="sched-cal-line sched-cal-' + key + '">' +
-      '<span class="sched-cal-names">' + calNamesText(list) + '</span>' +
+      '<span class="sched-cal-names">' + calNamesHtml(list, st, record, day) + '</span>' +
     '</div>';
   }
 
-  /* 미들/포스 줄 — 점포 설정 ON이고 그날 인원이 있을 때만 한 줄 표시 (`미:` / `포:` 연한 글씨) */
-  function calMidPosLine(st, b) {
+  /* 미들 줄 — `미들 사용` 설정 ON이고 그날 미들 인원이 있을 때만 `미:` 연한 글씨와 함께 한 줄 */
+  function calMiddleLine(st, b, record, day) {
     var mid = st.useMiddle ? (b.middle || []) : [];
-    var pos = st.splitPos ? (b.pos || []) : [];
-    if (!mid.length && !pos.length) return '';
-    var segs = [];
-    if (mid.length) {
-      segs.push('<span class="sched-cal-mp-item sched-cal-mp-middle"><span class="sched-cal-mp-tag">미:</span> <span class="sched-cal-mp-names">' + calNamesText(mid) + '</span></span>');
-    }
-    if (pos.length) {
-      segs.push('<span class="sched-cal-mp-item sched-cal-mp-pos"><span class="sched-cal-mp-tag">포:</span> <span class="sched-cal-mp-names">' + calNamesText(pos) + '</span></span>');
-    }
-    return '<div class="sched-cal-line sched-cal-mp">' + segs.join(' ') + '</div>';
+    if (!mid.length) return '';
+    return '<div class="sched-cal-line sched-cal-mp"><span class="sched-cal-mp-item sched-cal-mp-middle"><span class="sched-cal-mp-tag">미:</span> <span class="sched-cal-mp-names">' + calNamesHtml(mid, st, record, day) + '</span></span></div>';
+  }
+
+  /* 예전 데이터에 남아 있는 'pos' 셀 코드 호환 — 있을 때만 별도 줄로 안전하게 표시 */
+  function calLegacyPosLine(b) {
+    var pos = b.pos || [];
+    if (!pos.length) return '';
+    return '<div class="sched-cal-line sched-cal-mp sched-cal-legacy-pos"><span class="sched-cal-mp-item sched-cal-mp-pos"><span class="sched-cal-mp-tag">포(기존):</span> <span class="sched-cal-mp-names">' + calNamesText(pos) + '</span></span></div>';
   }
 
   /* 맨 아래 굵은 휴무 줄 — 이름 + 누적 휴무 윗첨자. 박스/배경 없이 굵은 글씨만. */
@@ -1453,12 +1588,20 @@
       (note ? '<span class="sched-cal-note">' + esc(note) + '</span>' : '') +
     '</div>';
     html += '<div class="sched-cal-lines">';
-    html += calSimpleLine('open', b.open);
-    html += calMidPosLine(st, b);
-    html += calSimpleLine('close', b.close);
+    html += calSimpleLine('open', b.open, st, record, dnum);
+    html += calMiddleLine(st, b, record, dnum);
+    html += calSimpleLine('close', b.close, st, record, dnum);
+    html += calLegacyPosLine(b);
     html += calOffLine(b, cumMap, dnum, target);
     html += '</div></div></td>';
     return html;
+  }
+
+  /* 예전 'pos' 셀 값이 남아 있을 때만 보여 주는 안전 안내 (신규 방식으로 옮기기 전까지 데이터는 그대로 보존) */
+  function legacyPosNoticeHtml(record) {
+    var n = legacyPosCount(record);
+    if (!n) return '';
+    return '<div class="banner banner-info sched-cal-legacy-note sched-no-print" data-legacy-pos-notice><span>예전 방식의 <strong>포스(포)</strong> 셀 값이 ' + n + '칸 있습니다. 새 방식은 직원을 <strong>오픈·미들·마감</strong>으로 배정한 뒤 날짜 창의 <strong>3. 포스 담당자 지정 (선택)</strong>에서 켜고 끕니다.</span></div>';
   }
 
   function calendarHtml(record, targetDef, monthKey, state, todayStr) {
@@ -1525,12 +1668,13 @@
         '<div class="sched-cal-ym">' + esc(ymLabel) + '</div>' +
       '</div>' +
       '<div class="sched-cal-legend sched-no-print" data-cal-legend>' + esc(CAL_LEGEND_TEXT) + '</div>' +
+      legacyPosNoticeHtml(record) +
       '<div class="sched-cal-scroll">' +
         '<table class="sched-cal" data-sched-cal style="--sched-cal-rows:' + rowCount + '">' + head + body + '</table>' +
       '</div>' +
       totalsHtml +
       memoHtml +
-      '<p class="hint sched-cal-hint sched-no-print">칸을 누르면 그날 스케줄 입력 창이 열립니다. 굵은 이름 옆 위첨자는 그날까지 누적 휴무 횟수이며, 월 기준 휴무를 넘으면 빨갛게 표시됩니다. 연차·반차·결근은 작은 글씨(연·반·결)로 붙습니다.</p>' +
+      '<p class="hint sched-cal-hint sched-no-print">칸을 누르면 그날 스케줄 입력 창이 열립니다. 굵은 이름 옆 위첨자는 그날까지 누적 휴무 횟수이며, 월 기준 휴무를 넘으면 빨갛게 표시됩니다. 연차·반차·결근은 작은 글씨(연·반·결)로 붙고, 포스 담당은 이름 뒤 (포스)로 표시됩니다.</p>' +
     '</section>';
   }
 
@@ -1551,14 +1695,46 @@
     }).join('');
   }
 
-  function dayModalChipHtml(emp, code, locked) {
-    var stateName = code && MARKS[code] ? MARKS[code].name : '미지정';
-    var cls = 'sched-dm-chip' + (code ? ' is-set is-' + code : ' is-empty');
+  function dayModalChipHtml(emp, code, locked, posOn) {
+    var baseName = code && MARKS[code] ? MARKS[code].name : '미지정';
+    var showPos = !!posOn && POS_SHIFT_CODES.indexOf(code) >= 0;
+    var stateName = baseName + (showPos ? '(포스)' : '');
+    var cls = 'sched-dm-chip' + (code ? ' is-set is-' + code : ' is-empty') + (showPos ? ' has-pos' : '');
     var dis = locked ? ' disabled' : '';
     return '<button type="button" class="' + cls + '" data-action="dm-assign" data-emp="' + esc(emp.id) + '" data-dm-emp="' + esc(emp.id) + '" data-current="' + esc(code || '') + '" aria-label="' + esc(displayName(emp) + ' — ' + stateName) + '"' + dis + '>' +
       '<span class="sched-dm-chip-name">' + esc(displayName(emp)) + '</span>' +
       '<span class="sched-dm-chip-state">' + esc(stateName) + '</span>' +
     '</button>';
+  }
+
+  /* 3번 섹션 — 포스 담당자 지정 (선택): `포스 담당자 표시` ON일 때만 표시.
+     그날 오픈/미들/마감에 배정된 직원을 근무조별로 보여 주고, 이름을 누르면 포스 담당 ON/OFF 토글. */
+  function dayModalPosSectionHtml(record, day, locked) {
+    var st = normalizeSettings(record.settings);
+    if (!st.splitPos) return '';
+    var groups = posGroupsForDay(record, day, st);
+    var body = '';
+    if (groups.length) {
+      body = groups.map(function (g) {
+        var chips = g.employees.map(function (emp) {
+          var on = isPos(record, emp.id, day);
+          var dis = locked ? ' disabled' : '';
+          return '<button type="button" class="sched-dm-pos-chip' + (on ? ' is-on' : '') + '" data-action="dm-pos" data-emp="' + esc(emp.id) + '" aria-pressed="' + (on ? 'true' : 'false') + '" aria-label="' + esc(displayName(emp) + ' ' + g.label + ' 포스 담당 ' + (on ? '해제' : '지정')) + '"' + dis + '>' +
+            esc(displayName(emp)) + (on ? '<span class="sched-dm-pos-on">(포스)</span>' : '') +
+          '</button>';
+        }).join('');
+        return '<div class="sched-dm-pos-group" data-pos-group="' + g.code + '">' +
+          '<span class="sched-dm-pos-shift">' + esc(g.label) + '</span>' +
+          '<div class="sched-dm-pos-chips">' + chips + '</div>' +
+        '</div>';
+      }).join('');
+    } else {
+      body = '<p class="sched-dm-pos-empty">이 날 오픈·미들·마감에 배정된 직원이 없습니다. 먼저 2번에서 근무조를 배정하면 여기에서 포스 담당을 고를 수 있습니다.</p>';
+    }
+    return '<div class="sched-dm-section sched-dm-pos-section" data-day-modal-pos>' +
+      '<div class="sched-dm-label">3. 포스 담당자 지정 (선택) <small>이름을 누르면 포스 담당이 켜지고, 다시 누르면 꺼집니다. (여러 명 선택 가능)</small></div>' +
+      '<div class="sched-dm-pos-groups">' + body + '</div>' +
+    '</div>';
   }
 
   function dayModalHtml(record, targetDef, monthKey, state, todayStr) {
@@ -1575,7 +1751,7 @@
     var nextDis = day >= days ? ' disabled' : '';
     var dis = locked ? ' disabled' : '';
     var chips = (record.employees || []).map(function (emp) {
-      return dayModalChipHtml(emp, cellValue(record, emp.id, day), locked);
+      return dayModalChipHtml(emp, cellValue(record, emp.id, day), locked, st.splitPos && isPos(record, emp.id, day));
     }).join('');
     if (!chips) chips = '<p class="sched-dm-empty">등록된 직원이 없습니다. 달력 아래 <strong>직원 관리</strong>에서 먼저 직원을 추가해 주세요.</p>';
     var lockedNotice = locked
@@ -1602,6 +1778,7 @@
             '<div class="sched-dm-label">2. 적용할 직원 이름을 누르세요 <small>지금 누르면 「<b data-day-modal-selected>' + esc(DAY_MODAL_STATE_LABELS[selected]) + '</b>」로 바로 배정됩니다</small></div>' +
             '<div class="sched-dm-chips" role="group" aria-label="직원 배정">' + chips + '</div>' +
           '</div>' +
+          dayModalPosSectionHtml(record, day, locked) +
           '<div class="sched-dm-summary" data-day-modal-summary role="status">' + esc(dayModalSummaryText(record, day)) + '</div>' +
         '</div>' +
         '<div class="sched-dm-foot">' +
@@ -1883,7 +2060,7 @@
           '<div class="sched-table-scroll">' +
             tableHtml(record, monthKey, { locked: locked, todayStr: todayStr, editingEmpId: state.editingEmpId, storeName: targetDef.name }) +
           '</div>' +
-          '<p class="hint sched-legend sched-no-print">오 = 오픈 · 미 = 미들 · 마 = 마감 · 포 = 포스 · 휴 = 휴무(기준 차감) · 연 = 연차 · 반 = 반차(0.5) · 결 = 결근·기타 · 빈칸 = 미지정. 셀을 누르면 선택한 입력 상태가 바로 찍힙니다. 오른쪽 요약의 <strong>휴무 / 기준</strong>에서 초과·부족을 확인하고, 하단 <strong>일별 휴무 인원</strong>·<strong>일별 근무조</strong>로 그날 비는 인원과 근무조 인원을 확인하세요.</p>' +
+          '<p class="hint sched-legend sched-no-print">오 = 오픈 · 미 = 미들 · 마 = 마감 · 휴 = 휴무(기준 차감) · 연 = 연차 · 반 = 반차(0.5) · 결 = 결근·기타 · 빈칸 = 미지정. 셀을 누르면 선택한 입력 상태가 바로 찍힙니다. 포스 담당은 오픈·미들·마감 직원을 날짜 칸의 그날 스케줄 입력 창 <strong>3. 포스 담당자 지정 (선택)</strong>에서 켜고 끄며, 이 표에서는 <strong>오(포)·미(포)·마(포)</strong>로 표시됩니다. 오른쪽 요약의 <strong>휴무 / 기준</strong>에서 초과·부족을 확인하고, 하단 <strong>일별 휴무 인원</strong>·<strong>일별 근무조</strong>로 그날 비는 인원과 근무조 인원을 확인하세요.</p>' +
         '</section>' +
       '</div>';
     }
@@ -2163,6 +2340,20 @@
       renderKeepScroll('[data-day-modal-scroll]');
     }
 
+    /* 모달 3번 섹션: 포스 담당자 지정(선택) — 오픈/미들/마감 직원의 포스 담당 플래그 ON/OFF */
+    function togglePosFromModal(empId) {
+      var rec = currentRecord();
+      if (!rec || !state.modalDay) return;
+      if (rec.status === 'submitted') { util.toast('제출 완료된 스케줄입니다. 수정으로 되돌리면 편집할 수 있습니다.'); return; }
+      if (!normalizeSettings(rec.settings).splitPos) return;
+      var day = Number(state.modalDay);
+      if (!(day >= 1 && day <= util.daysInMonth(state.month))) return;
+      if (!isPosAllowedCode(cellValue(rec, empId, day))) return;
+      togglePosMark(rec, empId, day);
+      saveRecord(rec);
+      renderKeepScroll('[data-day-modal-scroll]');
+    }
+
     /* 모달을 연 채로 다시 그릴 때 스크롤 위치를 유지 */
     function renderKeepScroll(selector) {
       var sc = null;
@@ -2308,7 +2499,7 @@
 
       if (action === 'brush') {
         var brush = btn.getAttribute('data-brush');
-        state.brush = (brush === 'cycle' || brush === 'blank' || MARKS[brush]) ? brush : 'off';
+        state.brush = (brush === 'cycle' || brush === 'blank' || (MARKS[brush] && brush !== 'pos')) ? brush : 'off';
         render();
         return;
       }
@@ -2379,6 +2570,10 @@
       }
       if (action === 'dm-assign') {
         assignFromModal(String(btn.getAttribute('data-emp') || ''));
+        return;
+      }
+      if (action === 'dm-pos') {
+        togglePosFromModal(String(btn.getAttribute('data-emp') || ''));
         return;
       }
 
@@ -2680,6 +2875,7 @@
       TAB_ALIASES: TAB_ALIASES,
       DAY_MODAL_STATES: DAY_MODAL_STATES,
       DAY_MODAL_STATE_LABELS: DAY_MODAL_STATE_LABELS,
+      POS_SHIFT_CODES: POS_SHIFT_CODES,
       CAL_LEGEND_TEXT: CAL_LEGEND_TEXT,
       normalizeTab: normalizeTab,
       defaultTabFor: defaultTabFor,
@@ -2727,6 +2923,13 @@
       removeEmployee: removeEmployee,
       cellValue: cellValue,
       setCell: setCell,
+      isPos: isPos,
+      setPosMark: setPosMark,
+      togglePosMark: togglePosMark,
+      clearPosMark: clearPosMark,
+      posCountForDay: posCountForDay,
+      posGroupsForDay: posGroupsForDay,
+      legacyPosCount: legacyPosCount,
       nextCellValue: nextCellValue,
       setSetting: setSetting,
       setDayNote: setDayNote,
@@ -2775,6 +2978,7 @@
       calendarHtml: calendarHtml,
       dayStateButtonsHtml: dayStateButtonsHtml,
       dayModalChipHtml: dayModalChipHtml,
+      dayModalPosSectionHtml: dayModalPosSectionHtml,
       dayModalHtml: dayModalHtml,
       empManageModalHtml: empManageModalHtml,
       overtimeLockedHtml: overtimeLockedHtml,
