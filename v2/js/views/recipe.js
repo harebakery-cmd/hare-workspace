@@ -66,6 +66,14 @@
 
   function formatWon(value) { return formatNumber(value) + '원'; }
 
+  /* 수량 표시: 소수(예: 0.2kg)는 유지하고 천 단위 쉼표만 넣습니다. */
+  function formatQty(value) {
+    var n = Math.round(toNum(value, 0) * 100) / 100;
+    var parts = String(n).split('.');
+    parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+    return parts.join('.');
+  }
+
   /* main: '₩ ' + (Math.round(recommended/100)*100).toLocaleString('ko-KR') */
   function formatFinalWon(value) {
     var n = Math.round(toNum(value, 0) / 100) * 100;
@@ -656,7 +664,7 @@
           '<label class="field">목표 마진 (%)<input type="number" data-recipe-setting="목표마진" value="' + esc(state.settings['목표마진']) + '" min="0" max="95" step="1" inputmode="numeric"></label>' +
         '</div>' +
         '<div class="recipe-scale-row">' +
-          '<label class="recipe-scale-field">배율 환산 <span class="hint">목표 생산량</span>' +
+          '<label class="recipe-scale-field">배율 환산 <span class="recipe-scale-hint">목표 생산량</span>' +
             '<input type="number" data-recipe-scale-input value="' + esc(state.settings['생산량']) + '" min="1" step="1" inputmode="numeric" aria-label="배율 환산 목표 생산량">' +
           '</label>' +
           '<button type="button" class="btn btn-sm" data-action="apply-scale">배율 환산 적용</button>' +
@@ -742,7 +750,7 @@
     var rowsHtml = rows.length ? rows.map(function (r) {
       return '<tr>' +
         '<td>' + esc(String(r.name || '').trim() || '(이름 없음)') + '</td>' +
-        '<td class="recipe-num">' + esc(formatNumber(toNum(r.qty, 0)) + (toNum(r.qty, 0) % 1 ? '' : '')) + '</td>' +
+        '<td class="recipe-num">' + esc(formatQty(r.qty)) + '</td>' +
         '<td>' + esc(r.unit || 'g') + '</td>' +
         '<td class="recipe-num">' + esc(formatNumber(r.unitPrice)) + '원</td>' +
         '<td class="recipe-num">' + esc(formatWon(calcRowCost(r))) + '</td>' +
@@ -1434,6 +1442,7 @@
       formatNumber: formatNumber,
       formatWon: formatWon,
       formatFinalWon: formatFinalWon,
+      formatQty: formatQty,
       roundQty: roundQty,
       calcRowCost: calcRowCost,
       settingsWithDefaults: settingsWithDefaults,
