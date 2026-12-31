@@ -3705,6 +3705,7 @@ body.sched-modal-open { overflow: hidden; }
 .sched-em-field small { color: var(--muted); font-weight: 500; }
 .sched-em-field input { width: 100%; min-height: 36px; padding: 6px 9px; border: 1px solid var(--line-strong); border-radius: 9px; background: var(--surface); color: var(--ink); font-size: 13px; }
 .sched-em-field input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.sched-em-field input[type="date"] { padding-left: 6px; padding-right: 2px; font-size: 12px; }
 .sched-em-add-btn { align-self: flex-start; min-height: 36px; }
 .sched-em-list { display: flex; flex-direction: column; gap: 8px; }
 .sched-em-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)) auto; align-items: end; gap: 8px; padding: 10px 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
@@ -4038,7 +4039,7 @@ body.sched-modal-open { overflow: hidden; }
 .sched-sm-notice-field .sched-sm-input { flex: none; width: 100%; }
 
 /* 월별 법정공휴일 · 공지 배너 (상단 표시 + A4 인쇄 헤더) */
-.sched-month-notice { margin: 8px 0 0; }
+.sched-month-notice { margin: 8px 0 0; background: var(--accent-soft); border-color: var(--accent); color: var(--ink); }
 .sched-month-notice-text { min-width: 0; }
 .sched-month-notice-title { font-weight: 800; }
 .sched-month-notice-memo { font-weight: 600; }
