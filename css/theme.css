@@ -3890,6 +3890,9 @@ body.sched-modal-open { overflow: hidden; }
   body.sched-print-mode .sched-cal-target { font-size: 8pt !important; color: #4e5968 !important; }
   body.sched-print-mode .sched-cal-ym { font-size: 22pt !important; color: #191f28 !important; }
   body.sched-print-mode .sched-cal-legend { display: none !important; }
+  body.sched-print-mode .sched-month-notice { margin: 0 0 2mm !important; padding: 1.2mm 2mm !important; border: 1px solid #9aa3ad !important; border-radius: 1.5mm !important; background: #ffffff !important; color: #191f28 !important; font-size: 8.5pt !important; }
+  body.sched-print-mode .sched-month-notice-title { color: #191f28 !important; }
+  body.sched-print-mode .sched-month-notice-memo { color: #4e5968 !important; }
   body.sched-print-mode .sched-cal-scroll { overflow: visible !important; }
   body.sched-print-mode .sched-cal { min-width: 0 !important; width: 100% !important; font-size: 8pt !important; border: 1px solid #191f28 !important; }
   body.sched-print-mode .sched-cal th, body.sched-print-mode .sched-cal td { border-color: #9aa3ad !important; background: #ffffff !important; color: #191f28 !important; }
@@ -4015,6 +4018,37 @@ body.sched-modal-open { overflow: hidden; }
 .sched-sm-add-factory { margin-top: 4px; padding: 9px; border: 1px dashed var(--line-strong); border-radius: 12px; background: var(--surface-2); }
 .sched-sm-parts-input { flex: 2 1 260px; }
 .sched-sm-empty { margin: 0; color: var(--muted); font-size: 12px; }
+.sched-sm-acc-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; padding: 9px 11px; border: 1px solid var(--line); border-radius: 11px; background: var(--surface); color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.sched-sm-acc-head:hover { border-color: var(--accent); background: var(--accent-soft); }
+.sched-sm-acc-head:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.sched-sm-acc-head.is-open { border-color: var(--line-strong); background: var(--surface-2); }
+.sched-sm-acc-title { font-size: 13px; font-weight: 800; }
+.sched-sm-acc-title small { margin-left: 2px; color: var(--muted); font-size: 11px; font-weight: 600; }
+.sched-sm-acc-chevron { flex: none; color: var(--accent-strong); font-size: 11.5px; font-weight: 700; white-space: nowrap; }
+.sched-sm-acc-panel { display: flex; flex-direction: column; gap: 7px; }
+.sched-sm-acc-panel[hidden] { display: none; }
+.sched-sm-parts-toggle { padding: 6px 10px; border-style: dashed; background: var(--surface); }
+.sched-sm-factory .sched-sm-acc-head { background: var(--surface); }
+.sched-sm-notice-section { padding: 10px 11px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2); }
+.sched-sm-notice-section .hint { margin: 0; }
+.sched-sm-notice-row { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 6px; }
+.sched-sm-notice-field { display: flex; flex-direction: column; gap: 3px; flex: 0 0 120px; min-width: 0; color: var(--ink-soft); font-size: 11px; font-weight: 650; }
+.sched-sm-notice-field small { color: var(--muted); font-weight: 500; }
+.sched-sm-notice-field.sched-sm-notice-memo { flex: 1 1 240px; }
+.sched-sm-notice-field .sched-sm-input { flex: none; width: 100%; }
+
+/* 월별 법정공휴일 · 공지 배너 (상단 표시 + A4 인쇄 헤더) */
+.sched-month-notice { margin: 8px 0 0; }
+.sched-month-notice-text { min-width: 0; }
+.sched-month-notice-title { font-weight: 800; }
+.sched-month-notice-memo { font-weight: 600; }
+.sched-notice-btn { border-color: var(--accent); color: var(--accent-strong); font-weight: 700; }
+.sched-notice-btn:hover { background: var(--accent-soft); }
+.sched-notice-card { width: min(520px, 100%); }
+.sched-notice-field { display: flex; flex-direction: column; gap: 4px; margin: 0 0 10px; color: var(--ink-soft); font-size: 12px; font-weight: 700; }
+.sched-notice-field small { color: var(--muted); font-weight: 500; }
+.sched-notice-field input { width: 100%; min-height: 38px; padding: 7px 10px; border: 1px solid var(--line-strong); border-radius: 9px; background: var(--surface); color: var(--ink); font-size: 14px; }
+.sched-notice-field input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 .sched-sm-foot { display: flex; justify-content: flex-end; flex: none; padding: 10px 14px calc(10px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--surface); }
 .sched-sm-foot .btn { min-height: 38px; }
 

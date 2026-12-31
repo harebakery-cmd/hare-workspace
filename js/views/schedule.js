@@ -83,6 +83,7 @@
   var MAX_MEMO_LEN = 80;
   var MAX_LEAVE_MEMO_LEN = 40;
   var MAX_LEAVE_ADJUST = 365;
+  var MAX_NOTICE_MEMO_LEN = 200;
   var ANNUAL_LEAVE_BASE = 15;
   var ANNUAL_LEAVE_MAX = 25;
   var MAX_DAY_NOTE_LEN = 60;
@@ -344,6 +345,15 @@
     return !!(account && account.isRoot === true);
   }
 
+  /* 월별 공휴일·공지 편집 권한 — 최고관리자(hare01) 또는 active admin (schedules 쓰기 규칙 통과 역할) */
+  function canManageMonthNotice(account) {
+    if (!account || account.active !== true) return false;
+    if (account.isRoot === true) return true;
+    if (cfg && cfg.admin && account.id && account.id === cfg.admin.id) return true;
+    var role = String(account.role || '');
+    return role === 'super' || role === 'admin';
+  }
+
   function accountLabel(account) {
     if (!account) return '이 기기 사용자';
     return String(account.displayName || account.name || account.id || '사용자');
@@ -433,7 +443,7 @@
   /* ---------- 3) 데이터 모델 · 정규화 ---------- */
 
   function emptyData() {
-    return { version: 2, updatedAt: null, months: {} };
+    return { version: 2, updatedAt: null, months: {}, notices: {} };
   }
 
   function normalizeSettings(raw) {
@@ -612,11 +622,37 @@
     };
   }
 
+  /* 월별 법정공휴일 수 · 고정 공지 메모 (전 점포·공장 공통, YYYY-MM 키) */
+  function normalizeMonthNotice(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    var holidays = Math.round(Number(raw.holidays));
+    if (!isFinite(holidays) || holidays < 0) holidays = 0;
+    if (holidays > 31) holidays = 31;
+    var memo = String(raw.memo === null || raw.memo === undefined ? '' : raw.memo).replace(/\s+/g, ' ').replace(/^\s+|\s+$/g, '').slice(0, MAX_NOTICE_MEMO_LEN);
+    if (!holidays && !memo) return null;
+    var out = { holidays: holidays, memo: memo };
+    if (raw.updatedAt) out.updatedAt = String(raw.updatedAt);
+    if (raw.updatedBy) out.updatedBy = String(raw.updatedBy).slice(0, MAX_UPDATED_BY_LEN);
+    return out;
+  }
+
+  function normalizeNoticesMap(raw) {
+    var out = {};
+    if (!raw || typeof raw !== 'object') return out;
+    Object.keys(raw).forEach(function (mk) {
+      if (!isValidMonth(mk)) return;
+      var n = normalizeMonthNotice(raw[mk]);
+      if (n) out[mk] = n;
+    });
+    return out;
+  }
+
   function normalizeData(raw) {
     if (!raw || typeof raw !== 'object') return emptyData();
     var monthsIn = raw.months && typeof raw.months === 'object' ? raw.months : {};
     var out = emptyData();
     out.updatedAt = raw.updatedAt || null;
+    out.notices = normalizeNoticesMap(raw.notices);
     Object.keys(monthsIn).forEach(function (mk) {
       if (!isValidMonth(mk)) return;
       var bucket = monthsIn[mk];
@@ -1578,6 +1614,19 @@
         } catch (e) {
           return false;
         }
+      },
+      saveNotice: function (monthKey, notice) {
+        if (!data) data = emptyData();
+        if (!data.notices || typeof data.notices !== 'object') data.notices = {};
+        if (notice) data.notices[monthKey] = notice;
+        else delete data.notices[monthKey];
+        data.updatedAt = new Date().toISOString();
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+          return true;
+        } catch (e) {
+          return false;
+        }
       }
     };
   }
@@ -1612,12 +1661,18 @@
 
     function buildData() {
       var months = {};
+      var notices = {};
       var mainMonths = (mainRaw && typeof mainRaw === 'object') ? mainRaw : {};
       Object.keys(mainMonths).forEach(function (mk) {
         var bucket = mainMonths[mk];
         if (!bucket || typeof bucket !== 'object') return;
+        if (bucket._notice) {
+          var nt = normalizeMonthNotice(bucket._notice);
+          if (nt && isValidMonth(mk)) notices[mk] = nt;
+        }
         months[mk] = {};
         Object.keys(bucket).forEach(function (sid) {
+          if (String(sid).charAt(0) === '_') return; /* _notice 같은 공통 메타 키는 스케줄 레코드가 아닙니다 */
           var raw = bucket[sid];
           if (!raw || typeof raw !== 'object') return;
           var rec = Object.assign({}, raw);
@@ -1630,7 +1685,7 @@
           months[mk][sid] = rec;
         });
       });
-      return normalizeData({ months: months });
+      return normalizeData({ months: months, notices: notices });
     }
 
     function rememberOtSigs() {
@@ -1724,6 +1779,32 @@
         if (writes.length > 1) return Promise.all(writes).then(function () { return true; });
         if (p && typeof p.then === 'function') return p.then(function () { return true; });
         return p;
+      },
+      /* 월별 법정공휴일·공지 — shared/schedules/{YYYY-MM}/_notice 공통 키(전 점포·공장 공통).
+         게시된 schedules 규칙의 $store 검증(target 1~31 숫자 · status draft|submitted)을 맞추기 위해
+         target: 1, status: 'submitted' 를 함께 저장하고, 화면(buildData)은 '_' 로 시작하는 키를 레코드에서 제외합니다. */
+      noticePathFor: function (monthKey) { return FUTURE_BASE_PATH + '/' + monthKey + '/_notice'; },
+      saveNotice: function (monthKey, notice) {
+        if (!store || typeof store.set !== 'function') return false;
+        var path = FUTURE_BASE_PATH + '/' + monthKey + '/_notice';
+        var payload = null;
+        if (notice) {
+          payload = {
+            target: 1,
+            status: 'submitted',
+            holidays: notice.holidays,
+            memo: notice.memo,
+            updatedAt: notice.updatedAt || new Date().toISOString(),
+            updatedBy: notice.updatedBy || ''
+          };
+        }
+        try {
+          var pn = store.set(path, payload);
+          if (pn && typeof pn.then === 'function') return pn.then(function () { return true; });
+          return pn;
+        } catch (e) {
+          return Promise.reject(e);
+        }
       }
     };
   }
@@ -2631,6 +2712,57 @@
     '</div>';
   }
 
+  /* ---- 월별 법정공휴일 · 공지 (전 점포·공장 공통 · 스케줄 상단 배너 + A4 인쇄 헤더) ---- */
+
+  function monthNoticeOf(data, monthKey) {
+    if (!data || !data.notices || !monthKey) return null;
+    return data.notices[monthKey] || null;
+  }
+
+  function monthNoticeTitleText(monthKey, notice) {
+    var t = util.formatMonthTitle(monthKey);
+    if (!notice) return t;
+    if (notice.holidays > 0) return t + ' · 법정공휴일 ' + notice.holidays + '일';
+    return t + ' · 공지';
+  }
+
+  /* 스케줄 상단 배너 — 인쇄 헤더에도 그대로 나오도록 sched-no-print 를 붙이지 않습니다 */
+  function monthNoticeBannerHtml(data, monthKey, canEdit) {
+    var notice = monthNoticeOf(data, monthKey);
+    if (!notice) return '';
+    return '<div class="banner sched-month-notice" data-sched-month-notice data-notice-month="' + esc(monthKey) + '" role="note">' +
+      '<span class="sched-month-notice-text"><strong class="sched-month-notice-title" data-notice-title>' + esc(monthNoticeTitleText(monthKey, notice)) + '</strong>' +
+        (notice.memo ? '<span class="sched-month-notice-memo" data-notice-memo> · ' + esc(notice.memo) + '</span>' : '') +
+      '</span>' +
+      (canEdit ? '<span class="banner-actions sched-no-print"><button type="button" class="btn btn-sm" data-action="notice-open">편집</button></span>' : '') +
+    '</div>';
+  }
+
+  function monthNoticeModalHtml(data, state, monthKey) {
+    if (!state || !state.noticeModal) return '';
+    var notice = monthNoticeOf(data, monthKey) || { holidays: 0, memo: '' };
+    var monthTitle = util.formatMonthTitle(monthKey);
+    return '<div class="sched-dm-backdrop sched-no-print" data-notice-modal-backdrop>' +
+      '<div class="sched-dm-card sched-notice-card" role="dialog" aria-modal="true" aria-labelledby="sched-notice-title" data-notice-modal data-month="' + esc(monthKey) + '">' +
+        '<div class="sched-dm-head">' +
+          '<strong class="sched-dm-title" id="sched-notice-title">월별 공휴일 · 공지</strong>' +
+          '<button type="button" class="icon-btn sched-dm-close" data-action="notice-close" aria-label="닫기" title="닫기">✕</button>' +
+        '</div>' +
+        '<div class="sched-dm-body" data-notice-modal-scroll>' +
+          '<p class="hint">' + esc(monthTitle) + ' · 전 점포·공장 공통 — 저장하면 각 매장·공장 스케줄 상단 배너와 A4 인쇄 헤더에 고정 표시됩니다.</p>' +
+          '<label class="sched-notice-field"><span>법정공휴일 <small>일 · 0~31</small></span>' +
+            '<input type="number" data-notice-field="holidays" min="0" max="31" step="1" inputmode="numeric" value="' + esc(String(notice.holidays || 0)) + '" aria-label="법정공휴일 수 (일)"></label>' +
+          '<label class="sched-notice-field"><span>공지 메모 <small>최대 ' + MAX_NOTICE_MEMO_LEN + '자 · 예: 1/1 신정 · 1/11 시무식</small></span>' +
+            '<input type="text" data-notice-field="memo" maxlength="' + MAX_NOTICE_MEMO_LEN + '" value="' + esc(notice.memo || '') + '" placeholder="예: 1/1 신정 · 1/11 시무식" autocomplete="off" aria-label="월별 공지 메모"></label>' +
+        '</div>' +
+        '<div class="sched-dm-foot">' +
+          '<button type="button" class="btn btn-sm btn-ghost" data-action="notice-close">닫기</button>' +
+          '<button type="button" class="btn btn-sm btn-primary" data-action="notice-save">저장</button>' +
+        '</div>' +
+      '</div>' +
+    '</div>';
+  }
+
   /* ---- 직원 명단 관리 모달 (달력 화면에서 이름·표시 이름·직책 추가/수정/삭제) ---- */
 
   function empModalInputHtml(empId, field, label, value, maxLen, placeholder, extra, inputType) {
@@ -2710,10 +2842,16 @@
 
   /* ---- 매장 · 공장 관리 모달 (최고관리자 hare01 전용 · 공통 사업장·파트 마스터) ---- */
 
-  function sitesManageModalHtml(master, state, account) {
+  function sitesManageModalHtml(master, state, account, data) {
     if (!state || !state.sitesModal) return '';
     if (!canManageSites(account)) return ''; /* 비관리자에게는 절대 렌더하지 않음(핸들러에서도 재검사) */
     var m = master;
+    var smOpen = (state && state.smOpen) || {};
+    var storesOpen = smOpen.stores === true;
+    var factoriesOpen = smOpen.factories === true;
+    function chevronHtml(open, closedLabel, openLabel) {
+      return '<span class="sched-sm-acc-chevron">' + (open ? (openLabel || '접기') : (closedLabel || '펼치기')) + ' <span aria-hidden="true">' + (open ? '▴' : '▾') + '</span></span>';
+    }
     var storeRows = (m.stores || []).map(function (s) {
       return '<div class="sched-sm-row' + (s.hidden ? ' is-hidden' : '') + '" data-sm-store-row="' + esc(s.id) + '">' +
         '<input type="text" class="sched-sm-input" data-sm-store-name="' + esc(s.id) + '" maxlength="' + MAX_NAME_LEN + '" value="' + esc(s.name) + '" aria-label="' + esc(s.name + ' 매장 이름') + '" autocomplete="off">' +
@@ -2723,6 +2861,9 @@
       '</div>';
     }).join('');
     var factoryBlocks = (m.factories || []).map(function (f) {
+      var partCount = (f.parts || []).length;
+      var partsKey = 'parts:' + f.id;
+      var partsOpen = smOpen[partsKey] === true;
       var partRows = (f.parts || []).map(function (p) {
         var cat = p.category
           ? '<span class="sched-sm-cat">생산일지 분류 <b>' + esc(p.category) + '</b></span>'
@@ -2741,15 +2882,32 @@
           '<button type="button" class="btn btn-sm btn-primary" data-action="sm-factory-save" data-factory="' + esc(f.id) + '">저장</button>' +
           '<button type="button" class="btn btn-sm btn-ghost" data-action="sm-factory-hide" data-factory="' + esc(f.id) + '">' + (f.hidden ? '다시 보이기' : '숨김') + '</button>' +
         '</div>' +
-        '<div class="sched-sm-parts">' + (partRows || '<p class="sched-sm-empty">등록된 파트가 없습니다.</p>') + '</div>' +
-        '<div class="sched-sm-add-row">' +
-          '<input type="text" class="sched-sm-input" data-sm-new-part="' + esc(f.id) + '" maxlength="' + MAX_PART_NAME_LEN + '" placeholder="새 파트 이름 (예: 빵,파이1)" autocomplete="off">' +
-          '<button type="button" class="btn btn-sm" data-action="sm-part-add" data-factory="' + esc(f.id) + '">+ 파트 추가</button>' +
+        '<button type="button" class="sched-sm-acc-head sched-sm-parts-toggle' + (partsOpen ? ' is-open' : '') + '" data-action="sm-toggle" data-sm-toggle="' + esc(partsKey) + '" aria-expanded="' + (partsOpen ? 'true' : 'false') + '" aria-controls="sched-sm-parts-' + esc(f.id) + '">' +
+          '<span class="sched-sm-acc-title">' + esc(f.name) + ' <small>· ' + partCount + '파트</small></span>' +
+          chevronHtml(partsOpen, '파트 보기', '파트 접기') +
+        '</button>' +
+        '<div id="sched-sm-parts-' + esc(f.id) + '" class="sched-sm-parts sched-sm-acc-panel" data-sm-panel="' + esc(partsKey) + '"' + (partsOpen ? '' : ' hidden') + '>' +
+          (partRows || '<p class="sched-sm-empty">등록된 파트가 없습니다.</p>') +
+          '<div class="sched-sm-add-row">' +
+            '<input type="text" class="sched-sm-input" data-sm-new-part="' + esc(f.id) + '" maxlength="' + MAX_PART_NAME_LEN + '" placeholder="새 파트 이름 (예: 빵,파이1)" autocomplete="off">' +
+            '<button type="button" class="btn btn-sm" data-action="sm-part-add" data-factory="' + esc(f.id) + '">+ 파트 추가</button>' +
+          '</div>' +
         '</div>' +
       '</div>';
     }).join('');
     if (!storeRows) storeRows = '<p class="sched-sm-empty">등록된 매장이 없습니다.</p>';
     if (!factoryBlocks) factoryBlocks = '<p class="sched-sm-empty">등록된 공장이 없습니다.</p>';
+    var notice = monthNoticeOf(data, state && state.month);
+    var noticeMonthLabel = util.formatMonthTitle(state && state.month);
+    var noticeSection = '<section class="sched-sm-section sched-sm-notice-section" data-sm-notice-section>' +
+      '<h4 class="sched-sm-section-title">월별 공휴일 · 공지 <small>· ' + esc(noticeMonthLabel) + ' · 전 점포·공장 공통</small></h4>' +
+      '<div class="sched-sm-notice-row">' +
+        '<label class="sched-sm-notice-field"><span>법정공휴일 <small>일</small></span><input type="number" class="sched-sm-input" data-sm-notice-holidays min="0" max="31" step="1" inputmode="numeric" value="' + (notice ? notice.holidays : 0) + '" aria-label="법정공휴일 수 (일)"></label>' +
+        '<label class="sched-sm-notice-field sched-sm-notice-memo"><span>공지 메모 <small>예: 1/1 신정 · 1/11 시무식</small></span><input type="text" class="sched-sm-input" data-sm-notice-memo maxlength="' + MAX_NOTICE_MEMO_LEN + '" value="' + esc(notice ? notice.memo : '') + '" placeholder="예: 1/1 신정 · 1/11 시무식" autocomplete="off" aria-label="월별 공지 메모"></label>' +
+        '<button type="button" class="btn btn-sm btn-primary" data-action="sm-notice-save">저장</button>' +
+      '</div>' +
+      '<p class="hint">저장하면 ' + esc(noticeMonthLabel) + ' 모든 매장·공장 스케줄 상단 배너와 A4 인쇄 헤더에 고정 표시됩니다.</p>' +
+    '</section>';
     return '<div class="sched-sm-backdrop sched-no-print" data-sites-modal-backdrop>' +
       '<div class="sched-sm-card" role="dialog" aria-modal="true" aria-labelledby="sched-sm-title" data-sites-modal>' +
         '<div class="sched-sm-head">' +
@@ -2759,21 +2917,32 @@
         '</div>' +
         '<div class="sched-sm-body" data-sites-modal-scroll>' +
           '<p class="hint sched-sm-hint">새 매장·공장·파트는 스케줄 허브와 생산일지 분류에 함께 반영됩니다(' + (state && state.firebase ? '실시간 저장 · 최고관리자만 저장 가능' : '이 기기 미리보기 저장 · 운영 DB 쓰기 0건') + '). 새 공장의 파트 목록은 줄바꿈이나 <b>/</b> 로 구분하세요 — 파트 이름 안에 쉼표(<b>빵,파이1</b>)가 들어가도 됩니다.</p>' +
+          noticeSection +
           '<section class="sched-sm-section">' +
-            '<h4 class="sched-sm-section-title">매장 <small>· ' + (m.stores || []).length + '곳</small></h4>' +
-            '<div class="sched-sm-list">' + storeRows + '</div>' +
-            '<div class="sched-sm-add-row">' +
-              '<input type="text" class="sched-sm-input" data-sm-new-store-name maxlength="' + MAX_NAME_LEN + '" placeholder="새 매장 이름 (예: 유성2점)" autocomplete="off">' +
-              '<button type="button" class="btn btn-sm btn-primary" data-action="sm-store-add">+ 매장 추가</button>' +
+            '<button type="button" class="sched-sm-acc-head' + (storesOpen ? ' is-open' : '') + '" data-action="sm-toggle" data-sm-toggle="stores" aria-expanded="' + (storesOpen ? 'true' : 'false') + '" aria-controls="sched-sm-stores-panel">' +
+              '<span class="sched-sm-acc-title">매장 <small>· ' + (m.stores || []).length + '곳</small></span>' +
+              chevronHtml(storesOpen, '매장 보기', '매장 접기') +
+            '</button>' +
+            '<div id="sched-sm-stores-panel" class="sched-sm-acc-panel" data-sm-panel="stores"' + (storesOpen ? '' : ' hidden') + '>' +
+              '<div class="sched-sm-list">' + storeRows + '</div>' +
+              '<div class="sched-sm-add-row">' +
+                '<input type="text" class="sched-sm-input" data-sm-new-store-name maxlength="' + MAX_NAME_LEN + '" placeholder="새 매장 이름 (예: 유성2점)" autocomplete="off">' +
+                '<button type="button" class="btn btn-sm btn-primary" data-action="sm-store-add">+ 매장 추가</button>' +
+              '</div>' +
             '</div>' +
           '</section>' +
           '<section class="sched-sm-section">' +
-            '<h4 class="sched-sm-section-title">공장 <small>· ' + (m.factories || []).length + '곳</small></h4>' +
-            '<div class="sched-sm-list">' + factoryBlocks + '</div>' +
-            '<div class="sched-sm-add-factory">' +
-              '<input type="text" class="sched-sm-input" data-sm-new-factory-name maxlength="' + MAX_NAME_LEN + '" placeholder="새 공장 이름 (예: 새공장)" autocomplete="off">' +
-              '<input type="text" class="sched-sm-input sched-sm-parts-input" data-sm-new-factory-parts placeholder="파트 목록 (줄바꿈 또는 / 로 구분 · 예: 빵,파이1 / 케이크)" autocomplete="off">' +
-              '<button type="button" class="btn btn-sm btn-primary" data-action="sm-factory-add">+ 공장 추가</button>' +
+            '<button type="button" class="sched-sm-acc-head' + (factoriesOpen ? ' is-open' : '') + '" data-action="sm-toggle" data-sm-toggle="factories" aria-expanded="' + (factoriesOpen ? 'true' : 'false') + '" aria-controls="sched-sm-factories-panel">' +
+              '<span class="sched-sm-acc-title">공장 <small>· ' + (m.factories || []).length + '곳</small></span>' +
+              chevronHtml(factoriesOpen, '공장 보기', '공장 접기') +
+            '</button>' +
+            '<div id="sched-sm-factories-panel" class="sched-sm-acc-panel" data-sm-panel="factories"' + (factoriesOpen ? '' : ' hidden') + '>' +
+              '<div class="sched-sm-list">' + factoryBlocks + '</div>' +
+              '<div class="sched-sm-add-factory">' +
+                '<input type="text" class="sched-sm-input" data-sm-new-factory-name maxlength="' + MAX_NAME_LEN + '" placeholder="새 공장 이름 (예: 새공장)" autocomplete="off">' +
+                '<input type="text" class="sched-sm-input sched-sm-parts-input" data-sm-new-factory-parts placeholder="파트 목록 (줄바꿈 또는 / 로 구분 · 예: 빵,파이1 / 케이크)" autocomplete="off">' +
+                '<button type="button" class="btn btn-sm btn-primary" data-action="sm-factory-add">+ 공장 추가</button>' +
+              '</div>' +
             '</div>' +
           '</section>' +
         '</div>' +
@@ -2966,6 +3135,7 @@
           /* 공장은 미들 사용 / 포스 담당자 표시 설정 없음 — 매장 화면과 명확히 구분되는 초심플 달력 */
           (factory ? '' : settingsHtml(record, locked)) +
           '<div class="ws-toolbar-group sched-actions">' +
+            (canManageMonthNotice(state && state.account) ? '<button type="button" class="btn btn-sm sched-notice-btn" data-action="notice-open" data-notice-open-top title="이 달의 법정공휴일 수 · 공지 메모 편집">월별 공휴일·공지</button>' : '') +
             '<button type="button" class="btn btn-sm sched-top-emp-btn" data-action="emp-manage" data-emp-manage-top title="직원 추가 · 입사일 · 연차 보정 관리">직원 관리</button>' +
             '<button type="button" class="btn btn-sm" data-action="csv">↓ CSV(엑셀)</button>' +
             '<button type="button" class="btn btn-sm" data-action="print" data-print-mode="calendar" title="A4 가로 한 장 월간 캘린더로 인쇄">' + (factory ? '인쇄 (휴무 달력)' : '인쇄 (월간 캘린더)') + '</button>' +
@@ -2981,7 +3151,8 @@
         ? '<div class="banner banner-info sched-empty-roster sched-no-print" data-sched-empty-roster><span>아직 등록된 직원이 없습니다. <strong>' + esc(EMPTY_ROSTER_HINT) + '</strong>.</span></div>'
         : '') +
       submittedBanner +
-      tabsHtml(activeTab);
+      tabsHtml(activeTab) +
+      monthNoticeBannerHtml(state && state.data, monthKey, canManageMonthNotice(state && state.account));
 
     var panel = '';
     if (activeTab === 'calendar') {
@@ -3046,6 +3217,8 @@
       modalState: 'open',
       empModal: false,
       sitesModal: false,
+      noticeModal: false,
+      smOpen: {},
       editingOvertimeId: '',
       sampleSeeded: false,
       firebase: useFb,
@@ -3154,7 +3327,8 @@
         state.partFilter = normalizePartFilter(targetDef, state.partFilter);
         container.innerHTML = storeHtml(rec, targetDef, state.month, state, util.todayKST()) +
           dayModalHtml(rec, targetDef, state.month, state, util.todayKST()) +
-          empManageModalHtml(rec, targetDef, state.month, state);
+          empManageModalHtml(rec, targetDef, state.month, state) +
+          monthNoticeModalHtml(data, state, state.month);
         return;
       }
       var optsHub = seedOpts();
@@ -3165,7 +3339,7 @@
       var master = null;
       if (sites && typeof sites.getMaster === 'function') master = sites.getMaster();
       container.innerHTML = hubHtml(data, state, targets, util.todayKST(), state.account) +
-        sitesManageModalHtml(master || { stores: [], factories: [] }, state, state.account);
+        sitesManageModalHtml(master || { stores: [], factories: [] }, state, state.account, data);
     }
 
     function fieldValue(selector) {
@@ -3232,6 +3406,7 @@
       state.editingEmpId = '';
       state.modalDay = 0;
       state.empModal = false;
+      state.noticeModal = false;
       state.editingOvertimeId = '';
       syncHash();
       render();
@@ -3514,6 +3689,65 @@
       }
     }
 
+    /* ---- 월별 공휴일 · 공지 저장 / 매장·공장 관리 아코디언 토글 ---- */
+
+    function toggleSitesAccordion(btn) {
+      if (!canManageSites(state.account)) return;
+      var key = btn && btn.getAttribute ? String(btn.getAttribute('data-sm-toggle') || '') : '';
+      if (!key) return;
+      if (!state.smOpen || typeof state.smOpen !== 'object') state.smOpen = {};
+      state.smOpen[key] = state.smOpen[key] !== true;
+      renderKeepScroll('[data-sites-modal-scroll]');
+    }
+
+    function persistMonthNotice(notice) {
+      var mk = state.month;
+      if (!data.notices || typeof data.notices !== 'object') data.notices = {};
+      var prev = data.notices[mk] || null;
+      var rec = null;
+      if (notice) {
+        rec = {
+          holidays: notice.holidays,
+          memo: notice.memo,
+          updatedAt: new Date().toISOString(),
+          updatedBy: accountLabel(state.account)
+        };
+        data.notices[mk] = rec;
+      } else {
+        delete data.notices[mk];
+      }
+      function rollback(err) {
+        if (prev) data.notices[mk] = prev; else delete data.notices[mk];
+        var msg = isPermissionDenied(err)
+          ? '월별 공휴일·공지는 관리자만 저장할 수 있습니다.'
+          : ('월별 공휴일·공지를 저장하지 못했습니다. ' + (err && err.message ? err.message : '연결 상태를 확인해 주세요.'));
+        util.toast(msg, 'error');
+        render();
+      }
+      if (!adapter || typeof adapter.saveNotice !== 'function') return;
+      var res = null;
+      try { res = adapter.saveNotice(mk, rec); } catch (e) { res = Promise.reject(e); }
+      if (res && typeof res.then === 'function') res.catch(rollback);
+      else if (res === false) rollback(null);
+    }
+
+    function doSaveMonthNotice(fromSitesModal) {
+      if (!canManageMonthNotice(state.account)) {
+        util.toast('월별 공휴일·공지는 관리자만 저장할 수 있습니다.', 'error');
+        return;
+      }
+      var raw = fromSitesModal
+        ? { holidays: fieldValue('[data-sm-notice-holidays]'), memo: fieldValue('[data-sm-notice-memo]') }
+        : { holidays: fieldValue('[data-notice-field="holidays"]'), memo: fieldValue('[data-notice-field="memo"]') };
+      var notice = normalizeMonthNotice(raw);
+      persistMonthNotice(notice);
+      state.noticeModal = false;
+      if (fromSitesModal) renderKeepScroll('[data-sites-modal-scroll]');
+      else render();
+      var title = util.formatMonthTitle(state.month);
+      util.toast(notice ? (title + ' 법정공휴일·공지를 저장했습니다.') : (title + ' 법정공휴일·공지를 지웠습니다.'));
+    }
+
     function handleSitesModalAction(action, btn) {
       /* 핸들러 재검사 — UI를 우회해도 최고관리자(hare01)가 아니면 아무 것도 바꾸지 않는다 */
       if (!requireSitesRoot()) return;
@@ -3580,10 +3814,11 @@
       var btn = target && target.closest ? target.closest('[data-action]') : null;
       if (!btn) {
         /* 모달 바깥(어두운 배경)을 누르면 닫기 */
-        var bd = target && target.closest ? target.closest('[data-day-modal-backdrop], [data-emp-modal-backdrop], [data-sites-modal-backdrop]') : null;
+        var bd = target && target.closest ? target.closest('[data-day-modal-backdrop], [data-emp-modal-backdrop], [data-sites-modal-backdrop], [data-notice-modal-backdrop]') : null;
         if (bd && target === bd) {
           if (state.modalDay) { closeDayModal(); return; }
           if (state.empModal) { state.empModal = false; render(); return; }
+          if (state.noticeModal) { state.noticeModal = false; render(); return; }
           if (state.sitesModal) { state.sitesModal = false; render(); return; }
         }
         return;
@@ -3621,7 +3856,22 @@
         return;
       }
       if (action === 'sm-close') { state.sitesModal = false; render(); return; }
+      if (action === 'sm-toggle') { toggleSitesAccordion(btn); return; }
+      if (action === 'sm-notice-save') { doSaveMonthNotice(true); return; }
       if (action.indexOf('sm-') === 0) { handleSitesModalAction(action, btn); return; }
+
+      /* ---- 월별 법정공휴일 · 공지 (전 점포·공장 공통) ---- */
+      if (action === 'notice-open') {
+        if (!canManageMonthNotice(state.account)) { util.toast('월별 공휴일·공지는 관리자만 편집할 수 있습니다.', 'error'); return; }
+        state.noticeModal = true;
+        state.modalDay = 0;
+        state.empModal = false;
+        state.sitesModal = false;
+        render();
+        return;
+      }
+      if (action === 'notice-close') { state.noticeModal = false; render(); return; }
+      if (action === 'notice-save') { doSaveMonthNotice(false); return; }
 
       if (action === 'brush') {
         var brush = btn.getAttribute('data-brush');
@@ -3972,6 +4222,7 @@
         try { isEmpField = t.matches('[data-emp-field]'); } catch (err3) { isEmpField = false; }
         if (state.modalDay) { closeDayModal(); return; }
         if (state.empModal) { state.empModal = false; render(); return; }
+        if (state.noticeModal) { state.noticeModal = false; render(); return; }
         if (state.sitesModal) { state.sitesModal = false; render(); return; }
         if (state.editingEmpId && isEmpField) { state.editingEmpId = ''; render(); return; }
         if (state.editingOvertimeId) { state.editingOvertimeId = ''; render(); return; }
@@ -3979,7 +4230,7 @@
     }
 
     function hasOpenEditor() {
-      return !!(state.editingEmpId || state.modalDay || state.empModal || state.sitesModal || state.editingOvertimeId);
+      return !!(state.editingEmpId || state.modalDay || state.empModal || state.sitesModal || state.noticeModal || state.editingOvertimeId);
     }
 
     function onAdapterData(nextData) {
@@ -4102,6 +4353,14 @@
       EMPTY_ROSTER_MESSAGE: EMPTY_ROSTER_MESSAGE,
       EMPTY_TABLE_MESSAGE: EMPTY_TABLE_MESSAGE,
       EMPTY_DAY_MODAL_MESSAGE: EMPTY_DAY_MODAL_MESSAGE,
+      MAX_NOTICE_MEMO_LEN: MAX_NOTICE_MEMO_LEN,
+      canManageMonthNotice: canManageMonthNotice,
+      normalizeMonthNotice: normalizeMonthNotice,
+      normalizeNoticesMap: normalizeNoticesMap,
+      monthNoticeOf: monthNoticeOf,
+      monthNoticeTitleText: monthNoticeTitleText,
+      monthNoticeBannerHtml: monthNoticeBannerHtml,
+      monthNoticeModalHtml: monthNoticeModalHtml,
       MAX_LEAVE_MEMO_LEN: MAX_LEAVE_MEMO_LEN,
       MAX_LEAVE_ADJUST: MAX_LEAVE_ADJUST,
       ANNUAL_LEAVE_BASE: ANNUAL_LEAVE_BASE,
