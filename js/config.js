@@ -55,6 +55,8 @@
     catalogIngredients: 'hareharePortal/shared/catalog/ingredients',
     /* AI 자동 판독 Worker URL 메타 — 관리자만 수정 (자동 write 0건) */
     catalogIngredientsMeta: 'hareharePortal/shared/catalog/ingredientsMeta',
+    /* 쇼카드 점포 신청함 — shared/catalog 공개 읽기/관리자 쓰기 규칙 아래 자식 노드 (규칙 재게시 불필요 · 자동 write 0건) */
+    catalogShowcardRequests: 'hareharePortal/shared/catalog/showcardRequests',
     orders: 'hareharePortal/shared/orders',
     production: 'hareharePortal/shared/production',
     productionDiary: 'hareharePortal/shared/productionDiary',
