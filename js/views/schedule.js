@@ -10,7 +10,7 @@
  *  - 기본 휴무 공식: 월 8회 (점포·공장마다 월 기준 휴무를 1~31회 범위에서 조정, 기본 8)
  *  - 셀 입력:
  *      · 근무조: open(오) 오픈 · middle(미) 미들 · close(마) 마감 · pos(포) 포스
- *      · 휴무/예외: off(휴) 정기 휴무(월 기준 차감) · annual(연) 연차 · half(반) 반차(0.5) · absent(결) 결근·기타
+ *      · 휴무/예외: off(휴) 휴무(월 기준 차감) · annual(연) 연차 · half(반) 반차(0.5) · absent(결) 결근·기타
  *      · 빈칸 = 미지정(근무)
  *      · 브러시 모드: 팔레트에서 상태를 고른 뒤 셀을 누르면 바로 찍힘
  *      · 순환 모드  : 셀을 누를 때마다 미지정 → 오픈 → 미들 → 마감 → 포스 → 휴 → 연 → 반 → 결 → 미지정
@@ -18,7 +18,7 @@
  *
  *  - 월간 캘린더(달력 중심 · 초심플 엑셀 스타일): 일~토 7열 달력. 배지·색 태그·경고 배지 없이
  *      날짜+메모 → 오픈 줄 → 미들/포스 줄(설정 ON이고 그날 인원이 있을 때만) → 마감 줄 → 맨 아래 굵게
- *      휴무자 이름 + 누적 정기 휴무 윗첨자( sup ). 월 기준 초과 시에만 빨간 강조 + `!`.
+ *      휴무자 이름 + 누적 휴무 윗첨자( sup ). 월 기준 초과 시에만 빨간 강조 + `!`.
  *      칸을 누르면 그날 스케줄 입력 모달(상태 선택 → 직원 이름 톡톡, 날짜 메모, 이전/다음날, 실시간 자동 저장)이 열립니다.
  *      달력 아래 휴무 누적 요약 · `직원 관리`(명단 추가/편집/삭제 모달) · 월간 비고/변경 메모. 인쇄 → A4 가로 1장 동일 스타일.
  *  - 전체 표(매트릭스 입력): 기존 팔레트/셀 입력/순환/브러시 방식 그대로 유지.
@@ -77,7 +77,7 @@
   var TAB_ALIASES = { leave: 'overtime' };
   /* 그날 스케줄 입력 모달의 상태 버튼 순서 — 근무조(오픈·미들·마감·포스) → 휴무/예외 → 비우기(해제) */
   var DAY_MODAL_STATES = ['open', 'middle', 'close', 'pos', 'off', 'annual', 'half', 'absent', 'clear'];
-  var DAY_MODAL_STATE_LABELS = { open: '오픈', middle: '미들', close: '마감', pos: '포스', off: '정기 휴무', annual: '연차', half: '반차', absent: '결근', clear: '비우기' };
+  var DAY_MODAL_STATE_LABELS = { open: '오픈', middle: '미들', close: '마감', pos: '포스', off: '휴무', annual: '연차', half: '반차', absent: '결근', clear: '비우기' };
   var CAL_LEGEND_TEXT = '줄 순서: 오픈 → 미들/포스 → 마감 → 휴무(누적) · 칸을 누르면 바로 배정';
 
   var MARKS = {
@@ -85,7 +85,7 @@
     middle: { code: 'middle', symbol: '미', name: '미들', desc: '미들 근무', kind: 'work', dayWeight: 0, annualHalf: 0 },
     close: { code: 'close', symbol: '마', name: '마감', desc: '마감 근무', kind: 'work', dayWeight: 0, annualHalf: 0 },
     pos: { code: 'pos', symbol: '포', name: '포스', desc: '포스 근무', kind: 'work', dayWeight: 0, annualHalf: 0 },
-    off: { code: 'off', symbol: '휴', name: '정기 휴무', desc: '정기 휴무 · 월 기준 차감', kind: 'off', dayWeight: 1, annualHalf: 0 },
+    off: { code: 'off', symbol: '휴', name: '휴무', desc: '휴무 · 월 기준 차감', kind: 'off', dayWeight: 1, annualHalf: 0 },
     annual: { code: 'annual', symbol: '연', name: '연차', desc: '연차', kind: 'off', dayWeight: 1, annualHalf: 1 },
     half: { code: 'half', symbol: '반', name: '반차', desc: '반차 · 0.5일', kind: 'off', dayWeight: 0.5, annualHalf: 0.5 },
     absent: { code: 'absent', symbol: '결', name: '결근', desc: '결근·기타', kind: 'off', dayWeight: 1, annualHalf: 0 }
@@ -248,7 +248,7 @@
     return true;
   }
 
-  /* 그날 요약 한 줄: `오픈 3 · 마감 3 · 정기 휴무 1` (설정 OFF인 근무조와 0명인 휴무/예외는 생략) */
+  /* 그날 요약 한 줄: `오픈 3 · 마감 3 · 휴무 1` (설정 OFF인 근무조와 0명인 휴무/예외는 생략) */
   function dayModalSummaryText(record, day) {
     var st = normalizeSettings(record.settings);
     var sc = dayShiftCounts(record, day);
@@ -257,7 +257,7 @@
     if (st.useMiddle && sc.middle > 0) parts.push('미들 ' + sc.middle);
     parts.push('마감 ' + sc.close);
     if (st.splitPos && sc.pos > 0) parts.push('포스 ' + sc.pos);
-    if (b.off) parts.push('정기 휴무 ' + b.off);
+    if (b.off) parts.push('휴무 ' + b.off);
     if (b.annual) parts.push('연차 ' + b.annual);
     if (b.half) parts.push('반차 ' + b.half);
     if (b.absent) parts.push('결근 ' + b.absent);
@@ -906,7 +906,7 @@
     return t;
   }
 
-  /* 그 달 1일부터 day까지의 누적 정기 휴무('off') 횟수 */
+  /* 그 달 1일부터 day까지의 누적 휴무('off') 횟수 */
   function cumulativeOffCount(record, empId, day) {
     var end = Number(day);
     if (!(end >= 1)) return 0;
@@ -1200,7 +1200,7 @@
     ];
     if (!st.useMiddle) workItems = workItems.filter(function (it) { return it.brush !== 'middle'; });
     var offItems = [
-      { brush: 'off', symbol: '휴', label: '정기휴무', title: '정기 휴무 — 월 기준 휴무 횟수에 차감됩니다.' },
+      { brush: 'off', symbol: '휴', label: '휴무', title: '휴무 — 월 기준 휴무 횟수에 차감됩니다.' },
       { brush: 'annual', symbol: '연', label: '연차', title: '연차 — 하루' },
       { brush: 'half', symbol: '반', label: '반차', title: '반차 — 0.5일' },
       { brush: 'absent', symbol: '결', label: '결근', title: '결근·기타' }
@@ -1236,7 +1236,7 @@
   function brushHint(brush, settings) {
     if (brush === 'cycle') return '순환 모드 · 셀을 누를 때마다 미지정 → 오픈 → 미들 → 마감 → 포스 → 휴 → 연 → 반 → 결 → 미지정 순서로 바뀝니다.';
     if (brush === 'blank') return '지우기 모드 · 셀을 누르면 미지정(빈칸)으로 되돌립니다.';
-    if (brush === 'off') return '정기 휴무 모드 · 셀을 누르면 ‘휴’가 찍히고 월 기준 휴무에서 1회 차감됩니다.';
+    if (brush === 'off') return '휴무 모드 · 셀을 누르면 ‘휴’가 찍히고 월 기준 휴무에서 1회 차감됩니다.';
     var m = MARKS[brush];
     if (!m) return '';
     if (brush === 'half') return m.name + ' 모드 · 셀을 누르면 ‘' + m.symbol + '’가 바로 찍힙니다. (0.5일)';
@@ -1418,7 +1418,7 @@
     return '<div class="sched-cal-line sched-cal-mp">' + segs.join(' ') + '</div>';
   }
 
-  /* 맨 아래 굵은 휴무 줄 — 이름 + 누적 정기 휴무 윗첨자. 박스/배경 없이 굵은 글씨만. */
+  /* 맨 아래 굵은 휴무 줄 — 이름 + 누적 휴무 윗첨자. 박스/배경 없이 굵은 글씨만. */
   function calOffLine(b, cumMap, dnum, target) {
     if (!b.off.length) return '';
     var html = '<div class="sched-cal-line sched-cal-off"><span class="sched-cal-offnames">';
@@ -1433,7 +1433,7 @@
       else if (it.code === 'half') kind = '<small class="sched-cal-kind is-half">반</small>';
       else if (it.code === 'absent') kind = '<small class="sched-cal-kind is-absent">결</small>';
       html += '<strong class="sched-cal-offname' + (over ? ' is-over' : '') + '" data-off-cum="' + n + '" data-off-code="' + esc(it.code) + '"' +
-        (over ? ' title="' + esc('정기 휴무 ' + n + '회 — 기준 ' + target + '회 초과') + '"' : '') + '>' +
+        (over ? ' title="' + esc('휴무 ' + n + '회 — 기준 ' + target + '회 초과') + '"' : '') + '>' +
         esc(displayName(it.emp)) + sup + kind + '</strong>';
     });
     html += '</span></div>';
@@ -1530,7 +1530,7 @@
       '</div>' +
       totalsHtml +
       memoHtml +
-      '<p class="hint sched-cal-hint sched-no-print">칸을 누르면 그날 스케줄 입력 창이 열립니다. 굵은 이름 옆 위첨자는 그날까지 누적 정기 휴무 횟수이며, 월 기준 휴무를 넘으면 빨갛게 표시됩니다. 연차·반차·결근은 작은 글씨(연·반·결)로 붙습니다.</p>' +
+      '<p class="hint sched-cal-hint sched-no-print">칸을 누르면 그날 스케줄 입력 창이 열립니다. 굵은 이름 옆 위첨자는 그날까지 누적 휴무 횟수이며, 월 기준 휴무를 넘으면 빨갛게 표시됩니다. 연차·반차·결근은 작은 글씨(연·반·결)로 붙습니다.</p>' +
     '</section>';
   }
 
@@ -1595,11 +1595,11 @@
             '<input type="text" class="sched-dm-note-input" data-day-modal-note maxlength="' + MAX_DAY_NOTE_LEN + '" value="' + esc(note) + '" placeholder="예: 새해첫날, 신년회" autocomplete="off" aria-label="날짜 메모"' + (locked ? ' readonly' : '') + '>' +
           '</label>' +
           '<div class="sched-dm-section">' +
-            '<div class="sched-dm-label">1. 근무조 / 상태 선택</div>' +
+            '<div class="sched-dm-label">1. 배정할 근무조 · 상태를 먼저 선택하세요</div>' +
             '<div class="sched-dm-states" role="group" aria-label="근무조 및 상태 선택">' + dayStateButtonsHtml(selected, locked, st) + '</div>' +
           '</div>' +
           '<div class="sched-dm-section">' +
-            '<div class="sched-dm-label">2. 직원 이름을 눌러 배정 <small>선택한 상태: <b data-day-modal-selected>' + esc(DAY_MODAL_STATE_LABELS[selected]) + '</b></small></div>' +
+            '<div class="sched-dm-label">2. 적용할 직원 이름을 누르세요 <small>지금 누르면 「<b data-day-modal-selected>' + esc(DAY_MODAL_STATE_LABELS[selected]) + '</b>」로 바로 배정됩니다</small></div>' +
             '<div class="sched-dm-chips" role="group" aria-label="직원 배정">' + chips + '</div>' +
           '</div>' +
           '<div class="sched-dm-summary" data-day-modal-summary role="status">' + esc(dayModalSummaryText(record, day)) + '</div>' +
@@ -1805,7 +1805,7 @@
     var dis = locked ? ' disabled' : '';
     return '<div class="sched-settings sched-no-print" role="group" aria-label="근무조 표시 설정">' +
       '<label class="sched-toggle"><input type="checkbox" data-setting="useMiddle"' + (st.useMiddle ? ' checked' : '') + dis + '><span>미들 사용</span></label>' +
-      '<label class="sched-toggle"><input type="checkbox" data-setting="splitPos"' + (st.splitPos ? ' checked' : '') + dis + '><span>포스 분리 표시</span></label>' +
+      '<label class="sched-toggle" title="쓰는 달에만 켜고, 안 쓰는 달에는 꺼 두세요"><input type="checkbox" data-setting="splitPos"' + (st.splitPos ? ' checked' : '') + dis + '><span>포스 담당자 표시</span></label>' +
     '</div>';
   }
 
@@ -1883,7 +1883,7 @@
           '<div class="sched-table-scroll">' +
             tableHtml(record, monthKey, { locked: locked, todayStr: todayStr, editingEmpId: state.editingEmpId, storeName: targetDef.name }) +
           '</div>' +
-          '<p class="hint sched-legend sched-no-print">오 = 오픈 · 미 = 미들 · 마 = 마감 · 포 = 포스 · 휴 = 정기 휴무(기준 차감) · 연 = 연차 · 반 = 반차(0.5) · 결 = 결근·기타 · 빈칸 = 미지정. 셀을 누르면 선택한 입력 상태가 바로 찍힙니다. 오른쪽 요약의 <strong>휴무 / 기준</strong>에서 초과·부족을 확인하고, 하단 <strong>일별 휴무 인원</strong>·<strong>일별 근무조</strong>로 그날 비는 인원과 근무조 인원을 확인하세요.</p>' +
+          '<p class="hint sched-legend sched-no-print">오 = 오픈 · 미 = 미들 · 마 = 마감 · 포 = 포스 · 휴 = 휴무(기준 차감) · 연 = 연차 · 반 = 반차(0.5) · 결 = 결근·기타 · 빈칸 = 미지정. 셀을 누르면 선택한 입력 상태가 바로 찍힙니다. 오른쪽 요약의 <strong>휴무 / 기준</strong>에서 초과·부족을 확인하고, 하단 <strong>일별 휴무 인원</strong>·<strong>일별 근무조</strong>로 그날 비는 인원과 근무조 인원을 확인하세요.</p>' +
         '</section>' +
       '</div>';
     }
