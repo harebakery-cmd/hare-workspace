@@ -29,7 +29,7 @@ hare-workspace/  (branch: clean-skeleton)
 │       ├── showcard.js        쇼카드 및 POP 스튜디오 — 제품 검색 · 원산지 전환 · 원라벨/쇼카드 문구 미리보기
 │       ├── recipe.js          배합표 — 제품별 재료·단가·단위 환산·오버헤드·목표 마진 원가 계산 (shared/catalog 제품 레코드)
 │       ├── new-product.js     신제품 등록 — 공개 등록 요청 → 최고관리자 확인·확정/반려 · 최근 3일 신제품 · 3칸 약칭 제품 수정 (shared/catalog + shared/productSubmissions)
-│       ├── schedule.js        스케줄 — 점포·공장 선택 허브 → 월간 근무/휴무표 · 빠른 작성(브러시/순환) · 월 8회 기준 · CSV/인쇄/제출 (localStorage 미리보기, Firebase 이관 어댑터 분리)
+│       ├── schedule.js        스케줄 — 점포·공장 선택 허브 → 매트릭스 입력(근무조 오/미/마/포 · 휴/연/반/결) | 월간 캘린더(누적 휴무 윗첨자) | 연차 관리(매장·공장 관리자 전용) · CSV/인쇄/제출 (localStorage 미리보기, Firebase 이관 어댑터 분리)
 │       └── placeholder.js     아직 이관 전인 메뉴의 깔끔한 준비 화면 + 기존 외부 앱 연결
 ├── data/
 │   └── product-name-audit.md  발주표 ↔ 생산일지 제품명 불일치 점검 리포트 (읽기 전용 분석 결과)
@@ -74,7 +74,7 @@ hare-workspace/  (branch: clean-skeleton)
 | 8 | 제품 · 레시피 | 원산지(원라벨 관리) | `origin` | 새 화면 (다중 원산지 선택 35 · 전체 제품 원산지 464 · 이름표 문구 복사 · 선택 내역 JSON) |
 | 11 | 제품 · 레시피 | 쇼카드 및 POP 스튜디오 | `showcard` | 새 화면 (제품 검색 · 원산지 전환 · 이름표/쇼카드 문구 미리보기·복사 · 쇼카드 앱 열기) |
 | 12 | 제품 · 레시피 | 케이크 메뉴판 | `cake` | 준비 화면 (이관 예정) |
-| 9 | 인사 · 운영 | 스케줄 | `schedule` | 새 화면 (실제 동작 · 점포·공장 선택 허브 → 월간 근무/휴무표 · 빠른 작성 · 월 기준 휴무 · CSV/인쇄/제출 · `localStorage` 미리보기 저장) |
+| 9 | 인사 · 운영 | 스케줄 | `schedule` | 새 화면 (실제 동작 · 점포·공장 선택 허브 → 매트릭스 입력 | 월간 캘린더 | 연차 관리 · 근무조(오/미/마/포) · 월 기준 휴무 · CSV/인쇄/제출 · `localStorage` 미리보기 저장) |
 | 10 | 인사 · 운영 | 직원 연락처 및 서류 | `contacts` | 준비 화면 (이관 예정) |
 | 13-1 | 외부링크 | 하레하레 멤버십 관리자용 | — | 새 탭 열기 |
 | 13-2 | 외부링크 | 알레르기 유발물질 | — | 새 탭 열기 |
@@ -200,7 +200,7 @@ hare01            → harebakery@gmail.com     (기존 adminEmail 매핑 그대�
 - ✅ **쇼카드 및 POP 스튜디오** — `js/views/showcard.js` (제품 마스터 연동 · 원산지 전환 · 원라벨/쇼카드 문구 미리보기·복사)
 - ✅ **배합표** — `js/views/recipe.js` (운영 `main` 배합표 규칙 이관 · 등록 데이터 0건 빈 상태 · 제품 마스터 검색 연동 · 미리보기/인쇄 · JSON/CSV)
 - ✅ **신제품 등록** — `js/views/new-product.js` (main `legacy-master.js` 규칙 이관 · 공개 등록 요청 → 최고관리자 확인·확정/반려 · 72시간 최근 신제품 · 3칸 약칭 · 제품 수정 이력 · 이미지 로컬 미리보기)
-- ✅ **스케줄** — `js/views/schedule.js` (점포·공장 선택 허브 → 월간 근무/휴무표 · 브러시/순환 빠른 작성 · 월 8회 기준 휴무 · 일별 휴무 인원 · CSV/인쇄/제출 · localStorage 미리보기)
+- ✅ **스케줄** — `js/views/schedule.js` (점포·공장 선택 허브 → 매트릭스 입력 | 월간 캘린더 | 연차 관리 · 근무조 오픈/미들/마감/포스 · 누적 휴무 윗첨자 자동 계산 · 날짜/월간 메모 · A4 가로 캘린더 인쇄 · 매장·공장 관리자 전용 연차 기록 · CSV/제출 · localStorage 미리보기)
 - ✅ **단일 제품 마스터 조회 레이어** — `js/products.js` (`resolveProduct` / `searchProducts` / `buildProductIndex` / `getPreview`)
 - ✅ **제품명 불일치 점검 리포트** — `data/product-name-audit.md` (읽기 전용 분석, 운영 DB 미변경)
 
@@ -453,22 +453,47 @@ python3 -m http.server 8080
 - 점포 목록: `shared/catalog.stores`·`js/config.js` 모두 **매장 6곳**(`dunsan` 둔산점 · `galleria` 갤러리아점 · `doan` 도안점 · `yuseong` 유성점 · `kundae` 건양대병원점 · `dungok` 둔곡점)뿐이고, DB에 공장은 점포로 등록되어 있지 않습니다. 다만 생산일지 분류에 `1공장`·`공방`(표시명 2공장)이 있어, 매장/공장마다 근무조건이 다르다는 현장 설명에 맞춰 스케줄 대상에는 **공장 2곳(`factory1` 1공장, `factory2` 2공장(공방))**을 `config.js`의 `scheduleTargets`로 추가했습니다. (`config.stores` 6곳은 다른 화면용으로 그대로 유지)
 
 ### 10-2. v2 화면 (`js/views/schedule.js`)
-- 2단계 흐름: `#/schedule` 점포·공장 카드 허브 → 카드 클릭 시 `#/schedule?store=<id>&month=YYYY-MM` 월간 표.
-- 허브 카드: 점포명 · 매장/공장 구분 · 등록 인원 · 월 기준 휴무 · 제출 상태 배지(`작성 전` / `작성 중` / `제출 완료 · 시각`) · 입력 칸 수. 월 이동(`‹ 2026년 12월 ›`, `이번 달`).
-- 월간 표 상단 바: `← 점포 선택` · 점포명 · 월 이동 · `월 기준 휴무 [8]회`(1~31, 기본 8, 스테퍼/직접 입력) · `↓ CSV(엑셀)` · `인쇄` · `제출 완료`/`수정으로 되돌리기`.
-- 빠른 작성: 입력 상태 팔레트(순환 · 근무(빈칸) · 정기 휴무 `휴` · 연차 `연` · 반차 `반`(0.5) · 결근·기타 `결` · 특근·대체 `특`). 브러시 모드는 선택한 값을 셀 클릭/탭으로 바로 찍고, 순환 모드는 셀을 누를 때마다 근무→휴→연→반→결→특 순서로 바뀝니다.
-- 직원: 추가(이름 필수 · 직책/메모 선택, 빈 이름 거부) · 인라인 수정(✎) · 삭제(✕, 확인 후). 처음 미리보기에는 사용감을 위해 점포별 샘플 직원 명단(`sample:true`, "샘플" 태그)이 들어 있으며 그대로 수정·삭제할 수 있습니다.
-- 표: 1일~월말(토 파랑 `--sat` / 일 빨강 `--sun` · 오늘 강조), 1px hairline, 직원명 열 sticky 고정, 오른쪽 요약 열 `휴무 / 기준`(예: `6 / 8`, `충족`/`부족 N`/`초과 N` 배지) + `연차·반차` 합계(반차 0.5 포함), 하단 `일별 휴무 인원` 행(휴·연차·결근 1, 반차 0.5, 특근 0 — title 에 유형별 내역).
-- 제출: `제출 완료` 클릭 시 상태·제출 시각(ISO)·제출자(로그인 계정 표시명, 비로그인은 `이 기기 사용자`) 기록, 편집 잠금(셀·팔레트·직원·기준 휴무 비활성) + `읽기 전용` 배지. `수정으로 되돌리기`로 다시 편집.
-- CSV: UTF-8 BOM(`\uFEFF`) · CRLF · RFC4180 인용, `= + - @ \t \r`(및 앞 공백 뒤 수식)로 시작하는 셀에 `'` 접두어로 수식 인젝션 방어. 파일명 `스케줄_<점포>_<YYYY-MM>.csv`. 인쇄는 landscape A4 용지로 표만 출력.
-- 반응형: ≤760px 에서 카드 1~2열, 표는 가로 스크롤 + 직원명 sticky + 40px 셀 높이 유지.
+- 2단계 흐름: `#/schedule` 점포·공장 카드 허브 → 카드 클릭 시 `#/schedule?store=<id>&month=YYYY-MM[&tab=matrix|calendar|leave]`.
+- 허브 카드: 점포명 · 매장/공장 구분 · 등록 인원 · 월 기준 휴무 · 제출 상태 배지(`작성 전` / `작성 중` / `제출 완료 · 시각`) · 입력 칸 수 · 연차 건수. 월 이동(`‹ 2026년 12월 ›`, `이번 달`).
+- 점포 월간 화면 상단 바: `← 점포 선택` · 점포명 · 월 이동 · `월 기준 휴무 [8]회`(1~31, 기본 8) · 근무조 설정 토글(`미들 사용` / `포스 분리 표시`, 기본 둘 다 ON) · `↓ CSV(엑셀)` · `인쇄 (월간 캘린더)` · `표 인쇄` · `제출 완료`/`수정으로 되돌리기`.
+- 화면 탭 3개: **`매트릭스 입력` | `월간 캘린더` | `연차 관리`** (해시 `&tab=` 로 유지).
+- **근무조 확장 · `특`(special) 제거**
+  - 셀 코드: 근무조 `open`(오) 오픈 · `middle`(미) 미들 · `close`(마) 마감 · `pos`(포) 포스 / 휴무·예외 `off`(휴) 정기 휴무 · `annual`(연) 연차 · `half`(반) 반차(0.5) · `absent`(결) 결근·기타 / 빈칸 = 미지정.
+  - `특`(특근·대체) 팔레트·순환·범례·일별 요약·CSV·신규 입력에서 완전 제거. 예전 `localStorage`에 저장된 `'special'` 값은 크래시 없이 빈칸(미지정)으로 읽어 무시합니다.
+  - 팔레트: `근무조: 오 오픈 · 미 미들 · 마 마감 · 포 포스` / `휴무/예외: 휴 정기휴무 · 연 연차 · 반 반차 · 결 결근` / `도구: 순환 · 지우기`.
+  - 순환 모드: 미지정 → 오픈 → 미들 → 마감 → 포스 → 휴 → 연 → 반 → 결 → 미지정. 브러시 모드는 선택값을 셀 클릭/탭으로 바로 찍음.
+  - 직원 `표시 이름(달력용 별칭)` 지원(미지정 시 이름 그대로) — 추가/수정 폼에서 입력, 달력·캘린더 인쇄에는 별칭이 짧게 표시.
+  - 표 하단에 기존 `일별 휴무 인원` 행과 함께 **`일별 근무조`(오·미·마·포 인원) 행** 추가. 그날 데이터가 있는데 오픈 또는 마감이 0명이면 `인력 부족` 강조 + 툴팁(예: `6일 마감 0명`).
+  - `미들 사용`을 끄면 팔레트의 `미들` 버튼과 표/달력의 미들 표시를 숨기고(기존 입력값은 보존), `포스 분리 표시`를 끄면 달력·요약에서 포스 줄을 숨깁니다(입력값은 보존).
+- **월간 캘린더 탭** (첨부 엑셀 양식 그대로)
+  - 상단 좌측 점포명·`월간 스케줄`·`월 기준 휴무 8회`, 우측 큰 **`YYYY.MM`** 제목(예: `2027.01`).
+  - 일요일~토요일 7열 격자, 날짜 숫자 + 날짜 메모(예: `1 새해첫날`). 날짜를 누르면 달력 상단에 메모 입력줄이 열려 저장/지우기/닫기(Enter 저장, 최대 60자).
+  - 각 날짜 칸 자동 분류: 오픈 줄 → 미들 줄(`미들 사용` ON) → 마감 줄 → 포스 줄(`포스 분리 표시` ON) → 맨 아래 굵게 **휴무 줄**.
+  - **누적 휴무 윗첨자 자동 계산**: 그 달 1일부터 해당 날짜까지의 정기 휴무(`off`) 횟수를 세어 `이름<sup>1</sup>` … `이름<sup>10</sup>`으로 표시(10 이상도 `<sup>`로 깨짐 없음). 연차/반차/결근 이름에는 윗첨자 대신 `연`/`반`/`결` 태그만 붙습니다(휴무 횟수에 미포함).
+  - 정기 휴무 누적이 월 기준 휴무를 초과하면(예: 9회 > 8회) 이름·위첨자를 빨간색으로 강조하고 `!` + 툴팁 `정기 휴무 9회 — 기준 8회 초과`.
+  - 인원 부족 표시: 그날 데이터가 있는데 오픈 또는 마감이 0명이면 연한 배지 `오픈 0` / `마감 0`.
+  - 달력 아래 `휴무 누적` 요약(직원별 `이름 n/기준`, 초과 시 빨강) + **월간 비고 / 변경 메모** textarea(blur/change 시 자동 저장, 최대 2000자, 인쇄에도 출력).
+  - `인쇄 (월간 캘린더)` → 매트릭스 탭에서 눌러도 캘린더 탭으로 전환 후 **A4 가로 1장**에 맞춘 달력(날짜 메모·근무조 줄·굵은 휴무 윗첨자·휴무 누적·월간 메모 포함, 입력 UI·요약 경고는 숨김)으로 출력. `표 인쇄` → 기존 매트릭스 표 가로 인쇄.
+- **연차 관리 탭** (매장 6곳 + 공장 2곳 = 전체 8곳 동일)
+  - 권한: `canManageScheduleLeave(account, storeId)` = `account.active === true` 이고 (`account.isRoot` | `role` 이 `super`/`admin`/`manager`/`store_manager` | `account.managedStores`/`account.stores`에 해당 점포 포함). 최고관리자 `hare01`(isRoot) 포함. 기존 `js/auth.js` 계정 필드(`active`, `isRoot`, `role`, `displayName`) 기준.
+  - 권한 있는 사용자: 직원 선택(명단 드롭다운 + 직접 입력 폴백) · 날짜(`YYYY-MM-DD`, 조회 중인 달 범위) · 시간(`종일(8h)` / `오전 반차(4h)` / `오후 반차(4h)` / `시간 지정`: 시간수 또는 `14:00~16:00` 형식 시간 범위) · 사유(최대 200자) 입력 → 추가/수정/삭제. 날짜순 목록 표, 월간 총 건수·총 시간 요약, `↓ 연차 기록 CSV(엑셀)`.
+  - 시간 자동 계산: 종일 8h, 오전·오후 반차 4h, 시간 지정은 입력한 시간수(0.5~24h) 우선, 없으면 시작~종료 시간에서 계산(자정 넘김 포함, 예: `22:00~01:00` = 3h).
+  - 권한 없는 일반 직원·비로그인: `연차 관리` 탭에 **🔒 연차 기록(시간·사유)은 해당 매장/공장 관리자만 확인·관리할 수 있습니다.** 잠금 안내만 표시하고 사유·시간·이름·목록·CSV를 DOM에도 렌더하지 않습니다. 저장/수정/삭제/CSV 액션도 핸들러에서 재검사로 차단.
+  - **개인정보 보호**: 사유와 상세 시간은 월간 캘린더·인쇄 화면·대시보드에 절대 표시하지 않습니다(달력에는 기존 셀 상태인 `연`/`반` 이름만 표시).
+  - 제출 완료된 스케줄에서도 연차 기록은 관리자가 계속 추가·수정할 수 있습니다(스케줄 셀 편집만 잠금).
+- 직원 추가(이름 필수 · 표시 이름/직책/메모 선택, 빈 이름 거부) · 인라인 수정(✎) · 삭제(✕, 확인 후). 처음 미리보기에는 샘플 직원 명단이 들어 있으며(`샘플` 태그) 그대로 수정·삭제할 수 있습니다.
+- **샘플 데이터**: 이미 저장된 `localStorage`가 완전히 비어 있을 때 첫 진입에 한해 첫 점포(둔산점)에만 예시 근무조(1~10일 오픈/미들/마감/포스 + 여러 날 휴무로 윗첨자 ¹ ² ³), 날짜 메모(1일·25일), 월간 메모를 채워 사진 같은 결과물을 바로 보여 줍니다. 이미 저장된 데이터(빈 월만 있는 경우 포함)는 절대 덮어쓰지 않으며, 다음 달로 이동할 때는 샘플을 다시 넣지 않습니다.
+- CSV(매트릭스): UTF-8 BOM(`\uFEFF`) · CRLF · RFC4180 인용, `= + - @ \t \r`(및 앞 공백 뒤 수식)로 시작하는 셀에 `'` 접두어로 수식 인젝션 방어. 날짜 칸에는 `오/미/마/포/휴/연/반/결` 기호, 하단에 `일별 휴무 인원` 행과 `일별 근무조` 행(오픈/미들/마감/포스 인원)이 함께 나갑니다. 파일명 `스케줄_<점포>_<YYYY-MM>.csv`.
+- CSV(연차 기록): 관리자만 내려받기 가능. `날짜, 요일, 직원, 시간 구분, 시간, 시간수(h), 사유, 수정일, 작성자` + 총 건수·총 시간. 파일명 `연차기록_<점포>_<YYYY-MM>.csv`.
+- 반응형: ≤760px 에서 카드 1~2열, 탭 3등분, 표·달력·연차 표는 가로 스크롤 + 40px 셀 높이 유지.
 
 ### 10-3. 저장 구조 — localStorage 미리보기 ↔ 향후 Firebase 이관
 - 운영 DB에 검증된 schedule 경로·쓰기 규칙이 없으므로 **v2는 운영 DB에 쓰지 않고** 브라우저 `localStorage('hare-ws-schedule-v2')`에 자동 저장합니다. 화면에는 항상 `미리보기 · 이 기기 저장` 배지와 안내 배너를 표시합니다.
 - 저장 어댑터를 분리했습니다: `createLocalAdapter()`(현재 사용) / `createFirebaseAdapter()`(미사용, 이관용). 공통 인터페이스는 `subscribe(cb, errCb)` · `saveMonth(monthKey, storeId, record)`.
 - 데이터는 월별·점포별 레코드 한 덩어리이며, Firebase 이관 시 그대로 `hareharePortal/shared/schedules/{YYYY-MM}/{storeId}` 문서가 됩니다:
-  `{ target: 8, employees: [{ id, name, role, memo, sample }], cells: { [empId]: { [day]: 'off'|'annual'|'half'|'absent'|'special' } }, status: 'draft'|'submitted', submittedAt, submittedBy: { id, name }, updatedAt }`
-- 새 달을 열면 가장 가까운 이전 달의 명단·기준 휴무를 승계하고 셀은 빈 상태로 시작합니다(`ensureMonth` · `newMonthRecord`).
+  `{ target: 8, settings: { useMiddle: true, splitPos: true }, employees: [{ id, name, alias, role, memo, sample }], cells: { [empId]: { [day]: 'open'|'middle'|'close'|'pos'|'off'|'annual'|'half'|'absent' } }, dayNotes: { [day]: '새해첫날' }, monthMemo: '…', leaveRecords: [{ id, empId, empName, date, timeType: 'full'|'am'|'pm'|'custom', timeRange: '14:00~16:00', hours: 2, reason: '…', updatedAt, updatedBy }], status: 'draft'|'submitted', submittedAt, submittedBy: { id, name }, updatedAt }`
+- 새 달을 열면 가장 가까운 이전 달의 명단·기준 휴무·근무조 설정을 승계하고 셀·날짜 메모·월간 메모·연차 기록은 빈 상태로 시작합니다(`ensureMonth` · `newMonthRecord`).
+- **연차 기록(`leaveRecords`)은 사유(민감 정보)를 포함하므로 서버 규칙에서 반드시 분리해야 합니다.** Realtime Database 규칙은 상위에서 허용한 `.read`를 하위에서 다시 막을 수 없으므로, 이관 시 `leaveRecords`는 공개 스케줄 노드 밖의 관리자 전용 경로 `hareharePortal/shared/scheduleLeaves/{YYYY-MM}/{storeId}` 로 저장하고 `schedules/{month}/{storeId}` 에는 넣지 않는 것을 권장합니다(예: 어댑터에서 `leaveRecords`를 분리 저장). 아래 초안은 그 구조를 전제로 합니다.
 - **필요한 Realtime Database 규칙 초안** (아직 적용하지 않음 — 운영 규칙 변경 0건):
 ```json
 "schedules": {
@@ -480,8 +505,16 @@ python3 -m http.server 8080
       "$other": { ".validate": true }
     }
   }
+},
+"scheduleLeaves": {
+  "$month": {
+    "$store": {
+      ".read": "auth !== null && (auth.uid === '2gGRDUrXlyNwMpw1xpLA3iH35Fd2' || (root.child('hareharePortal/identity/profiles/'+auth.uid+'/active').val() === true && (root.child('hareharePortal/identity/profiles/'+auth.uid+'/role').val() === 'admin' || root.child('hareharePortal/identity/profiles/'+auth.uid+'/role').val() === 'manager' || root.child('hareharePortal/identity/profiles/'+auth.uid+'/role').val() === 'store_manager')))",
+      ".write": "auth !== null && (auth.uid === '2gGRDUrXlyNwMpw1xpLA3iH35Fd2' || (root.child('hareharePortal/identity/profiles/'+auth.uid+'/active').val() === true && (root.child('hareharePortal/identity/profiles/'+auth.uid+'/role').val() === 'admin' || root.child('hareharePortal/identity/profiles/'+auth.uid+'/role').val() === 'manager' || root.child('hareharePortal/identity/profiles/'+auth.uid+'/role').val() === 'store_manager')))",
+      ".validate": "newData.hasChildren(['leaveRecords'])"
+    }
+  }
 }
 ```
-  (월/점포 키 검증 `$month.matches(/^\d{4}-\d{2}$/)`, 허용 store 8곳 검증은 `orders` 규칙과 같은 방식으로 추가 권장)
+  (월/점포 키 검증 `$month.matches(/^\d{4}-\d{2}$/)`, 허용 store 8곳 검증은 `orders` 규칙과 같은 방식으로 추가 권장. 점포별 `managedStores` 제한은 프로필에 필드를 추가한 뒤 규칙에 반영해야 합니다.)
 - 관련 테스트: `smoke_schedule_v2.py`, `check_skeleton_v2.py`.
-
