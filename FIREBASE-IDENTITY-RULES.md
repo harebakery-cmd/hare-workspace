@@ -125,3 +125,53 @@ Firebase 콘솔 → Realtime Database → 규칙에서 **전체를 교체하여 
 게시 후 최고관리자 hare01로 로그인해 승인 대기 목록이 읽히는지 확인하세요. `moduleConfig` 규칙은 업무 메뉴·품목 설정 저장에 필요하고, `historyImports`는 이전 기록의 보관과 조회에 필요합니다. 두 경로는 최고관리자 UID만 읽고 쓸 수 있습니다. 직급자 테스트 계정 한 개로 신청 → 승인 → 로그인 → 메뉴 저장을 순서대로 확인하세요. Firebase Authentication의 이메일/비밀번호 제공자가 켜져 있어야 합니다. 이메일 링크 인증은 사용하지 않습니다.
 
 기존 hare02 같은 브라우저별 수동 계정은 자동 이관되지 않습니다. 같은 신청 아이디로 가입하더라도 새 이메일·비밀번호 계정은 최고관리자 승인 후 이용합니다.
+
+## 변경 없음 확인 — 2026-12-30 발주표 · 생산일지 이관
+
+새 `clean-skeleton` 뷰(제품 발주표 전지점/둔곡, 생산일지)는 **위 규칙을 한 글자도 바꾸지 않고** 동작하도록 맞췄습니다.
+
+- `hareharePortal/shared/orders`: 발주 저장은 `orders/{YYYY-MM-DD}/{storeId}/{pushKey}`에 **새 레코드를 push + set**하며,
+  `savedAt`(문자열 ≤ 40자) · `rows`(0~1,000,000 정수, 최소 1개 키) · `deleted:false` · `date` 형식 · 허용 store 6곳을 모두 충족합니다.
+  (기존 레코드를 수정·삭제하지 않으므로 관리자(root) 전용 조건도 필요 없습니다.)
+- `hareharePortal/shared/catalog`: 제품 마스터·발주 설정 읽기(`.read: true`). 2026-12-30 발주표 [품목 관리] 추가 이후에는
+  관리자 화면에서 `products/{index}` 의 바뀐 필드만 multi-path `update` 합니다(예: `orderListed`, `hiddenStoreIds`, `storeIds`, `orderRanks/regular`).
+  단, 위 규칙 초안의 `catalog` 은 `.write: true` 라서 DB 규칙 자체에는 계정 제한이 없습니다. 그래서 앱에서
+  `auth.isAdmin` 기준(최고관리자 hare01 = isRoot 또는 승인된 role==='admin' && active)으로만 [품목 관리] 버튼과 저장을 허용합니다.
+  서버 측 제한이 필요하면 `menuConfig` 처럼 관리자 UID/프로필 조건을 추가해 규칙을 좁혀야 합니다(이번 작업에서는 규칙을 바꾸지 않음).
+- `hareharePortal/shared/productionDiary/data`: 생산일지 읽기/저장(`inputData/{date}`, `memos/{date}`, `records`, `savedDays`, `unlockedDates/{date}`)은 현재 `.read: true` / `.write: true`로 허용됩니다.
+- 예전 원본 `production-log-27c8f-default-rtdb.../data`는 공개 읽기(GET)만 사용하며, 이관 저장은 `hareharePortal/shared/productionDiary/data`에만 씁니다.
+
+
+## 변경 없음 확인 — 2026-12-31 배합표 이관
+
+새 `clean-skeleton` 배합표 화면(`js/views/recipe.js`)은 **위 규칙을 한 글자도 바꾸지 않고** 기존 운영 배합표 스키마와 호환되도록 맞췄습니다.
+
+- 운영 `main`의 배합표는 별도 `recipes`·`master` 경로가 아니라 `hareharePortal/shared/catalog` → `products[{key}]` 제품 레코드의
+  `배합표` · `배합표설정` · `recipeUpdatedAt` 필드에 저장되어 왔습니다(읽기 전용 확인: 제품 551개 중 배합표 보유 0개, `shared/recipes`·`master` 경로는 401).
+- `shared/catalog` 규칙은 `.write: true` 라서 **DB 규칙 자체에는 계정 제한이 없습니다**. 기존 `main`의 `save-recipe` 도 관리자 확인 없이 저장했습니다.
+  v2 는 앱에서 `canEditRecipe`(로그인 + active + isRoot 또는 role==='admin')로 저장을 가드하고, 바뀐 4개 필드만 multi-path `update` 합니다.
+  서버 측 제한이 필요하면 `menuConfig` 처럼 관리자 UID/프로필 조건을 `catalog` 규칙에 추가해야 합니다(이번 작업에서는 규칙을 바꾸지 않음).
+
+
+## 변경 없음 확인 — 2026-12-31 신제품 등록 이관
+
+새 `clean-skeleton` 신제품 등록 화면(`js/views/new-product.js`)은 **위 규칙을 한 글자도 바꾸지 않고** `main`의 `legacy-master.js`가 쓰는 경로·스키마와 호환되도록 맞췄습니다.
+
+- 요청 접수: `hareharePortal/shared/productSubmissions` 에 push+set (`name`, `price`, `originRanks[5]`, `allergens`, `storeIds`, `category`, `submittedAt`, 선택 `orderName`/`productionName`).
+- 확인·확정: 최고관리자(hare01)만 `shared/catalog` 을 transaction 으로 갱신해 `products[]`에 `id: p-{요청키}`, `isNew:true`, `active:true`, `orderListed:true`, `origins`(1~3순위), `originRanks[5]`, `registeredAt`, `confirmedAt`, `confirmedBy:'hare01'`, `sourceSubmissionId`, `changeHistory[]` 를 추가하고 `productSubmissions/{sid}` 를 삭제합니다.
+- 완료 처리: `products/{key}/boardDone` · `updatedAt` 2개 필드만 multi-path `update` 합니다.
+- 제품 수정: `shared/catalog` transaction 으로 해당 제품만 갱신하고 `changeHistory`(최대 50건)를 남깁니다.
+- **규칙 확인 필요(이번 작업에서는 규칙을 바꾸지 않음)**
+  - `shared/catalog` 은 위 규칙 초안 기준 `.write: true` 라 서버 측 계정 제한이 없습니다. 앱에서는 최고관리자(`isRoot`)만 쓰도록 가드하지만, 서버 강제가 필요하면 `menuConfig` 처럼 관리자 UID/프로필 조건을 추가해야 합니다.
+  - `shared/productSubmissions` · `shared/productWorkflow` 는 이 문서의 규칙에 없습니다. 2026-12-31 읽기 전용 GET 기준 HTTP 401(권한 거부)이었습니다. 공개 등록 요청(비인증 push+set)과 최고관리자 확인 대기 목록 읽기/삭제가 동작하려면 해당 경로의 규칙(예: `productSubmissions: { ".read": "최고관리자", ".write": "!data.exists() && newData.hasChildren(...)" }` 등)을 Firebase 콘솔에서 별도로 추가해야 합니다. v2는 이 경로가 막혀 있으면 오류 메시지로 안내하고, 임시 저장은 브라우저 `localStorage`만 사용합니다.
+
+## 변경 없음 확인 — 2026-12-31 스케줄 이관
+
+새 `clean-skeleton` 스케줄 화면(`js/views/schedule.js`)은 **위 규칙을 한 글자도 바꾸지 않고** 동작합니다.
+
+- 기존 `main`의 `view-schedule`은 "연결된 스케줄 데이터가 없습니다." 안내만 있는 빈 화면이었고, schedule 관련 DB 경로·규칙은 없습니다.
+- 2026-12-31 읽기 전용 GET 기준 `hareharePortal/shared/schedules`(및 `schedule`·`scheduleData`·`scheduleStore`)는 모두 **HTTP 401 Permission denied** 였습니다.
+- 따라서 v2 스케줄은 **운영 DB에 쓰지 않고** 브라우저 `localStorage('hare-ws-schedule-v2')`에만 자동 저장하며(`미리보기 · 이 기기 저장` 배지), 저장 어댑터(`createLocalAdapter` / 미사용 `createFirebaseAdapter`)를 분리해 두었습니다.
+- 향후 이관 경로: `hareharePortal/shared/schedules/{YYYY-MM}/{storeId}` = 월별 점포 레코드 `{ target, settings, employees[], cells{}, dayNotes{}, monthMemo, overtimeRecords[], status, submittedAt, submittedBy, updatedAt }` (2026-12-31 `연차 관리` → `연장근무 관리` 교체로 `overtimeRecords` 필드 사용, 예전 `leaveRecords`는 무시).
+- **연장근무 기록(`overtimeRecords`: 시간·사유 포함)은 매장·공장 관리자·최고관리자만 읽기/쓰기** 하도록 분리 규칙이 필요합니다. RTDB는 상위 `.read`를 하위에서 막을 수 없으므로 이관 시 `overtimeRecords`를 공개 스케줄 노드가 아닌 `hareharePortal/shared/scheduleOvertime/{YYYY-MM}/{storeId}`(관리자·최고관리자 전용 read/write)로 저장하는 것을 권장합니다.
+- 이 경로를 열려면 Firebase 콘솔에서 위 규칙에 `schedules`·`scheduleOvertime` 블록을 추가해야 합니다(초안은 `README-SKELETON.md` 10-3 참고). 이번 작업에서는 규칙·운영 DB 변경 없음.
