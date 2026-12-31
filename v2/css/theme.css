@@ -3568,7 +3568,7 @@ body.sched-modal-open { overflow: hidden; }
 .sched-dm-note-input:read-only { background: var(--surface-2); color: var(--ink-soft); }
 .sched-dm-section { display: flex; flex-direction: column; gap: 7px; }
 .sched-dm-label { color: var(--ink-soft); font-size: 12px; font-weight: 750; }
-.sched-dm-label small { margin-left: 4px; color: var(--muted); font-size: 11px; font-weight: 600; }
+.sched-dm-label small { display: block; margin-top: 2px; color: var(--muted); font-size: 11px; font-weight: 600; line-height: 1.4; }
 .sched-dm-label b { color: var(--accent-strong); font-weight: 800; }
 .sched-dm-states { display: flex; flex-wrap: wrap; gap: 6px; }
 .sched-dm-state { min-height: 38px; padding: 7px 13px; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--surface); color: var(--ink-soft); font-size: 13px; font-weight: 700; cursor: pointer; }
