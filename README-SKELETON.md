@@ -7,7 +7,7 @@
 
 ```
 hare-workspace/  (branch: clean-skeleton)
-├── index.html                 가벼운 앱 셸 (7.8KB) · PWA 메타 · 로그인/가입 신청 대화상자
+├── index.html                 가벼운 앱 셸 (약 8.7KB) · PWA 메타 · 로그인/가입 신청 대화상자
 ├── css/
 │   └── theme.css              화이트/다크 모던 대시보드 테마 (#f7f8fa · #ffffff · #e5e8eb · #7c583c · system/light/dark)
 ├── js/
@@ -27,6 +27,7 @@ hare-workspace/  (branch: clean-skeleton)
 │       ├── admin.js           게시판 관리 (관리자 전용) · 회원 가입 승인 · 게시판 설정 탭
 │       ├── origin.js          원산지(원라벨 관리) — 다중 원산지 35 선택 · 전체 제품 464 원산지/이름표 문구 확인·복사
 │       ├── showcard.js        쇼카드 및 POP 스튜디오 — 제품 검색 · 원산지 전환 · 원라벨/쇼카드 문구 미리보기
+│       ├── recipe.js          배합표 — 제품별 재료·단가·단위 환산·오버헤드·목표 마진 원가 계산 (shared/catalog 제품 레코드)
 │       └── placeholder.js     아직 이관 전인 메뉴의 깔끔한 준비 화면 + 기존 외부 앱 연결
 ├── data/
 │   └── product-name-audit.md  발주표 ↔ 생산일지 제품명 불일치 점검 리포트 (읽기 전용 분석 결과)
@@ -43,7 +44,7 @@ hare-workspace/  (branch: clean-skeleton)
 
 | 항목 | `main` (기존) | `clean-skeleton` (새 뼈대) |
 | --- | --- | --- |
-| `index.html` 크기 | 1,283,655 bytes (1.28MB) | **7,940 bytes (7.8KB)** — 약 99.4% 감소 |
+| `index.html` 크기 | 1,283,655 bytes (1.28MB) | **8,921 bytes (8.7KB)** — 약 99.3% 감소 |
 | 구조 | HTML/CSS/JS/앱 4개/카탈로그 551개 제품이 한 파일에 내장 | 셸은 마크업만, 스타일은 `css/`, 로직은 `js/` |
 | 내장 앱 4개 (`order`·`new`·`showcard`·`production`) | `index.html` 안에 HTML 통째로 내장(약 568KB) | 내장하지 않음 → 외부 앱 URL 연결 또는 준비 화면 (`apps/README.md`) |
 | 제품 카탈로그 551개 | `index.html` 안에 JSON 내장 | 새 뼈대에서 제거 (데이터는 Firebase `shared/catalog`·`main`에 그대로) |
@@ -67,7 +68,7 @@ hare-workspace/  (branch: clean-skeleton)
 | 4 | 발주 · 생산 | 제품 발주표(둔곡점, 단독) | `dungok` | 새 화면 (실제 동작 · `order.js`의 dungok 모드, 같은 `shared/orders`에서 지점만 dungok 필터) |
 | 7 | 발주 · 생산 | 생산일지 | `production` | 새 화면 (실제 동작 · `shared/productionDiary/data`, 비어 있으면 예전 `production-log-27c8f` 원본 표시) |
 | 5 | 제품 · 레시피 | 신제품 등록 | `new-product` | 기존 외부 앱 연결 (hare-new) |
-| 6 | 제품 · 레시피 | 배합표 | `recipe` | 준비 화면 (이관 예정) |
+| 6 | 제품 · 레시피 | 배합표 | `recipe` | 새 화면 (실제 동작 · `shared/catalog` 제품의 `배합표`·`배합표설정`·`recipeUpdatedAt` · 제품 마스터 검색 연동 · 미리보기/인쇄 · JSON/CSV 내보내기) |
 | 8 | 제품 · 레시피 | 원산지(원라벨 관리) | `origin` | 새 화면 (다중 원산지 선택 35 · 전체 제품 원산지 464 · 이름표 문구 복사 · 선택 내역 JSON) |
 | 11 | 제품 · 레시피 | 쇼카드 및 POP 스튜디오 | `showcard` | 새 화면 (제품 검색 · 원산지 전환 · 이름표/쇼카드 문구 미리보기·복사 · 쇼카드 앱 열기) |
 | 12 | 제품 · 레시피 | 케이크 메뉴판 | `cake` | 준비 화면 (이관 예정) |
@@ -195,15 +196,15 @@ hare01            → harebakery@gmail.com     (기존 adminEmail 매핑 그대�
 - ✅ **생산일지** — `js/views/production.js` (핵심 입력·합계·저장·기록·잠금 해제)
 - ✅ **원산지(원라벨 관리)** — `js/views/origin.js` (다중 원산지 35 선택 · 전체 제품 464 원산지/이름표 문구 · localStorage 미리보기 선택 공유)
 - ✅ **쇼카드 및 POP 스튜디오** — `js/views/showcard.js` (제품 마스터 연동 · 원산지 전환 · 원라벨/쇼카드 문구 미리보기·복사)
+- ✅ **배합표** — `js/views/recipe.js` (운영 `main` 배합표 규칙 이관 · 등록 데이터 0건 빈 상태 · 제품 마스터 검색 연동 · 미리보기/인쇄 · JSON/CSV)
 - ✅ **단일 제품 마스터 조회 레이어** — `js/products.js` (`resolveProduct` / `searchProducts` / `buildProductIndex` / `getPreview`)
 - ✅ **제품명 불일치 점검 리포트** — `data/product-name-audit.md` (읽기 전용 분석, 운영 DB 미변경)
 
 **다음 단계**
 1. **원산지(원라벨) 운영 DB 연동** — `PRODUCT_IDENTITY.md`의 `originProfiles`/`ingredients` 이력 구조로 이관, 알레르기 `hare-allergen1` 원본과 `sourceRefs.allergen` 연결 (현재 선택값은 이 기기 localStorage 미리보기)
-2. **배합표** — `recipes` 테이블(제품 ↔ 원재료 ↔ 배합비율)과 원가 계산 연결
-3. 그 외: 신제품 등록 · 케이크 메뉴판 · 스케줄 · 직원 연락처/서류
-4. 게시판/메뉴 편집 화면(현재 `게시판 설정` 탭은 안내 화면) — `shared/menuConfig` 규칙 활용
-5. 제품명 통일 데이터 정리(운영 DB 반영은 사용자 확인 후) — `data/product-name-audit.md` 참고
+2. 그 외: 신제품 등록 · 케이크 메뉴판 · 스케줄 · 직원 연락처/서류
+3. 게시판/메뉴 편집 화면(현재 `게시판 설정` 탭은 안내 화면) — `shared/menuConfig` 규칙 활용
+4. 제품명 통일 데이터 정리(운영 DB 반영은 사용자 확인 후) — `data/product-name-audit.md` 참고
 
 ## 6. 로컬에서 확인하기
 
@@ -214,7 +215,7 @@ python3 -m http.server 8080
 ```
 
 - `clean-skeleton` 브랜치는 push만으로 GitHub Pages에 배포되지 않습니다(운영 배포는 `main` 기준). 운영 사이트를 바꾸지 않고 확인할 수 있습니다.
-- `main`과 병합하기 전에는 위 표의 미이관 메뉴(배합표·케이크 메뉴판·스케줄·직원 연락처 등)가 준비 화면/외부 링크로 대체된다는 점을 꼭 확인하세요. 기존 1.28MB 포털은 `main`과 git 히스토리에 그대로 남아 있습니다.
+- `main`과 병합하기 전에는 위 표의 미이관 메뉴(케이크 메뉴판·스케줄·직원 연락처 등)가 준비 화면/외부 링크로 대체된다는 점을 꼭 확인하세요. 기존 1.28MB 포털은 `main`과 git 히스토리에 그대로 남아 있습니다.
 
 ## 7. 이관된 발주표 · 생산일지 상세 (2026-12-30)
 
@@ -373,3 +374,45 @@ python3 -m http.server 8080
 - **기존 평문 공지 호환**: `bodyFormat !== 'html'` 인 기존 공지는 HTML 처럼 보이는 문자도 이스케이프하고 `\n` 줄바꿈을 보존해 렌더링합니다. `bodyFormat === 'html'` 이고 태그가 없으면 줄바꿈만 `<br>` 로 보존합니다.
 - **대시보드 요약 호환**: `dashboard.js`의 공지 카드에 본문 plain-text 한 줄 미리보기(`dash-item-excerpt`, `stripNoticeHtml`)를 추가해 HTML 태그·스크립트가 그대로 노출되지 않습니다.
 - 관련 테스트: `smoke_views.py` (새니타이저 XSS 차단, 평문 하위 호환, 검색 필터, 정렬, 이미지 리사이즈 계산, 툴바/이미지 삽입 마커), `check_skeleton_v2.py`, `smoke_dashboard.py`.
+
+
+## 8. 이관된 배합표 상세 (2026-12-31)
+
+### 8-1. 기존(main) 배합표 규칙 — 그대로 계승
+
+`main`의 1.28MB `index.html` 안에 있던 `recipePage()` · `updateRecipeTotals()` · `save-recipe` 핸들러를 조사해 규칙만 `js/views/recipe.js`로 옮겼습니다.
+
+**데이터 경로 · 스키마 (기존과 호환 · 운영 DB 쓰기 없이 읽기만 확인)**
+- `hareharePortal/shared/catalog` → `products[{key}]` 의 제품 레코드에 붙어 저장됩니다. (별도 `recipes`/`master` 경로는 운영 규칙에 없어 REST 읽기 401)
+  - `배합표`: `[ { name, qty, unit, unitPrice, cost } ]` — `name` = 제품 구분명(재료명), `cost = Math.round(qty × 환산계수 × unitPrice)`
+  - `배합표설정`: `{ 생산량, 오버헤드, 목표마진 }` — 화면 기본값 12개 · 15% · 30%
+  - `recipeUpdatedAt` · `updatedAt`: ISO 시각
+- 운영 DB 현재 상태(2026-12-31 읽기 전용 GET): 제품 551개 중 `배합표` 보유 **0개** (등록된 배합표 0건).
+
+**계산식 (main `updateRecipeTotals` 그대로)**
+- 단위 환산계수: `g`·`ml` 0.001 / `kg`·`L`·`개` 1 / `tbsp` 0.015 / `tsp` 0.005 / `꼬집` 0.001 (단가는 1 kg·L·개 기준)
+- 행 금액 = 사용량 × 환산계수 × 단가
+- 재료비 = 행 금액 합계 / 오버헤드 = 재료비 × 오버헤드% / 100 / 총 원가 = 재료비 + 오버헤드
+- 개당 원가 = 총 원가 ÷ 생산량
+- 개당 권장 판매가 = 개당 원가 ÷ (1 − 목표마진% ÷ 100) → 100원 단위 반올림 (`₩ 1,400`)
+- 생산량 전체 권장가 = 개당 권장 판매가 × 생산량
+- 설정 클램핑(저장 시): 생산량 max(1), 오버헤드 0~100, 목표마진 0~95
+- 저장 시 제품 구분명이 비어 있는 행은 제외하고 1개 이상 필요 (`제품 구분명을 한 개 이상 입력해주세요.`)
+
+**v2 화면 기능 (`js/views/recipe.js`)**
+- 빈 상태: 등록 0건일 때 안내 + `＋ 첫 배합표 등록하기` 버튼 (제품 마스터 N개 제품 문구 자동)
+- 배합표 게시판: 분류 → 제품명 순 목록 · 제품명/재료 검색 · 보기/편집 · 전체 JSON/CSV 내보내기
+- 에디터: 제품 마스터 검색(`js/products.js` `searchProducts`/`resolveProduct`/`getPreview`) → 선택 시 가격 · 원산지(선택 버전) · 알레르기 · 약칭 · 판매 지점 자동 참조, 제품명 입력 시 정확 일치 제품 자동 참조 카드
+- 재료 행 추가/삭제 · 단위 select 8종 · 금액 실시간 계산 · 제품 구분명 datalist(기존 저장 배합표의 이름)
+- 배율 환산: 목표 생산량 또는 ×2 / ÷2 → 재료 사용량(qty)을 같은 배율로 환산(단가 유지), 생산량 갱신
+- 요약 카드 6개(재료비 · 오버헤드 · 총 원가 · 개당 원가 · 생산량 전체 권장가 · 개당 권장 판매가)
+- 미리보기/인쇄: A4 인쇄용 시트(`recipe-print-area`, `@media print`, `body.recipe-print-mode`) — 라이트/다크 모두 인쇄 시 흰 바탕·검정 글씨
+- 내보내기: 현재 배합표(또는 저장 전 초안) JSON/CSV · 전체 배합표 JSON/CSV (CSV는 Excel용 BOM + 수식 인젝션 방지, JSON은 단위 환산표·요약 포함)
+- 딥링크(하네스용): `#/recipe?product=<제품ID>&mode=edit` · `#/recipe?product=<제품ID>&mode=preview`
+
+**권한 · DB 쓰기 (기존 규칙 문서는 변경하지 않음)**
+- `FIREBASE-IDENTITY-RULES.md` 기준 `shared/catalog` 는 `.write: true` 라 DB 규칙 자체에는 계정 제한이 없습니다.
+  또한 기존 `main`의 `save-recipe` 는 `requireAdmin()` 없이 저장됐고, `view-recipe` 는 "누구나 작성 가능" 주요 업무 5개에 포함되어 있었습니다. → **기존 코드의 쓰기 보안 취약점**으로 보고에 기록.
+- v2 에서는 앱에서 `canEditRecipe(account)`(로그인 + `active === true` + `isRoot` 또는 `role === 'admin'`)로 저장을 가드합니다. 비로그인 클릭 시 로그인 대화상자, 일반 직원은 오류 토스트. 입력·미리보기·내보내기는 가드 없이 가능.
+- 저장은 제품 레코드 전체를 덮어쓰지 않고 multi-path `update` 로 `products/{key}/배합표 · 배합표설정 · recipeUpdatedAt · updatedAt` 4개 필드만 기록합니다. (v2 발주표 품목 관리와 같은 방식)
+- 서버 측 제한이 필요하면 `menuConfig` 처럼 관리자 UID/프로필 조건을 `catalog` 규칙에 추가해야 합니다(이번 작업에서는 규칙 자체를 바꾸지 않음).

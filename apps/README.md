@@ -16,7 +16,7 @@
 | 제품 발주표(둔곡점, 단독) (`dungok`) | 새 화면 (실제 동작 · 같은 `order.js`의 dungok 모드) | 같은 `shared/orders`에서 지점 `dungok`만 필터 (별도 DB 아님) |
 | 생산일지 (`production`) | 새 화면 (실제 동작 · `js/views/production.js`) | `hareharePortal/shared/productionDiary/data` (비어 있으면 `production-log-27c8f.../data` 읽기 전용 표시 → 첫 저장 시 이관) |
 | 신제품 등록 (`new-product`) | 외부 앱 연결 | https://harebakery-cmd.github.io/hare-new/ |
-| 배합표 (`recipe`) | 준비 화면 (이관 예정) | 다음 단계 4-테이블 마스터 이관 대상 |
+| 배합표 (`recipe`) | 새 화면 (실제 동작 · `js/views/recipe.js`) | `hareharePortal/shared/catalog` → `products[].배합표 · 배합표설정 · recipeUpdatedAt` (기존 운영 배합표와 같은 스키마) |
 | 원산지(원라벨 관리) (`origin`) | 외부 앱 연결 (탭 안내) | https://harebakery-cmd.github.io/showcard/ — 상단 "원산지(원라벨)" 탭 |
 | 쇼카드 및 POP 스튜디오 (`showcard`) | 외부 앱 연결 | https://harebakery-cmd.github.io/showcard/ |
 | 케이크 메뉴판 (`cake`) | 준비 화면 (이관 예정) | 신규 화면 |

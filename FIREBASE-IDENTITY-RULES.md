@@ -140,3 +140,14 @@ Firebase 콘솔 → Realtime Database → 규칙에서 **전체를 교체하여 
   서버 측 제한이 필요하면 `menuConfig` 처럼 관리자 UID/프로필 조건을 추가해 규칙을 좁혀야 합니다(이번 작업에서는 규칙을 바꾸지 않음).
 - `hareharePortal/shared/productionDiary/data`: 생산일지 읽기/저장(`inputData/{date}`, `memos/{date}`, `records`, `savedDays`, `unlockedDates/{date}`)은 현재 `.read: true` / `.write: true`로 허용됩니다.
 - 예전 원본 `production-log-27c8f-default-rtdb.../data`는 공개 읽기(GET)만 사용하며, 이관 저장은 `hareharePortal/shared/productionDiary/data`에만 씁니다.
+
+
+## 변경 없음 확인 — 2026-12-31 배합표 이관
+
+새 `clean-skeleton` 배합표 화면(`js/views/recipe.js`)은 **위 규칙을 한 글자도 바꾸지 않고** 기존 운영 배합표 스키마와 호환되도록 맞췄습니다.
+
+- 운영 `main`의 배합표는 별도 `recipes`·`master` 경로가 아니라 `hareharePortal/shared/catalog` → `products[{key}]` 제품 레코드의
+  `배합표` · `배합표설정` · `recipeUpdatedAt` 필드에 저장되어 왔습니다(읽기 전용 확인: 제품 551개 중 배합표 보유 0개, `shared/recipes`·`master` 경로는 401).
+- `shared/catalog` 규칙은 `.write: true` 라서 **DB 규칙 자체에는 계정 제한이 없습니다**. 기존 `main`의 `save-recipe` 도 관리자 확인 없이 저장했습니다.
+  v2 는 앱에서 `canEditRecipe`(로그인 + active + isRoot 또는 role==='admin')로 저장을 가드하고, 바뀐 4개 필드만 multi-path `update` 합니다.
+  서버 측 제한이 필요하면 `menuConfig` 처럼 관리자 UID/프로필 조건을 `catalog` 규칙에 추가해야 합니다(이번 작업에서는 규칙을 바꾸지 않음).
