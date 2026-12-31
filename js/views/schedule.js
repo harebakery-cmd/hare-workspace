@@ -1,10 +1,11 @@
 /*
- * 스케줄 — 점포·공장별 월간 근무조/휴무표 + 월간 캘린더 + 연차 관리
+ * 스케줄 — 점포·공장별 월간 근무조/휴무표 + 월간 캘린더 + 연장근무 관리
  * ------------------------------------------------------------
  * 2단계 흐름:
  *   1) #/schedule                       → 점포·공장 카드 목록 (월 이동 · 제출 상태 · 등록 인원 · 기준 휴무)
- *   2) #/schedule?store=..&month=YYYY-MM[&tab=matrix|calendar|leave]
- *        → 해당 점포 월간 근무/휴무표 (탭: 매트릭스 입력 | 월간 캘린더 | 연차 관리)
+ *   2) #/schedule?store=..&month=YYYY-MM[&tab=matrix|calendar|overtime]
+ *        → 해당 점포 월간 근무/휴무표 (탭: 매트릭스 입력 | 월간 캘린더 | 연장근무 관리)
+ *        (예전 `?tab=leave` 쿼리도 안전하게 `overtime` 탭으로 매핑합니다)
  *
  *  - 기본 휴무 공식: 월 8회 (점포·공장마다 월 기준 휴무를 1~31회 범위에서 조정, 기본 8)
  *  - 셀 입력:
@@ -19,9 +20,10 @@
  *      해당 날짜까지 누적 정기 휴무 횟수를 위첨자( sup )로 표시. 월 기준 초과 시 빨간 강조.
  *      날짜 클릭 → 날짜 메모 입력, 하단 → 월간 비고/변경 메모, 인쇄 → A4 가로 1장.
  *
- *  - 연차 관리(3번째 탭): 매장·공장 관리자 권한(active && (isRoot | super/admin/manager/store_manager | managedStores))만
+ *  - 연장근무 관리(3번째 탭): 매장·공장 관리자 권한(active && (isRoot | super/admin/manager/store_manager | managedStores))만
  *      열람(사유 포함)·추가·수정·삭제할 수 있습니다. 일반 직원/비로그인에는 잠금 안내만 표시하고
  *      사유·상세 시간은 월간 캘린더·인쇄 화면에 절대 표시하지 않습니다.
+ *      입력: 직원 · 날짜(일별) · 시간(시간 지정 시작~종료 기본 / 1·1.5·2·3시간 프리셋 / 시간 직접 입력 0.5~12h) · 사유(200자)
  *
  *  - 저장: 운영 DB(Firebase)에 검증된 schedule 경로·쓰기 규칙이 없고(읽기 401)
  *          이번 작업에서는 운영 DB에 쓰지 않습니다. 미리보기 localStorage('hare-ws-schedule-v2')에
@@ -30,9 +32,10 @@
  *      · createLocalAdapter()    → localStorage (현재 기본)
  *      · createFirebaseAdapter() → 향후 hareharePortal/shared/schedules/{YYYY-MM}/{storeId} 경로로
  *                                  그대로 이관 가능 (현재는 호출하지 않음 / DB 쓰기 0건)
- *    월별 점포 레코드 한 덩어리(employees · settings · cells · dayNotes · monthMemo · leaveRecords ·
+ *    월별 점포 레코드 한 덩어리(employees · settings · cells · dayNotes · monthMemo · overtimeRecords ·
  *    target · status · submittedAt/By · updatedAt)가 Firebase 이관 시 그대로 {YYYY-MM}/{storeId} 문서가 됩니다.
- *    새 달을 열면 직전 달 명단·기준 휴무·근무조 설정을 승계하고 셀·메모·연차 기록은 비어 있는 상태로 시작합니다.
+ *    새 달을 열면 직전 달 명단·기준 휴무·근무조 설정을 승계하고 셀·메모·연장근무 기록은 비어 있는 상태로 시작합니다.
+ *    (예전 미리보기 데이터에 남아 있는 leaveRecords(연차 기록)는 연장근무 목록과 섞지 않고 안전하게 무시합니다.)
  */
 (function () {
   'use strict';
@@ -62,11 +65,12 @@
   var MAX_MONTH_MEMO_LEN = 2000;
   var MAX_REASON_LEN = 200;
   var MAX_TIME_RANGE_LEN = 40;
-  var MAX_LEAVE_ID_LEN = 60;
+  var MAX_OVERTIME_ID_LEN = 60;
   var MAX_UPDATED_BY_LEN = 60;
   var SEED_SAMPLE_TARGET = 'dunsan';
   var WEEK = ['일', '월', '화', '수', '목', '금', '토'];
-  var TABS = ['matrix', 'calendar', 'leave'];
+  var TABS = ['matrix', 'calendar', 'overtime'];
+  var TAB_ALIASES = { leave: 'overtime' };
 
   var MARKS = {
     open: { code: 'open', symbol: '오', name: '오픈', desc: '오픈 근무', kind: 'work', dayWeight: 0, annualHalf: 0 },
@@ -83,13 +87,18 @@
   var MARK_CODES = ['open', 'middle', 'close', 'pos', 'off', 'annual', 'half', 'absent'];
   var CYCLE_ORDER = ['', 'open', 'middle', 'close', 'pos', 'off', 'annual', 'half', 'absent'];
 
-  var LEAVE_TIME_TYPES = {
-    full: { code: 'full', label: '종일(8h)', hours: 8 },
-    am: { code: 'am', label: '오전 반차(4h)', hours: 4 },
-    pm: { code: 'pm', label: '오후 반차(4h)', hours: 4 },
-    custom: { code: 'custom', label: '시간 지정', hours: 0 }
+  /* 연장근무 시간 프리셋 — `range`(시간 지정: 시작~종료)가 기본, 나머지는 고정 시간, custom은 0.5~12시간 직접 입력 */
+  var OVERTIME_MIN_HOURS = 0.5;
+  var OVERTIME_MAX_HOURS = 12;
+  var OVERTIME_TIME_TYPES = {
+    range: { code: 'range', label: '시간 지정', hours: 0 },
+    h1: { code: 'h1', label: '1시간', hours: 1 },
+    h1_5: { code: 'h1_5', label: '1.5시간', hours: 1.5 },
+    h2: { code: 'h2', label: '2시간', hours: 2 },
+    h3: { code: 'h3', label: '3시간', hours: 3 },
+    custom: { code: 'custom', label: '시간 직접 입력', hours: 0 }
   };
-  var LEAVE_TIME_CODES = ['full', 'am', 'pm', 'custom'];
+  var OVERTIME_TIME_CODES = ['range', 'h1', 'h1_5', 'h2', 'h3', 'custom'];
 
   /* 처음 미리보기에 들어가는 샘플 직원 명단 (sample:true 로 표시 · 이름 수정/삭제 가능) */
   var SEED_ROSTERS = {
@@ -113,7 +122,7 @@
   };
 
   var empSeq = 0;
-  var leaveSeq = 0;
+  var overtimeSeq = 0;
 
   /* ---------- 2) 순수 도우미 (DOM 없이 동작 — QuickJS 테스트 가능) ---------- */
 
@@ -200,8 +209,15 @@
     return String(b.name || b.id || '');
   }
 
-  /* 매장·공장 관리자(연차 관리) 권한 — 실제 계정 필드(active, isRoot, role, managedStores) 기준 */
-  function canManageScheduleLeave(account, storeId) {
+  /* 탭 키 정규화 — `leave`(예전 연차 관리 쿼리)는 `overtime`으로 안전 매핑, 모르는 값은 '' */
+  function normalizeTab(tab) {
+    var t = String(tab || '');
+    if (TAB_ALIASES[t]) t = TAB_ALIASES[t];
+    return TABS.indexOf(t) >= 0 ? t : '';
+  }
+
+  /* 매장·공장 관리자(연장근무 관리) 권한 — 실제 계정 필드(active, isRoot, role, managedStores) 기준 */
+  function canManageScheduleOvertime(account, storeId) {
     if (!account || account.active !== true) return false;
     if (account.isRoot === true) return true;
     if (cfg && cfg.admin && account.id && account.id === cfg.admin.id) return true;
@@ -237,21 +253,33 @@
     });
   }
 
-  function normalizeLeaveRecord(raw, fallbackId) {
+  function normalizeOvertimeRecord(raw, fallbackId) {
     if (!raw || typeof raw !== 'object') return null;
     var date = trimStr(raw.date);
     if (!isValidDateStr(date)) return null;
     var empName = trimStr(raw.empName).slice(0, MAX_NAME_LEN);
-    var empId = trimStr(raw.empId).slice(0, MAX_LEAVE_ID_LEN);
+    var empId = trimStr(raw.empId).slice(0, MAX_OVERTIME_ID_LEN);
     if (!empName && !empId) return null;
-    var timeType = LEAVE_TIME_TYPES[raw.timeType] ? raw.timeType : 'full';
-    var timeRange = timeType === 'custom' ? trimStr(raw.timeRange).slice(0, MAX_TIME_RANGE_LEN) : '';
-    var hours = Number(raw.hours);
-    if (!isFinite(hours) || hours < 0) hours = 0;
-    if (timeType !== 'custom') hours = LEAVE_TIME_TYPES[timeType].hours;
-    if (hours > 24) hours = 24;
+    var timeType = OVERTIME_TIME_TYPES[raw.timeType] ? raw.timeType : '';
+    var timeRange = trimStr(raw.timeRange).slice(0, MAX_TIME_RANGE_LEN);
+    if (!timeType) timeType = timeRange ? 'range' : 'custom';
+    if (timeType !== 'range') timeRange = '';
+    var hours;
+    if (timeType === 'range') {
+      var parsed = parseTimeRangeHours(timeRange);
+      var rawH = Number(raw.hours);
+      if (parsed > 0) hours = parsed;
+      else if (isFinite(rawH) && rawH > 0) hours = rawH;
+      else hours = 0;
+    } else if (timeType === 'custom') {
+      hours = Number(raw.hours);
+      if (!isFinite(hours) || hours < 0) hours = 0;
+    } else {
+      hours = OVERTIME_TIME_TYPES[timeType].hours;
+    }
+    if (hours > OVERTIME_MAX_HOURS) hours = OVERTIME_MAX_HOURS;
     hours = Math.round(hours * 100) / 100;
-    var id = trimStr(raw.id).slice(0, MAX_LEAVE_ID_LEN) || fallbackId || '';
+    var id = trimStr(raw.id).slice(0, MAX_OVERTIME_ID_LEN) || fallbackId || '';
     return {
       id: id,
       empId: empId,
@@ -312,19 +340,20 @@
     }
     var monthMemo = '';
     if (typeof r.monthMemo === 'string') monthMemo = r.monthMemo.replace(/\r\n/g, '\n').slice(0, MAX_MONTH_MEMO_LEN);
-    var leaveRecords = [];
-    if (Array.isArray(r.leaveRecords)) {
-      var seenLeave = {};
-      r.leaveRecords.forEach(function (lr, i) {
-        var norm = normalizeLeaveRecord(lr, 'lr-legacy-' + (i + 1));
+    /* 연장근무 기록만 읽습니다. 예전 미리보기 데이터의 leaveRecords(연차 기록)는 연장근무와 섞지 않고 무시합니다. */
+    var overtimeRecords = [];
+    if (Array.isArray(r.overtimeRecords)) {
+      var seenOt = {};
+      r.overtimeRecords.forEach(function (ot, i) {
+        var norm = normalizeOvertimeRecord(ot, 'ot-legacy-' + (i + 1));
         if (!norm) return;
-        var baseId = norm.id || ('lr-legacy-' + (i + 1));
+        var baseId = norm.id || ('ot-legacy-' + (i + 1));
         var finalId = baseId;
         var n = 1;
-        while (seenLeave[finalId]) { n += 1; finalId = baseId + '-' + n; }
-        seenLeave[finalId] = true;
+        while (seenOt[finalId]) { n += 1; finalId = baseId + '-' + n; }
+        seenOt[finalId] = true;
         norm.id = finalId;
-        leaveRecords.push(norm);
+        overtimeRecords.push(norm);
       });
     }
     var submitted = r.status === 'submitted';
@@ -341,7 +370,7 @@
       cells: cells,
       dayNotes: dayNotes,
       monthMemo: monthMemo,
-      leaveRecords: leaveRecords,
+      overtimeRecords: overtimeRecords,
       status: submitted ? 'submitted' : 'draft',
       submittedAt: submitted ? (r.submittedAt || null) : null,
       submittedBy: submitted ? by : null,
@@ -421,7 +450,7 @@
       cells: {},
       dayNotes: {},
       monthMemo: '',
-      leaveRecords: [],
+      overtimeRecords: [],
       status: 'draft',
       submittedAt: null,
       submittedBy: null,
@@ -556,19 +585,20 @@
     return record.monthMemo;
   }
 
-  /* ---------- 4-2) 연차 기록 (매장·공장 관리자 전용 데이터) ---------- */
+  /* ---------- 4-2) 연장근무 기록 (매장·공장 관리자 전용 데이터) ---------- */
 
-  function newLeaveId(record) {
+  function newOvertimeId(record) {
     var existing = {};
-    (record.leaveRecords || []).forEach(function (r) { existing[r.id] = true; });
+    (record.overtimeRecords || []).forEach(function (r) { existing[r.id] = true; });
     var id;
     do {
-      leaveSeq += 1;
-      id = 'lr-' + Date.now().toString(36) + '-' + leaveSeq;
+      overtimeSeq += 1;
+      id = 'ot-' + Date.now().toString(36) + '-' + overtimeSeq;
     } while (existing[id]);
     return id;
   }
 
+  /* `18:00~20:00` · `18:00-20:00` · `22:00~01:00`(자정 넘김) → 시간수. 형식이 틀리면 0 */
   function parseTimeRangeHours(range) {
     var m = String(range || '').match(/^\s*(\d{1,2})(?::(\d{2}))?\s*(?:~|-|–|—)\s*(\d{1,2})(?::(\d{2}))?\s*$/);
     if (!m) return 0;
@@ -583,35 +613,44 @@
     return Math.round(diff * 100) / 100;
   }
 
-  function resolveLeaveHours(timeType, hoursInput, timeRange) {
-    var info = LEAVE_TIME_TYPES[timeType];
+  /* 연장근무 시간 계산: range = 시작~종료(자정 넘김 계산, 시간수를 넣은 경우 그 값), 프리셋 = 고정, custom = 0.5~12시간 직접 입력 */
+  function resolveOvertimeHours(timeType, hoursInput, timeRange) {
+    var info = OVERTIME_TIME_TYPES[timeType];
     if (!info) return { hours: 0, error: '시간 구분을 선택하세요.' };
-    if (timeType !== 'custom') return { hours: info.hours, error: '' };
-    var rawHours = trimStr(hoursInput);
-    if (rawHours !== '') {
-      var h = Number(rawHours);
-      if (!isFinite(h) || h <= 0 || h > 24) return { hours: 0, error: '시간 지정은 0.5~24시간 사이로 입력하세요.' };
-      return { hours: Math.round(h * 100) / 100, error: '' };
+    var rangeErr = { hours: 0, error: '연장근무 시간은 0.5~12시간 사이로 입력하세요.' };
+    if (timeType === 'range') {
+      var parsed = parseTimeRangeHours(timeRange);
+      if (parsed > 0) {
+        if (parsed < OVERTIME_MIN_HOURS || parsed > OVERTIME_MAX_HOURS) return rangeErr;
+        return { hours: parsed, error: '' };
+      }
+      var rawHours = trimStr(hoursInput);
+      if (rawHours !== '') {
+        var h = Number(rawHours);
+        if (!isFinite(h) || h < OVERTIME_MIN_HOURS || h > OVERTIME_MAX_HOURS) return rangeErr;
+        return { hours: Math.round(h * 100) / 100, error: '' };
+      }
+      return { hours: 0, error: '시간 지정은 시작~종료 시간(예: 18:00~20:00)을 입력하세요.' };
     }
-    var parsed = parseTimeRangeHours(timeRange);
-    if (parsed > 0) return { hours: parsed, error: '' };
-    return { hours: 0, error: '시간 지정은 시간수 또는 시작~종료 시간(예: 14:00~16:00)을 입력하세요.' };
+    if (timeType === 'custom') {
+      var rawCustom = trimStr(hoursInput);
+      var hc = Number(rawCustom);
+      if (rawCustom === '' || !isFinite(hc) || hc < OVERTIME_MIN_HOURS || hc > OVERTIME_MAX_HOURS) return rangeErr;
+      return { hours: Math.round(hc * 100) / 100, error: '' };
+    }
+    return { hours: info.hours, error: '' };
   }
 
-  function leaveTimeLabel(rec) {
+  function overtimeTimeLabel(rec) {
     if (!rec) return '';
-    if (rec.timeType === 'custom') {
-      if (rec.timeRange) return rec.timeRange + ' (' + formatHours(rec.hours) + 'h)';
-      return '시간 지정 (' + formatHours(rec.hours) + 'h)';
-    }
-    var info = LEAVE_TIME_TYPES[rec.timeType];
+    var info = OVERTIME_TIME_TYPES[rec.timeType];
     return info ? info.label : String(rec.timeType || '');
   }
 
   /* 입력값(직원·날짜·시간·사유) 검증 후 공통 필드로 반환 */
-  function buildLeaveFields(record, input, monthKey) {
+  function buildOvertimeFields(record, input, monthKey) {
     var p = input || {};
-    var empId = trimStr(p.empId).slice(0, MAX_LEAVE_ID_LEN);
+    var empId = trimStr(p.empId).slice(0, MAX_OVERTIME_ID_LEN);
     var empName = '';
     if (empId) {
       var emp = null;
@@ -625,10 +664,10 @@
     var date = trimStr(p.date);
     if (!isValidDateStr(date)) return { error: '날짜를 YYYY-MM-DD 형식으로 입력하세요.' };
     if (isValidMonth(monthKey) && date.slice(0, 7) !== monthKey) return { error: '이 달(' + monthKey + ') 안의 날짜만 등록할 수 있습니다.' };
-    var timeType = LEAVE_TIME_TYPES[p.timeType] ? p.timeType : '';
+    var timeType = OVERTIME_TIME_TYPES[p.timeType] ? p.timeType : '';
     if (!timeType) return { error: '시간 구분을 선택하세요.' };
-    var timeRange = timeType === 'custom' ? trimStr(p.timeRange).slice(0, MAX_TIME_RANGE_LEN) : '';
-    var hr = resolveLeaveHours(timeType, p.hours, timeRange);
+    var timeRange = timeType === 'range' ? trimStr(p.timeRange).slice(0, MAX_TIME_RANGE_LEN) : '';
+    var hr = resolveOvertimeHours(timeType, p.hours, timeRange);
     if (hr.error) return { error: hr.error };
     var reason = trimStr(p.reason).slice(0, MAX_REASON_LEN);
     if (!reason) return { error: '사유를 입력하세요.' };
@@ -646,13 +685,13 @@
     };
   }
 
-  function addLeaveRecord(record, input, monthKey, account) {
-    if (!Array.isArray(record.leaveRecords)) record.leaveRecords = [];
-    var built = buildLeaveFields(record, input, monthKey);
+  function addOvertimeRecord(record, input, monthKey, account) {
+    if (!Array.isArray(record.overtimeRecords)) record.overtimeRecords = [];
+    var built = buildOvertimeFields(record, input, monthKey);
     if (built.error) return { ok: false, error: built.error };
     var f = built.fields;
-    var leave = {
-      id: newLeaveId(record),
+    var overtime = {
+      id: newOvertimeId(record),
       empId: f.empId,
       empName: f.empName,
       date: f.date,
@@ -663,15 +702,15 @@
       updatedAt: new Date().toISOString(),
       updatedBy: accountLabel(account).slice(0, MAX_UPDATED_BY_LEN)
     };
-    record.leaveRecords.push(leave);
-    return { ok: true, leave: leave };
+    record.overtimeRecords.push(overtime);
+    return { ok: true, overtime: overtime };
   }
 
-  function updateLeaveRecord(record, id, input, monthKey, account) {
+  function updateOvertimeRecord(record, id, input, monthKey, account) {
     var target = null;
-    (record.leaveRecords || []).forEach(function (r) { if (r.id === id) target = r; });
-    if (!target) return '연차 기록을 찾을 수 없습니다.';
-    var built = buildLeaveFields(record, input, monthKey);
+    (record.overtimeRecords || []).forEach(function (r) { if (r.id === id) target = r; });
+    if (!target) return '연장근무 기록을 찾을 수 없습니다.';
+    var built = buildOvertimeFields(record, input, monthKey);
     if (built.error) return built.error;
     var f = built.fields;
     target.empId = f.empId;
@@ -686,14 +725,14 @@
     return '';
   }
 
-  function removeLeaveRecord(record, id) {
-    var before = (record.leaveRecords || []).length;
-    record.leaveRecords = (record.leaveRecords || []).filter(function (r) { return r.id !== id; });
-    return record.leaveRecords.length !== before;
+  function removeOvertimeRecord(record, id) {
+    var before = (record.overtimeRecords || []).length;
+    record.overtimeRecords = (record.overtimeRecords || []).filter(function (r) { return r.id !== id; });
+    return record.overtimeRecords.length !== before;
   }
 
-  function sortedLeaveRecords(record) {
-    var list = ((record && record.leaveRecords) || []).slice();
+  function sortedOvertimeRecords(record) {
+    var list = ((record && record.overtimeRecords) || []).slice();
     list.sort(function (a, b) {
       if (a.date !== b.date) return a.date < b.date ? -1 : 1;
       if (a.empName !== b.empName) return a.empName < b.empName ? -1 : 1;
@@ -703,8 +742,8 @@
     return list;
   }
 
-  function leaveSummary(record) {
-    var list = (record && record.leaveRecords) || [];
+  function overtimeSummary(record) {
+    var list = (record && record.overtimeRecords) || [];
     var hours = 0;
     list.forEach(function (r) { hours += Number(r.hours) || 0; });
     return { count: list.length, hours: Math.round(hours * 100) / 100 };
@@ -886,9 +925,9 @@
     return ('스케줄_' + storeName + '_' + monthKey + '.csv').replace(/[\\/:*?"<>|]/g, '_');
   }
 
-  function leaveCsvFilename(targetDef, monthKey) {
+  function overtimeCsvFilename(targetDef, monthKey) {
     var storeName = targetDef && targetDef.name ? String(targetDef.name) : '점포';
-    return ('연차기록_' + storeName + '_' + monthKey + '.csv').replace(/[\\/:*?"<>|]/g, '_');
+    return ('연장근무_' + storeName + '_' + monthKey + '.csv').replace(/[\\/:*?"<>|]/g, '_');
   }
 
   function buildCsv(record, targetDef, monthKey) {
@@ -936,18 +975,18 @@
     return '\uFEFF' + lines.join('\r\n') + '\r\n';
   }
 
-  function buildLeaveCsv(record, targetDef, monthKey) {
+  function buildOvertimeCsv(record, targetDef, monthKey) {
     var lines = [];
-    lines.push(['연차 기록', targetDef ? targetDef.name : '', monthKey].map(csvCell).join(','));
+    lines.push(['연장근무 기록', targetDef ? targetDef.name : '', monthKey].map(csvCell).join(','));
     lines.push('');
     lines.push(['날짜', '요일', '직원', '시간 구분', '시간', '시간수(h)', '사유', '수정일', '작성자'].map(csvCell).join(','));
-    sortedLeaveRecords(record).forEach(function (rec) {
+    sortedOvertimeRecords(record).forEach(function (rec) {
       lines.push([
         rec.date,
         WEEK[weekdayOfDate(rec.date)],
         rec.empName,
-        LEAVE_TIME_TYPES[rec.timeType] ? LEAVE_TIME_TYPES[rec.timeType].label : rec.timeType,
-        rec.timeRange || '',
+        overtimeTimeLabel(rec),
+        rec.timeType === 'range' ? (rec.timeRange || '') : '',
         formatHours(rec.hours),
         rec.reason || '',
         rec.updatedAt ? util.formatDateTime(rec.updatedAt) : '',
@@ -955,7 +994,7 @@
       ].map(csvCell).join(','));
     });
     lines.push('');
-    var sum = leaveSummary(record);
+    var sum = overtimeSummary(record);
     lines.push(['총 건수', String(sum.count) + '건', '총 시간', formatHours(sum.hours) + '시간'].map(csvCell).join(','));
     return '\uFEFF' + lines.join('\r\n') + '\r\n';
   }
@@ -998,8 +1037,8 @@
   /*
    * 향후 Firebase 이관용 어댑터 — 현재는 사용하지 않습니다(운영 DB 쓰기 0건).
    * 경로: hareharePortal/shared/schedules/{YYYY-MM}/{storeId}
-   *   단, leaveRecords(사유 포함)는 매장·공장 관리자·최고관리자만 읽기/쓰기 가능하도록
-   *   별도 규칙(README-SKELETON.md 10-3 참고)이 필요합니다.
+   *   단, overtimeRecords(사유 포함)는 매장·공장 관리자·최고관리자만 읽기/쓰기 가능하도록
+   *   별도 규칙(README-SKELETON.md 10-3 참고 — hareharePortal/shared/scheduleOvertime/{YYYY-MM}/{storeId})이 필요합니다.
    */
   function createFirebaseAdapter() {
     return {
@@ -1059,9 +1098,9 @@
       var count = rec ? (rec.employees || []).length : 0;
       var target = rec ? clampTarget(rec.target) : DEFAULT_TARGET;
       var filled = rec ? filledCellCount(rec) : 0;
-      var leaveCount = rec && rec.leaveRecords ? rec.leaveRecords.length : 0;
+      var overtimeCount = rec && rec.overtimeRecords ? rec.overtimeRecords.length : 0;
       var progress = filled > 0 ? ('입력 ' + filled + '칸') : '아직 입력 없음';
-      if (leaveCount > 0) progress += ' · 연차 ' + leaveCount + '건';
+      if (overtimeCount > 0) progress += ' · 연장근무 ' + overtimeCount + '건';
       var kindLabel = t.kind === 'factory' ? '공장' : '매장';
       return '<a class="sched-store-card sched-store-' + esc(t.kind || 'store') + '" href="#/schedule?store=' + encodeURIComponent(t.id) + '&month=' + monthKey + '" data-store="' + esc(t.id) + '" data-status="' + st.key + '">' +
         '<div class="sched-store-card-top">' +
@@ -1085,7 +1124,7 @@
         '<div>' +
           '<span class="eyebrow">SCHEDULE · SHIFT</span>' +
           '<h2>스케줄</h2>' +
-          '<p>점포·공장을 선택해 월간 근무조(오픈·미들·마감·포스)와 휴무를 작성하고, 월간 캘린더로 확인·인쇄하며 연차 기록을 관리합니다.</p>' +
+          '<p>점포·공장을 선택해 월간 근무조(오픈·미들·마감·포스)와 휴무를 작성하고, 월간 캘린더로 확인·인쇄하며 연장근무 기록을 관리합니다.</p>' +
         '</div>' +
         '<div class="page-actions sched-page-actions">' + previewBadgeHtml() + '</div>' +
       '</div>' +
@@ -1443,36 +1482,36 @@
     '</section>';
   }
 
-  /* ---- 연차 관리 탭 ---- */
+  /* ---- 연장근무 관리 탭 ---- */
 
-  function leaveLockedHtml() {
-    return '<section class="card sched-leave-card sched-leave-locked" data-leave-locked>' +
-      '<div class="sched-leave-lock" role="note">' +
-        '<strong class="sched-leave-lock-title">🔒 연차 관리</strong>' +
-        '<p class="sched-leave-lock-msg">🔒 연차 기록(시간·사유)은 해당 매장/공장 관리자만 확인·관리할 수 있습니다.</p>' +
+  function overtimeLockedHtml() {
+    return '<section class="card sched-overtime-card sched-overtime-locked" data-overtime-locked>' +
+      '<div class="sched-overtime-lock" role="note">' +
+        '<strong class="sched-overtime-lock-title">🔒 연장근무 관리</strong>' +
+        '<p class="sched-overtime-lock-msg">🔒 연장근무 기록(시간·사유)은 해당 매장/공장 관리자만 확인·관리할 수 있습니다.</p>' +
       '</div>' +
     '</section>';
   }
 
-  function defaultLeaveDate(monthKey, todayStr) {
+  function defaultOvertimeDate(monthKey, todayStr) {
     var t = String(todayStr || util.todayKST());
     if (t.slice(0, 7) === monthKey) return t;
     return monthKey + '-01';
   }
 
-  function leaveTimeOptionsHtml(selected) {
-    return LEAVE_TIME_CODES.map(function (code) {
-      var info = LEAVE_TIME_TYPES[code];
+  function overtimeTimeOptionsHtml(selected) {
+    return OVERTIME_TIME_CODES.map(function (code) {
+      var info = OVERTIME_TIME_TYPES[code];
       return '<option value="' + code + '"' + (selected === code ? ' selected' : '') + '>' + esc(info.label) + '</option>';
     }).join('');
   }
 
-  function leaveFormHtml(record, monthKey, editing, todayStr) {
+  function overtimeFormHtml(record, monthKey, editing, todayStr) {
     var e = editing || {};
     var empIdVal = e.empId || '';
     var empNameVal = e.empName || '';
-    var dateVal = e.date || defaultLeaveDate(monthKey, todayStr);
-    var timeTypeVal = e.timeType || 'full';
+    var dateVal = e.date || defaultOvertimeDate(monthKey, todayStr);
+    var timeTypeVal = OVERTIME_TIME_TYPES[e.timeType] ? e.timeType : 'range';
     var timeRangeVal = e.timeRange || '';
     var hoursVal = e.timeType === 'custom' ? formatHours(e.hours) : '';
     var reasonVal = e.reason || '';
@@ -1484,74 +1523,74 @@
         var label = displayName(emp) + (emp.alias && emp.alias !== emp.name ? ' (' + emp.name + ')' : '') + (emp.role ? ' · ' + emp.role : '');
         return '<option value="' + esc(emp.id) + '"' + (empIdVal === emp.id ? ' selected' : '') + '>' + esc(label) + '</option>';
       }).join('');
-    return '<form class="sched-leave-form" data-leave-form onsubmit="return false">' +
-      '<div class="sched-leave-form-row">' +
-        '<label class="sched-leave-field"><span>직원</span><select data-leave-field="empId" aria-label="연차 직원 선택">' + options + '</select></label>' +
-        '<label class="sched-leave-field"><span>직접 입력 <small>명단에 없을 때</small></span><input type="text" data-leave-field="empName" maxlength="' + MAX_NAME_LEN + '" value="' + esc(empNameVal) + '" placeholder="직원 이름" autocomplete="off"></label>' +
-        '<label class="sched-leave-field sched-leave-field-date"><span>날짜</span><input type="date" data-leave-field="date" min="' + minDate + '" max="' + maxDate + '" value="' + esc(dateVal) + '" aria-label="연차 날짜"></label>' +
+    return '<form class="sched-overtime-form" data-overtime-form onsubmit="return false">' +
+      '<div class="sched-overtime-form-row">' +
+        '<label class="sched-overtime-field"><span>직원</span><select data-overtime-field="empId" aria-label="연장근무 직원 선택">' + options + '</select></label>' +
+        '<label class="sched-overtime-field"><span>직접 입력 <small>명단에 없을 때</small></span><input type="text" data-overtime-field="empName" maxlength="' + MAX_NAME_LEN + '" value="' + esc(empNameVal) + '" placeholder="직원 이름" autocomplete="off"></label>' +
+        '<label class="sched-overtime-field sched-overtime-field-date"><span>날짜</span><input type="date" data-overtime-field="date" min="' + minDate + '" max="' + maxDate + '" value="' + esc(dateVal) + '" aria-label="연장근무 날짜"></label>' +
       '</div>' +
-      '<div class="sched-leave-form-row">' +
-        '<label class="sched-leave-field"><span>시간</span><select data-leave-field="timeType" aria-label="연차 시간 구분">' + leaveTimeOptionsHtml(timeTypeVal) + '</select></label>' +
-        '<label class="sched-leave-field"><span>시간 범위 <small>시간 지정 시</small></span><input type="text" data-leave-field="timeRange" maxlength="' + MAX_TIME_RANGE_LEN + '" value="' + esc(timeRangeVal) + '" placeholder="예: 14:00~16:00" autocomplete="off"></label>' +
-        '<label class="sched-leave-field sched-leave-field-hours"><span>시간수 <small>시간 지정 시</small></span><input type="number" data-leave-field="hours" min="0.5" max="24" step="0.5" value="' + esc(hoursVal) + '" placeholder="예: 2"></label>' +
+      '<div class="sched-overtime-form-row">' +
+        '<label class="sched-overtime-field"><span>시간</span><select data-overtime-field="timeType" aria-label="연장근무 시간 구분">' + overtimeTimeOptionsHtml(timeTypeVal) + '</select></label>' +
+        '<label class="sched-overtime-field sched-overtime-field-range"><span>시간 범위 <small>시간 지정 시 · 예: 18:00~20:00</small></span><input type="text" data-overtime-field="timeRange" maxlength="' + MAX_TIME_RANGE_LEN + '" value="' + esc(timeRangeVal) + '" placeholder="예: 18:00~20:00" autocomplete="off"></label>' +
+        '<label class="sched-overtime-field sched-overtime-field-hours"><span>시간수 <small>시간 직접 입력 · 0.5~12h</small></span><input type="number" data-overtime-field="hours" min="0.5" max="12" step="0.5" value="' + esc(hoursVal) + '" placeholder="예: 2"></label>' +
       '</div>' +
-      '<div class="sched-leave-form-row sched-leave-form-row-reason">' +
-        '<label class="sched-leave-field sched-leave-field-reason"><span>사유 <small>최대 ' + MAX_REASON_LEN + '자 · 관리자만 열람</small></span><input type="text" data-leave-field="reason" maxlength="' + MAX_REASON_LEN + '" value="' + esc(reasonVal) + '" placeholder="예: 병원 진료" autocomplete="off"></label>' +
-        '<button type="button" class="btn btn-sm btn-primary sched-leave-save" data-action="leave-save">' + (editing ? '수정 저장' : '+ 연차 추가') + '</button>' +
-        (editing ? '<button type="button" class="btn btn-sm btn-ghost" data-action="leave-cancel">취소</button>' : '') +
+      '<div class="sched-overtime-form-row sched-overtime-form-row-reason">' +
+        '<label class="sched-overtime-field sched-overtime-field-reason"><span>사유 <small>최대 ' + MAX_REASON_LEN + '자 · 관리자만 열람</small></span><input type="text" data-overtime-field="reason" maxlength="' + MAX_REASON_LEN + '" value="' + esc(reasonVal) + '" placeholder="예: 재고 정리, 마감 후 청소" autocomplete="off"></label>' +
+        '<button type="button" class="btn btn-sm btn-primary sched-overtime-save" data-action="overtime-save">' + (editing ? '수정 저장' : '+ 연장근무 추가') + '</button>' +
+        (editing ? '<button type="button" class="btn btn-sm btn-ghost" data-action="overtime-cancel">취소</button>' : '') +
       '</div>' +
     '</form>';
   }
 
-  function leaveHtml(record, targetDef, monthKey, state, account, todayStr) {
-    if (!canManageScheduleLeave(account, targetDef.id)) return leaveLockedHtml();
-    var list = sortedLeaveRecords(record);
-    var sum = leaveSummary(record);
-    var editingId = state && state.editingLeaveId ? String(state.editingLeaveId) : '';
+  function overtimeHtml(record, targetDef, monthKey, state, account, todayStr) {
+    if (!canManageScheduleOvertime(account, targetDef.id)) return overtimeLockedHtml();
+    var list = sortedOvertimeRecords(record);
+    var sum = overtimeSummary(record);
+    var editingId = state && state.editingOvertimeId ? String(state.editingOvertimeId) : '';
     var editing = null;
     if (editingId) {
-      (record.leaveRecords || []).forEach(function (r) { if (r.id === editingId) editing = r; });
+      (record.overtimeRecords || []).forEach(function (r) { if (r.id === editingId) editing = r; });
       if (!editing) editingId = '';
     }
 
     var rows = '';
     if (!list.length) {
-      rows = '<tr class="sched-leave-empty-row"><td colspan="7" class="sched-leave-empty">등록된 연차 기록이 없습니다. 위 입력칸에서 추가해 주세요.</td></tr>';
+      rows = '<tr class="sched-overtime-empty-row"><td colspan="7" class="sched-overtime-empty">등록된 연장근무 기록이 없습니다. 위 입력칸에서 추가해 주세요.</td></tr>';
     } else {
       list.forEach(function (rec) {
         var wd = WEEK[weekdayOfDate(rec.date)];
-        var tLabel = LEAVE_TIME_TYPES[rec.timeType] ? LEAVE_TIME_TYPES[rec.timeType].label : rec.timeType;
-        var timeDetail = rec.timeType === 'custom' && rec.timeRange ? rec.timeRange : '';
-        rows += '<tr class="sched-leave-row' + (rec.id === editingId ? ' is-editing' : '') + '" data-leave-row="' + esc(rec.id) + '" data-leave-date="' + esc(rec.date) + '">' +
-          '<td class="sched-leave-date"><strong>' + esc(rec.date) + '</strong> <small>(' + esc(wd) + ')</small></td>' +
-          '<td class="sched-leave-emp">' + esc(rec.empName) + '</td>' +
-          '<td class="sched-leave-time">' + esc(tLabel) + (timeDetail ? ' <small>' + esc(timeDetail) + '</small>' : '') + '</td>' +
-          '<td class="sched-leave-hours"><strong>' + esc(formatHours(rec.hours)) + '</strong>h</td>' +
-          '<td class="sched-leave-reason">' + esc(rec.reason || '') + '</td>' +
-          '<td class="sched-leave-meta">' + esc(rec.updatedBy || '-') + (rec.updatedAt ? '<br><small>' + esc(util.formatDateTime(rec.updatedAt)) + '</small>' : '') + '</td>' +
-          '<td class="sched-leave-actions sched-no-print">' +
-            '<button type="button" class="btn btn-sm btn-ghost" data-action="leave-edit" data-leave-id="' + esc(rec.id) + '">수정</button>' +
-            '<button type="button" class="btn btn-sm btn-ghost sched-leave-del" data-action="leave-del" data-leave-id="' + esc(rec.id) + '">삭제</button>' +
+        var tLabel = overtimeTimeLabel(rec);
+        var timeDetail = rec.timeType === 'range' && rec.timeRange ? rec.timeRange : '';
+        rows += '<tr class="sched-overtime-row' + (rec.id === editingId ? ' is-editing' : '') + '" data-overtime-row="' + esc(rec.id) + '" data-overtime-date="' + esc(rec.date) + '">' +
+          '<td class="sched-overtime-date"><strong>' + esc(rec.date) + '</strong> <small>(' + esc(wd) + ')</small></td>' +
+          '<td class="sched-overtime-emp">' + esc(rec.empName) + '</td>' +
+          '<td class="sched-overtime-time">' + esc(tLabel) + (timeDetail ? ' <small>' + esc(timeDetail) + '</small>' : '') + '</td>' +
+          '<td class="sched-overtime-hours"><strong>' + esc(formatHours(rec.hours)) + '</strong>h</td>' +
+          '<td class="sched-overtime-reason">' + esc(rec.reason || '') + '</td>' +
+          '<td class="sched-overtime-meta">' + esc(rec.updatedBy || '-') + (rec.updatedAt ? '<br><small>' + esc(util.formatDateTime(rec.updatedAt)) + '</small>' : '') + '</td>' +
+          '<td class="sched-overtime-actions sched-no-print">' +
+            '<button type="button" class="btn btn-sm btn-ghost" data-action="overtime-edit" data-overtime-id="' + esc(rec.id) + '">수정</button>' +
+            '<button type="button" class="btn btn-sm btn-ghost sched-overtime-del" data-action="overtime-del" data-overtime-id="' + esc(rec.id) + '">삭제</button>' +
           '</td>' +
         '</tr>';
       });
     }
 
-    return '<section class="card sched-leave-card" data-sched-leave>' +
-      '<div class="sched-leave-head">' +
-        '<div class="sched-leave-head-left">' +
-          '<strong class="sched-leave-title">연차 관리</strong>' +
-          '<span class="sched-leave-sub">' + esc(targetDef.name) + ' · 매장·공장 관리자 전용</span>' +
+    return '<section class="card sched-overtime-card" data-sched-overtime>' +
+      '<div class="sched-overtime-head">' +
+        '<div class="sched-overtime-head-left">' +
+          '<strong class="sched-overtime-title">연장근무 관리</strong>' +
+          '<span class="sched-overtime-sub">' + esc(targetDef.name) + ' · 매장·공장 관리자 전용</span>' +
         '</div>' +
-        '<div class="sched-leave-summary" data-leave-summary>총 <strong>' + sum.count + '</strong>건 · 총 <strong>' + esc(formatHours(sum.hours)) + '</strong>시간</div>' +
+        '<div class="sched-overtime-summary" data-overtime-summary>총 <strong>' + sum.count + '</strong>건 · 총 <strong>' + esc(formatHours(sum.hours)) + '</strong>시간</div>' +
       '</div>' +
-      leaveFormHtml(record, monthKey, editing, todayStr) +
-      '<div class="sched-leave-list-head">' +
-        '<span class="sched-leave-list-title">등록된 연차 기록 <small>날짜순</small></span>' +
-        '<button type="button" class="btn btn-sm" data-action="leave-csv">↓ 연차 기록 CSV(엑셀)</button>' +
+      overtimeFormHtml(record, monthKey, editing, todayStr) +
+      '<div class="sched-overtime-list-head">' +
+        '<span class="sched-overtime-list-title">등록된 연장근무 기록 <small>날짜순</small></span>' +
+        '<button type="button" class="btn btn-sm" data-action="overtime-csv">↓ 연장근무 기록 CSV(엑셀)</button>' +
       '</div>' +
-      '<div class="sched-leave-table-wrap">' +
-        '<table class="sched-leave-table" data-leave-table aria-label="' + esc(targetDef.name + ' 연차 기록') + '">' +
+      '<div class="sched-overtime-table-wrap">' +
+        '<table class="sched-overtime-table" data-overtime-table aria-label="' + esc(targetDef.name + ' 연장근무 기록') + '">' +
           '<thead><tr>' +
             '<th scope="col">날짜</th><th scope="col">직원</th><th scope="col">시간</th><th scope="col">시간수</th>' +
             '<th scope="col">사유</th><th scope="col">작성</th><th scope="col" class="sched-no-print">관리</th>' +
@@ -1559,7 +1598,7 @@
           '<tbody>' + rows + '</tbody>' +
         '</table>' +
       '</div>' +
-      '<p class="hint sched-leave-hint">사유와 상세 시간은 관리자만 볼 수 있으며 월간 캘린더·인쇄 화면에는 표시되지 않습니다. 종일 8시간, 오전·오후 반차 4시간, 시간 지정은 입력한 시간수(또는 시작~종료 시간)로 자동 계산됩니다.</p>' +
+      '<p class="hint sched-overtime-hint">사유와 상세 시간은 관리자만 볼 수 있으며 월간 캘린더·인쇄 화면에는 표시되지 않습니다. 시간 지정은 시작~종료 시간(예: 18:00~20:00)으로 자동 계산(자정 넘김 포함)되고, 1시간·1.5시간·2시간·3시간 프리셋 또는 시간 직접 입력(0.5~12시간)을 씁니다.</p>' +
     '</section>';
   }
 
@@ -1567,7 +1606,7 @@
     var items = [
       { tab: 'matrix', label: '매트릭스 입력' },
       { tab: 'calendar', label: '월간 캘린더' },
-      { tab: 'leave', label: '연차 관리' }
+      { tab: 'overtime', label: '연장근무 관리' }
     ];
     return '<div class="tabs sched-tabs sched-no-print" role="tablist" aria-label="스케줄 화면 전환">' +
       items.map(function (it) {
@@ -1592,7 +1631,7 @@
     var kindLabel = targetDef.kind === 'factory' ? '공장' : '매장';
     var todayMonth = String(todayStr || util.todayKST()).slice(0, 7);
     var dis = locked ? ' disabled' : '';
-    var activeTab = TABS.indexOf(state.tab) >= 0 ? state.tab : 'matrix';
+    var activeTab = normalizeTab(state && state.tab) || 'matrix';
     var sdef = normalizeSettings(record.settings);
 
     var submittedBanner = locked
@@ -1641,9 +1680,9 @@
       panel = '<div id="sched-panel-calendar" role="tabpanel" aria-labelledby="sched-tab-calendar">' +
         calendarHtml(record, targetDef, monthKey, state, todayStr) +
       '</div>';
-    } else if (activeTab === 'leave') {
-      panel = '<div id="sched-panel-leave" role="tabpanel" aria-labelledby="sched-tab-leave">' +
-        leaveHtml(record, targetDef, monthKey, state, state.account, todayStr) +
+    } else if (activeTab === 'overtime') {
+      panel = '<div id="sched-panel-overtime" role="tabpanel" aria-labelledby="sched-tab-overtime">' +
+        overtimeHtml(record, targetDef, monthKey, state, state.account, todayStr) +
       '</div>';
     } else {
       panel = '<div id="sched-panel-matrix" role="tabpanel" aria-labelledby="sched-tab-matrix">' +
@@ -1683,11 +1722,11 @@
       view: initialStore ? 'store' : 'hub',
       storeId: initialStore,
       month: isValidMonth(p.month) ? String(p.month) : today.slice(0, 7),
-      tab: TABS.indexOf(p.tab) >= 0 ? String(p.tab) : 'matrix',
+      tab: normalizeTab(p.tab) || 'matrix',
       brush: 'off',
       editingEmpId: '',
       editingDay: 0,
-      editingLeaveId: '',
+      editingOvertimeId: '',
       sampleSeeded: false,
       account: (auth && auth.getAccount) ? auth.getAccount() : null,
       loading: adapter.async === true,
@@ -1823,16 +1862,17 @@
       state.month = nextMonth;
       state.editingEmpId = '';
       state.editingDay = 0;
-      state.editingLeaveId = '';
+      state.editingOvertimeId = '';
       syncHash();
       render();
     }
 
     function setTab(nextTab) {
-      if (TABS.indexOf(nextTab) < 0) return;
-      state.tab = nextTab;
+      var tab = normalizeTab(nextTab);
+      if (!tab) return;
+      state.tab = tab;
       state.editingDay = 0;
-      state.editingLeaveId = '';
+      state.editingOvertimeId = '';
       syncHash();
       render();
     }
@@ -1861,40 +1901,40 @@
       util.toast(day + '일 메모를 지웠습니다.');
     }
 
-    function leaveFieldsFromDom() {
+    function overtimeFieldsFromDom() {
       return {
-        empId: fieldValue('[data-leave-field="empId"]'),
-        empName: fieldValue('[data-leave-field="empName"]'),
-        date: fieldValue('[data-leave-field="date"]'),
-        timeType: fieldValue('[data-leave-field="timeType"]'),
-        timeRange: fieldValue('[data-leave-field="timeRange"]'),
-        hours: fieldValue('[data-leave-field="hours"]'),
-        reason: fieldValue('[data-leave-field="reason"]')
+        empId: fieldValue('[data-overtime-field="empId"]'),
+        empName: fieldValue('[data-overtime-field="empName"]'),
+        date: fieldValue('[data-overtime-field="date"]'),
+        timeType: fieldValue('[data-overtime-field="timeType"]'),
+        timeRange: fieldValue('[data-overtime-field="timeRange"]'),
+        hours: fieldValue('[data-overtime-field="hours"]'),
+        reason: fieldValue('[data-overtime-field="reason"]')
       };
     }
 
-    function doSaveLeave() {
+    function doSaveOvertime() {
       var rec = currentRecord();
       if (!rec) return;
-      if (!canManageScheduleLeave(state.account, state.storeId)) {
-        util.toast('연차 기록은 해당 매장/공장 관리자만 관리할 수 있습니다.', 'error');
+      if (!canManageScheduleOvertime(state.account, state.storeId)) {
+        util.toast('연장근무 기록은 해당 매장/공장 관리자만 관리할 수 있습니다.', 'error');
         return;
       }
-      var input = leaveFieldsFromDom();
-      if (state.editingLeaveId) {
-        var err = updateLeaveRecord(rec, state.editingLeaveId, input, state.month, state.account);
+      var input = overtimeFieldsFromDom();
+      if (state.editingOvertimeId) {
+        var err = updateOvertimeRecord(rec, state.editingOvertimeId, input, state.month, state.account);
         if (err) { util.toast(err, 'error'); return; }
-        state.editingLeaveId = '';
+        state.editingOvertimeId = '';
         saveRecord(rec);
         render();
-        util.toast('연차 기록을 수정했습니다.');
+        util.toast('연장근무 기록을 수정했습니다.');
         return;
       }
-      var res = addLeaveRecord(rec, input, state.month, state.account);
+      var res = addOvertimeRecord(rec, input, state.month, state.account);
       if (!res.ok) { util.toast(res.error, 'error'); return; }
       saveRecord(rec);
       render();
-      util.toast('연차 기록을 추가했습니다.');
+      util.toast('연장근무 기록을 추가했습니다.');
     }
 
     function downloadCsvText(text, filename, toastMsg) {
@@ -1998,35 +2038,35 @@
       if (action === 'day-note-clear') { clearDayNote(); return; }
       if (action === 'day-note-cancel') { state.editingDay = 0; render(); return; }
 
-      if (action === 'leave-save') { doSaveLeave(); return; }
-      if (action === 'leave-cancel') { state.editingLeaveId = ''; render(); return; }
-      if (action === 'leave-edit') {
+      if (action === 'overtime-save') { doSaveOvertime(); return; }
+      if (action === 'overtime-cancel') { state.editingOvertimeId = ''; render(); return; }
+      if (action === 'overtime-edit') {
         if (!rec) return;
-        if (!canManageScheduleLeave(state.account, state.storeId)) { util.toast('연차 기록은 해당 매장/공장 관리자만 관리할 수 있습니다.', 'error'); return; }
-        state.editingLeaveId = String(btn.getAttribute('data-leave-id') || '');
+        if (!canManageScheduleOvertime(state.account, state.storeId)) { util.toast('연장근무 기록은 해당 매장/공장 관리자만 관리할 수 있습니다.', 'error'); return; }
+        state.editingOvertimeId = String(btn.getAttribute('data-overtime-id') || '');
         render();
         return;
       }
-      if (action === 'leave-del') {
+      if (action === 'overtime-del') {
         if (!rec) return;
-        if (!canManageScheduleLeave(state.account, state.storeId)) { util.toast('연차 기록은 해당 매장/공장 관리자만 관리할 수 있습니다.', 'error'); return; }
-        var lid = String(btn.getAttribute('data-leave-id') || '');
-        var lrec = null;
-        (rec.leaveRecords || []).forEach(function (r) { if (r.id === lid) lrec = r; });
-        if (!lrec) return;
-        if (!askConfirm('「' + lrec.empName + ' · ' + lrec.date + '」 연차 기록을 삭제할까요?')) return;
-        removeLeaveRecord(rec, lid);
-        if (state.editingLeaveId === lid) state.editingLeaveId = '';
+        if (!canManageScheduleOvertime(state.account, state.storeId)) { util.toast('연장근무 기록은 해당 매장/공장 관리자만 관리할 수 있습니다.', 'error'); return; }
+        var oid = String(btn.getAttribute('data-overtime-id') || '');
+        var orec = null;
+        (rec.overtimeRecords || []).forEach(function (r) { if (r.id === oid) orec = r; });
+        if (!orec) return;
+        if (!askConfirm('「' + orec.empName + ' · ' + orec.date + '」 연장근무 기록을 삭제할까요?')) return;
+        removeOvertimeRecord(rec, oid);
+        if (state.editingOvertimeId === oid) state.editingOvertimeId = '';
         saveRecord(rec);
         render();
-        util.toast('연차 기록을 삭제했습니다.');
+        util.toast('연장근무 기록을 삭제했습니다.');
         return;
       }
-      if (action === 'leave-csv') {
+      if (action === 'overtime-csv') {
         if (!rec) return;
-        if (!canManageScheduleLeave(state.account, state.storeId)) { util.toast('연차 기록은 해당 매장/공장 관리자만 내려받을 수 있습니다.', 'error'); return; }
-        var targetDefLeave = findTarget(targets, state.storeId) || { id: state.storeId, name: '' };
-        downloadCsvText(buildLeaveCsv(rec, targetDefLeave, state.month), leaveCsvFilename(targetDefLeave, state.month), '연차 기록 CSV 파일을 내려받았습니다');
+        if (!canManageScheduleOvertime(state.account, state.storeId)) { util.toast('연장근무 기록은 해당 매장/공장 관리자만 내려받을 수 있습니다.', 'error'); return; }
+        var targetDefOt = findTarget(targets, state.storeId) || { id: state.storeId, name: '' };
+        downloadCsvText(buildOvertimeCsv(rec, targetDefOt, state.month), overtimeCsvFilename(targetDefOt, state.month), '연장근무 기록 CSV 파일을 내려받았습니다');
         return;
       }
 
@@ -2063,7 +2103,7 @@
         if (state.tab !== 'calendar') {
           state.tab = 'calendar';
           state.editingDay = 0;
-          state.editingLeaveId = '';
+          state.editingOvertimeId = '';
           syncHash();
           render();
         }
@@ -2077,7 +2117,7 @@
         if (state.tab !== 'matrix') {
           state.tab = 'matrix';
           state.editingDay = 0;
-          state.editingLeaveId = '';
+          state.editingOvertimeId = '';
           syncHash();
           render();
         }
@@ -2135,13 +2175,13 @@
       var t = e && e.target ? e.target : null;
       if (!t || !t.matches) return;
       if (e.key === 'Enter') {
-        var isNew = false, isEmp = false, isTargetInput = false, isDayNote = false, isLeaveField = false;
+        var isNew = false, isEmp = false, isTargetInput = false, isDayNote = false, isOvertimeField = false;
         try {
           isNew = t.matches('[data-new-field]');
           isEmp = t.matches('[data-emp-field]');
           isTargetInput = t.matches('[data-target-input]');
           isDayNote = t.matches('[data-day-note-input]');
-          isLeaveField = t.matches('[data-leave-field]');
+          isOvertimeField = t.matches('[data-overtime-field]');
         } catch (err2) { /* ignore */ }
         if (isTargetInput) {
           if (t.blur) t.blur(); /* blur → change 이벤트로 기준 휴무 저장 */
@@ -2152,9 +2192,9 @@
           saveDayNote();
           return;
         }
-        if (isLeaveField) {
+        if (isOvertimeField) {
           if (e.preventDefault) e.preventDefault();
-          doSaveLeave();
+          doSaveOvertime();
           return;
         }
         if (isNew) {
@@ -2172,7 +2212,7 @@
         try { isEmpField = t.matches('[data-emp-field]'); } catch (err3) { isEmpField = false; }
         if (state.editingEmpId && isEmpField) { state.editingEmpId = ''; render(); return; }
         if (state.editingDay) { state.editingDay = 0; render(); return; }
-        if (state.editingLeaveId) { state.editingLeaveId = ''; render(); return; }
+        if (state.editingOvertimeId) { state.editingOvertimeId = ''; render(); return; }
       }
     }
 
@@ -2225,13 +2265,17 @@
       TARGET_MIN: TARGET_MIN,
       TARGET_MAX: TARGET_MAX,
       TABS: TABS,
+      TAB_ALIASES: TAB_ALIASES,
+      normalizeTab: normalizeTab,
       MARKS: MARKS,
       WORK_CODES: WORK_CODES,
       OFF_CODES: OFF_CODES,
       MARK_CODES: MARK_CODES,
       CYCLE_ORDER: CYCLE_ORDER,
-      LEAVE_TIME_TYPES: LEAVE_TIME_TYPES,
-      LEAVE_TIME_CODES: LEAVE_TIME_CODES,
+      OVERTIME_TIME_TYPES: OVERTIME_TIME_TYPES,
+      OVERTIME_TIME_CODES: OVERTIME_TIME_CODES,
+      OVERTIME_MIN_HOURS: OVERTIME_MIN_HOURS,
+      OVERTIME_MAX_HOURS: OVERTIME_MAX_HOURS,
       SEED_ROSTERS: SEED_ROSTERS,
       SAMPLE_SCHEDULE: SAMPLE_SCHEDULE,
       SEED_SAMPLE_TARGET: SEED_SAMPLE_TARGET,
@@ -2248,11 +2292,11 @@
       findTarget: findTarget,
       accountLabel: accountLabel,
       submittedByLabel: submittedByLabel,
-      canManageScheduleLeave: canManageScheduleLeave,
+      canManageScheduleOvertime: canManageScheduleOvertime,
       emptyData: emptyData,
       normalizeSettings: normalizeSettings,
       seedEmployees: seedEmployees,
-      normalizeLeaveRecord: normalizeLeaveRecord,
+      normalizeOvertimeRecord: normalizeOvertimeRecord,
       normalizeRecord: normalizeRecord,
       normalizeData: normalizeData,
       seedSampleSchedule: seedSampleSchedule,
@@ -2268,16 +2312,16 @@
       setSetting: setSetting,
       setDayNote: setDayNote,
       setMonthMemo: setMonthMemo,
-      newLeaveId: newLeaveId,
+      newOvertimeId: newOvertimeId,
       parseTimeRangeHours: parseTimeRangeHours,
-      resolveLeaveHours: resolveLeaveHours,
-      leaveTimeLabel: leaveTimeLabel,
-      buildLeaveFields: buildLeaveFields,
-      addLeaveRecord: addLeaveRecord,
-      updateLeaveRecord: updateLeaveRecord,
-      removeLeaveRecord: removeLeaveRecord,
-      sortedLeaveRecords: sortedLeaveRecords,
-      leaveSummary: leaveSummary,
+      resolveOvertimeHours: resolveOvertimeHours,
+      overtimeTimeLabel: overtimeTimeLabel,
+      buildOvertimeFields: buildOvertimeFields,
+      addOvertimeRecord: addOvertimeRecord,
+      updateOvertimeRecord: updateOvertimeRecord,
+      removeOvertimeRecord: removeOvertimeRecord,
+      sortedOvertimeRecords: sortedOvertimeRecords,
+      overtimeSummary: overtimeSummary,
       computeRowSummary: computeRowSummary,
       dayOffBreakdown: dayOffBreakdown,
       dayShiftCounts: dayShiftCounts,
@@ -2294,9 +2338,9 @@
       statusInfo: statusInfo,
       csvCell: csvCell,
       csvFilename: csvFilename,
-      leaveCsvFilename: leaveCsvFilename,
+      overtimeCsvFilename: overtimeCsvFilename,
       buildCsv: buildCsv,
-      buildLeaveCsv: buildLeaveCsv,
+      buildOvertimeCsv: buildOvertimeCsv,
       createLocalAdapter: createLocalAdapter,
       createFirebaseAdapter: createFirebaseAdapter,
       createAdapter: createAdapter,
@@ -2310,9 +2354,9 @@
       employeeCellHtml: employeeCellHtml,
       tableHtml: tableHtml,
       calendarHtml: calendarHtml,
-      leaveLockedHtml: leaveLockedHtml,
-      leaveFormHtml: leaveFormHtml,
-      leaveHtml: leaveHtml,
+      overtimeLockedHtml: overtimeLockedHtml,
+      overtimeFormHtml: overtimeFormHtml,
+      overtimeHtml: overtimeHtml,
       tabsHtml: tabsHtml,
       settingsHtml: settingsHtml,
       storeHtml: storeHtml

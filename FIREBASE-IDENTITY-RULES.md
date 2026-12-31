@@ -172,6 +172,6 @@ Firebase 콘솔 → Realtime Database → 규칙에서 **전체를 교체하여 
 - 기존 `main`의 `view-schedule`은 "연결된 스케줄 데이터가 없습니다." 안내만 있는 빈 화면이었고, schedule 관련 DB 경로·규칙은 없습니다.
 - 2026-12-31 읽기 전용 GET 기준 `hareharePortal/shared/schedules`(및 `schedule`·`scheduleData`·`scheduleStore`)는 모두 **HTTP 401 Permission denied** 였습니다.
 - 따라서 v2 스케줄은 **운영 DB에 쓰지 않고** 브라우저 `localStorage('hare-ws-schedule-v2')`에만 자동 저장하며(`미리보기 · 이 기기 저장` 배지), 저장 어댑터(`createLocalAdapter` / 미사용 `createFirebaseAdapter`)를 분리해 두었습니다.
-- 향후 이관 경로: `hareharePortal/shared/schedules/{YYYY-MM}/{storeId}` = 월별 점포 레코드 `{ target, settings, employees[], cells{}, dayNotes{}, monthMemo, leaveRecords[], status, submittedAt, submittedBy, updatedAt }`.
-- **연차 기록(`leaveRecords`: 시간·사유 포함)은 매장·공장 관리자·최고관리자만 읽기/쓰기** 하도록 분리 규칙이 필요합니다. RTDB는 상위 `.read`를 하위에서 막을 수 없으므로 이관 시 `leaveRecords`를 공개 스케줄 노드가 아닌 `hareharePortal/shared/scheduleLeaves/{YYYY-MM}/{storeId}`(관리자·최고관리자 전용 read/write)로 저장하는 것을 권장합니다.
-- 이 경로를 열려면 Firebase 콘솔에서 위 규칙에 `schedules`·`scheduleLeaves` 블록을 추가해야 합니다(초안은 `README-SKELETON.md` 10-3 참고). 이번 작업에서는 규칙·운영 DB 변경 없음.
+- 향후 이관 경로: `hareharePortal/shared/schedules/{YYYY-MM}/{storeId}` = 월별 점포 레코드 `{ target, settings, employees[], cells{}, dayNotes{}, monthMemo, overtimeRecords[], status, submittedAt, submittedBy, updatedAt }` (2026-12-31 `연차 관리` → `연장근무 관리` 교체로 `overtimeRecords` 필드 사용, 예전 `leaveRecords`는 무시).
+- **연장근무 기록(`overtimeRecords`: 시간·사유 포함)은 매장·공장 관리자·최고관리자만 읽기/쓰기** 하도록 분리 규칙이 필요합니다. RTDB는 상위 `.read`를 하위에서 막을 수 없으므로 이관 시 `overtimeRecords`를 공개 스케줄 노드가 아닌 `hareharePortal/shared/scheduleOvertime/{YYYY-MM}/{storeId}`(관리자·최고관리자 전용 read/write)로 저장하는 것을 권장합니다.
+- 이 경로를 열려면 Firebase 콘솔에서 위 규칙에 `schedules`·`scheduleOvertime` 블록을 추가해야 합니다(초안은 `README-SKELETON.md` 10-3 참고). 이번 작업에서는 규칙·운영 DB 변경 없음.
