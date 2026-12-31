@@ -14,11 +14,15 @@
  *    새 공장/파트를 추가하면 category가 '공장명(파트명)'으로 만들어지고,
  *    생산일지 화면이 이 마스터의 추가 분류를 분류 그리드에 병합해 보여 줍니다(운영 DB 원본은 건드리지 않음).
  *
- *  · 저장: 운영 DB에 sites 경로 규칙이 아직 없으므로(읽기 401) 브라우저
- *          localStorage('hare-ws-sites-v2') 미리보기 저장만 사용합니다. 운영 DB 쓰기 0건.
+ *  · 저장: WS.store.db(Firebase Realtime Database)가 연결된 정식 환경에서는
+ *          hareharePortal/shared/sites 를 실시간 onValue 로 구독하고, 최고관리자(hare01)가
+ *          추가·수정·숨김 저장할 때만 Firebase DB에 기록합니다.
+ *          DB가 비어 있으면(null) 메모리 기본값(매장 6 + 공장 4 · 실제 19개 분류 매핑)을 그대로
+ *          표시하고 자동으로 DB에 write하지 않습니다(최고관리자가 처음 저장할 때 기록).
+ *          단위 테스트·오프라인(WS.store.db 없음)에서는 기존 localStorage('hare-ws-sites-v2')
+ *          미리보기 저장으로 그대로 동작합니다.
  *  · 권한: 매장·공장·파트 추가/이름 수정/숨김은 최고관리자(hare01 = account.isRoot === true) 전용.
- *  · 향후 Firebase 이관 시 단일 경로 hareharePortal/shared/sites (최고관리자 전용 쓰기)로 그대로 옮깁니다.
- *          (`createFirebaseAdapter()`는 이관용 자리만 잡아 둔 미사용 어댑터입니다.)
+ *          Firebase 보안 규칙도 최고관리자 UID(auth.uid === '2gGRDUrXlyNwMpw1xpLA3iH35Fd2')만 쓰기를 허용합니다.
  */
 (function () {
   'use strict';
@@ -29,6 +33,8 @@
   var STORAGE_KEY = 'hare-ws-sites-v2';
   var FUTURE_BASE_PATH = (cfg.paths && cfg.paths.sites) || 'hareharePortal/shared/sites';
   var PREVIEW_LABEL = '미리보기 · 이 기기 저장';
+  var REALTIME_LABEL = '실시간 동기화';
+  var fbMaster = null;
   var MAX_NAME_LEN = 30;
   var MAX_PART_NAME_LEN = 40;
   var MAX_PARTS_PER_FACTORY = 24;
@@ -42,6 +48,12 @@
 
   function isObject(v) {
     return !!(v && typeof v === 'object' && !Array.isArray(v));
+  }
+
+  /* 정식 Firebase 환경(WS.store.db 연결) 여부 — 단위 테스트/오프라인에서는 false */
+  function firebaseAvailable() {
+    var st = WS.store;
+    return !!(st && st.db && typeof st.ref === 'function' && typeof st.set === 'function' && typeof st.onValue === 'function');
   }
 
   function clone(v) {
@@ -148,9 +160,10 @@
     return out;
   }
 
-  /* ---------- 저장 (localStorage 미리보기) ---------- */
+  /* ---------- 저장 (Firebase 실시간 ↔ localStorage 미리보기) ---------- */
 
   function loadMaster() {
+    if (firebaseAvailable()) return fbMaster ? normalizeMaster(fbMaster) : defaultMaster();
     var raw = null;
     try { raw = localStorage.getItem(STORAGE_KEY); } catch (e) { raw = null; }
     if (!raw) return defaultMaster();
@@ -160,12 +173,31 @@
   function saveMaster(master) {
     var norm = normalizeMaster(master);
     norm.updatedAt = new Date().toISOString();
+    if (firebaseAvailable()) {
+      /* 최고관리자 저장 시에만 호출됩니다(규칙이 최고관리자 UID 외 쓰기를 차단). */
+      fbMaster = norm;
+      try {
+        return WS.store.set(FUTURE_BASE_PATH, norm);
+      } catch (e) {
+        return Promise.reject(e);
+      }
+    }
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(norm));
       return true;
     } catch (e) {
       return false;
     }
+  }
+
+  /* Firebase 실시간 구독 — DB가 비어 있으면(null) 기본값을 유지하고 DB에 자동 write하지 않습니다. */
+  function subscribeMaster(cb, errCb) {
+    if (!firebaseAvailable()) return function () {};
+    return WS.store.onValue(FUTURE_BASE_PATH, function (raw) {
+      if (raw && typeof raw === 'object') fbMaster = normalizeMaster(raw);
+      else fbMaster = null;
+      if (cb) cb(fbMaster ? normalizeMaster(fbMaster) : defaultMaster(), { exists: !!raw });
+    }, errCb);
   }
 
   function getMaster() {
@@ -389,12 +421,12 @@
     return out;
   }
 
-  /* 향후 Firebase 이관용 어댑터 — 현재는 호출하지 않습니다(운영 DB 쓰기 0건). */
+  /* Firebase 실시간 어댑터 — 경로 hareharePortal/shared/sites (공개 읽기 / 최고관리자 쓰기) */
   function createFirebaseAdapter() {
     return {
       id: 'firebase',
       async: true,
-      label: 'Firebase 공유 저장',
+      label: REALTIME_LABEL,
       basePath: FUTURE_BASE_PATH,
       subscribe: function (cb, errCb) {
         var store = WS.store;
@@ -402,12 +434,16 @@
           if (errCb) errCb(new Error('Firebase 저장소를 사용할 수 없습니다.'));
           return function () {};
         }
-        return store.onValue(FUTURE_BASE_PATH, function (raw) { cb(normalizeMaster(raw)); }, errCb);
+        return store.onValue(FUTURE_BASE_PATH, function (raw) {
+          fbMaster = (raw && typeof raw === 'object') ? normalizeMaster(raw) : null;
+          cb(fbMaster ? normalizeMaster(fbMaster) : defaultMaster());
+        }, errCb);
       },
       saveMaster: function (master) {
         var store = WS.store;
         if (!store || !store.set) return false;
-        return store.set(FUTURE_BASE_PATH, normalizeMaster(master));
+        fbMaster = normalizeMaster(master);
+        return store.set(FUTURE_BASE_PATH, fbMaster);
       }
     };
   }
@@ -416,6 +452,7 @@
     STORAGE_KEY: STORAGE_KEY,
     FUTURE_BASE_PATH: FUTURE_BASE_PATH,
     PREVIEW_LABEL: PREVIEW_LABEL,
+    REALTIME_LABEL: REALTIME_LABEL,
     MAX_NAME_LEN: MAX_NAME_LEN,
     MAX_PART_NAME_LEN: MAX_PART_NAME_LEN,
     MAX_PARTS_PER_FACTORY: MAX_PARTS_PER_FACTORY,
@@ -424,6 +461,8 @@
     defaultFactories: defaultFactories,
     defaultMaster: defaultMaster,
     normalizeMaster: normalizeMaster,
+    firebaseAvailable: firebaseAvailable,
+    subscribeMaster: subscribeMaster,
     loadMaster: loadMaster,
     saveMaster: saveMaster,
     getMaster: getMaster,

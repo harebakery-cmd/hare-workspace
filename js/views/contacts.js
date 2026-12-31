@@ -18,15 +18,14 @@
  *
  *  · 점포 목록은 js/sites.js 마스터에서 읽으므로 최고관리자가 매장을 추가하면
  *    이 화면의 점포 탭에도 자동으로 나타납니다.
- *  · 저장: 운영 DB에 storeContacts 경로 규칙이 아직 없으므로(읽기 401)
- *    브라우저 localStorage('hare-ws-contacts-v2') 미리보기 저장만 사용합니다. 운영 DB 쓰기 0건.
- *  · 권한: 조회 · 검색 · 전화/문자/복사는 누구나(미리보기 열람 포함),
- *    사업자/통장 수정 · 서류 추가/수정/삭제 · 담당자 추가/수정/삭제 · CSV 내보내기는
+ *  · 저장: WS.store.db(Firebase Realtime Database)가 연결된 정식 환경에서는
+ *    hareharePortal/shared/storeContacts/{storeId} 를 실시간 구독·저장합니다.
+ *    DB가 비어 있으면 '(예시)' 샘플을 절대 자동 시딩·저장하지 않고 깨끗한 빈 상태를 보여 줍니다.
+ *    비로그인·비승인(401/permission_denied)이면 가짜 데이터 없이
+ *    `🔒 직원 연락처 및 서류는 승인된 직원만 열람할 수 있습니다. (로그인 필요)` 안내만 표시합니다.
+ *    단위 테스트·오프라인(WS.store.db 없음)에서는 기존 localStorage('hare-ws-contacts-v2') 미리보기 저장으로 동작합니다.
+ *  · 권한: 활성 직원은 조회·검색·전화/문자/복사, 사업자/통장 수정 · 서류 · 담당자 추가/수정/삭제 · CSV 내보내기는
  *    최고관리자(isRoot) 또는 관리자(role ∈ super/admin/manager/store_manager)만 가능합니다.
- *  · 개인정보: 첫 진입 샘플은 실제 정보가 아닌 '(예시)' 가상 값으로만 채우고,
- *    기존 localStorage 값이 있으면 절대 덮어쓰지 않습니다.
- *  · 향후 Firebase 이관 시 경로: hareharePortal/shared/storeContacts/{storeId}
- *    (읽기: 승인된 활성 직원 이상 / 쓰기: 해당 매장 관리자·최고관리자만 — README-SKELETON.md 10-4 규칙 초안)
  */
 (function () {
   'use strict';
@@ -43,7 +42,12 @@
   var CORRUPT_BACKUP_KEY = 'hare-ws-contacts-v2-backup';
   var FUTURE_BASE_PATH = (cfg.paths && cfg.paths.storeContacts) || 'hareharePortal/shared/storeContacts';
   var PREVIEW_LABEL = '미리보기 · 이 기기 저장';
+  var REALTIME_LABEL = '실시간 동기화';
+  var LOGIN_LABEL = '로그인 필요';
+  var LOGIN_REQUIRED_MESSAGE = '🔒 직원 연락처 및 서류는 승인된 직원만 열람할 수 있습니다. (로그인 필요)';
+  var EMPTY_GUIDE = '+ 등록 버튼으로 첫 담당자·사업자·통장·서류를 등록하세요';
   var SENSITIVE_NOTICE = '사업자등록번호 · 계좌번호 · 개인 연락처가 들어 있는 화면입니다. 화면 공유와 캡처에 주의해 주세요. 이 미리보기의 저장값은 이 기기에만 남고 다른 사람에게 전송되지 않습니다.';
+  var SENSITIVE_NOTICE_REALTIME = '사업자등록번호 · 계좌번호 · 개인 연락처가 들어 있는 화면입니다. 화면 공유와 캡처에 주의해 주세요. 승인된 직원만 로그인 후 열람할 수 있으며 Firebase에 실시간으로 저장됩니다.';
   var LOCK_TEXT = '🔒 등록·수정은 관리자만 가능';
   var LOCK_MESSAGE = '사업자 · 통장 정보와 서류 · 담당자 수정은 관리자(최고관리자 · 관리자 · 매니저 · 매장 관리자)만 할 수 있습니다.';
   var REGISTER_LABEL = '+ 등록';
@@ -91,6 +95,33 @@
 
   function cut(value, max) {
     return trimStr(value).slice(0, max);
+  }
+
+  /* Firebase 실시간 환경(WS.store.db 연결) 여부 — 단위 테스트/오프라인에서는 false */
+  function firebaseAvailable() {
+    var st = WS.store;
+    return !!(st && st.db && typeof st.ref === 'function' && typeof st.set === 'function' && typeof st.onValue === 'function');
+  }
+
+  function isPermissionDenied(err) {
+    if (!err) return false;
+    var code = String(err.code || '');
+    if (code === 'PERMISSION_DENIED' || code === 'permission_denied') return true;
+    return /permission_denied|permission denied/i.test(String(err.message || ''));
+  }
+
+  function accountKeyOf(account) {
+    if (!account) return '';
+    return [account.uid || '', account.id || '', account.role || '', account.active === true ? '1' : '0', account.isRoot === true ? '1' : '0'].join('|');
+  }
+
+  /* Firebase는 배열을 키가 숫자인 객체로 돌려줄 때가 있어 안전하게 배열로 변환 */
+  function toArray(value) {
+    if (Array.isArray(value)) return value;
+    if (isObject(value)) {
+      return Object.keys(value).sort(function (a, b) { return Number(a) - Number(b); }).map(function (k) { return value[k]; });
+    }
+    return [];
   }
 
   function nowIso() {
@@ -343,13 +374,13 @@
     var r = isObject(raw) ? raw : {};
     var docs = [];
     var docIds = {};
-    (Array.isArray(r.docs) ? r.docs : []).forEach(function (d, i) {
+    toArray(r.docs).forEach(function (d, i) {
       var nd = normalizeDoc(d, i, docIds);
       if (nd && docs.length < MAX_DOCS) docs.push(nd);
     });
     var staff = [];
     var staffIds = {};
-    (Array.isArray(r.staff) ? r.staff : []).forEach(function (s, i) {
+    toArray(r.staff).forEach(function (s, i) {
       var ns = normalizeStaff(s, i, staffIds);
       if (ns && staff.length < MAX_STAFF) staff.push(ns);
     });
@@ -580,6 +611,20 @@
     return normalizeData(parsed);
   }
 
+  /* 실시간 모드 빈 점포 판정 — 담당자·서류·사업자·통장·메모가 모두 비어 있는지 */
+  function entryIsBlank(entry) {
+    if (!entry) return true;
+    if ((entry.staff || []).length || (entry.docs || []).length) return false;
+    if (entry.sample === true) return false;
+    var b = entry.biz || {};
+    var bizVals = [b.name, b.owner, b.bizNo, b.openDate, b.bizType, b.address, b.phone, b.fax, b.email, b.memo];
+    for (var i = 0; i < bizVals.length; i++) if (trimStr(bizVals[i])) return false;
+    var k = entry.bank || {};
+    var bankVals = [k.bank, k.account, k.holder, k.memo];
+    for (var j = 0; j < bankVals.length; j++) if (trimStr(bankVals[j])) return false;
+    return true;
+  }
+
   function createLocalAdapter() {
     return {
       id: 'local',
@@ -590,15 +635,40 @@
     };
   }
 
-  /* 향후 Firebase 이관용 자리 — 현재는 호출하지 않습니다(운영 DB 쓰기 0건). */
+  /* Firebase 실시간 어댑터 — hareharePortal/shared/storeContacts/{storeId}
+   * (읽기: 승인된 활성 직원 이상 / 쓰기: 최고관리자·관리자 계열만) */
   function createFirebaseAdapter() {
     return {
       id: 'firebase',
       async: true,
-      label: 'Firebase 공유 저장',
+      label: REALTIME_LABEL,
       basePath: FUTURE_BASE_PATH,
       pathFor: function (storeId) {
         return FUTURE_BASE_PATH + '/' + String(storeId || '');
+      },
+      subscribe: function (cb, errCb) {
+        var st = WS.store;
+        if (!st || typeof st.onValue !== 'function') {
+          if (errCb) errCb(new Error('Firebase 저장소를 사용할 수 없습니다.'));
+          return function () {};
+        }
+        return st.onValue(FUTURE_BASE_PATH, function (raw) {
+          var data = isObject(raw) ? normalizeData({ stores: raw }) : emptyData();
+          data.sample = false;
+          cb(data);
+        }, errCb);
+      },
+      save: function (data, storeId) {
+        var st = WS.store;
+        if (!st || typeof st.set !== 'function') return false;
+        if (!storeId) return false;
+        var entry = normalizeEntry(getEntry(data, storeId));
+        var payload = { biz: entry.biz, bank: entry.bank, docs: entry.docs, staff: entry.staff };
+        try {
+          return st.set(FUTURE_BASE_PATH + '/' + storeId, payload);
+        } catch (e) {
+          return Promise.reject(e);
+        }
       }
     };
   }
@@ -1399,15 +1469,20 @@
   /* ---------- 14) 뷰 (mount) ---------- */
 
   function mount(container, item, params) {
-    var adapter = createLocalAdapter();
+    var useFb = firebaseAvailable(); /* 정식 환경: Firebase 실시간 동기화 / 테스트·오프라인: localStorage 미리보기 */
+    var adapter = useFb ? createFirebaseAdapter() : createLocalAdapter();
     var p = params || {};
     var stores = storeList();
     var initialStore = p.store ? String(p.store) : (stores.length ? stores[0].id : '');
     if (!findStore(stores, initialStore)) initialStore = stores.length ? stores[0].id : '';
-    var data = adapter.load();
+    var data = useFb ? emptyData() : adapter.load();
     var state = {
       storeId: initialStore,
       q: p.q ? String(p.q) : '',
+      firebase: useFb,
+      loading: useFb,
+      locked: false,
+      live: false,
       account: (WS.auth && WS.auth.getAccount) ? WS.auth.getAccount() : null,
       actionStaffId: '',
       regOpen: false,
@@ -1420,6 +1495,9 @@
       staffView: STAFF_VIEW_GROUP,
       error: ''
     };
+    var offAdapter = null;
+    var loaded = !useFb;
+    var authKey = accountKeyOf(state.account);
 
     function refreshStores() {
       stores = storeList();
@@ -1454,6 +1532,8 @@
     }
 
     function headHtml() {
+      var badgeCls = 'badge ' + ((state.locked || !state.account || !useFb) ? 'badge-muted' : 'badge-ok');
+      var badgeText = !useFb ? PREVIEW_LABEL : ((state.locked || !state.account) ? LOGIN_LABEL : REALTIME_LABEL);
       return '' +
         '<div class="page-head contacts-head">' +
           '<div>' +
@@ -1462,15 +1542,38 @@
             '<p>점포 · 사무실 ' + stores.length + '곳의 담당자 연락처를 맨 위에 두고, 사업자 · 통장 정보와 서류를 한 화면에서 확인합니다. 담당자를 누르면 전화 · 문자 · 번호 복사를 바로 할 수 있습니다.</p>' +
           '</div>' +
           '<div class="page-actions contacts-head-actions">' +
-            '<span class="badge badge-muted">' + esc(PREVIEW_LABEL) + '</span>' +
+            '<span class="' + badgeCls + '">' + esc(badgeText) + '</span>' +
             '<span class="badge badge-warn">민감 정보</span>' +
-            (canManage()
+            ((canManage() && !state.locked)
               ? '<span class="badge badge-accent">관리자 편집 가능</span>' +
                 '<button type="button" class="btn btn-primary contacts-register-btn" data-action="register-open" aria-haspopup="dialog">' + esc(REGISTER_LABEL) + '</button>'
               : '') +
           '</div>' +
         '</div>' +
-        '<p class="contacts-notice" role="note"><strong>민감 정보 안내</strong> ' + esc(SENSITIVE_NOTICE) + '</p>';
+        '<p class="contacts-notice" role="note"><strong>민감 정보 안내</strong> ' + esc(useFb ? SENSITIVE_NOTICE_REALTIME : SENSITIVE_NOTICE) + '</p>';
+    }
+
+    function lockedHtml() {
+      var detail = state.account
+        ? '로그인은 되어 있지만 승인된 직원 권한이 없어 연락처를 불러오지 못했습니다. 관리자 승인 후 다시 확인해 주세요.'
+        : '승인된 직원이 로그인하면 담당자 연락처와 사업자 · 통장 · 서류를 확인할 수 있습니다.';
+      return '<section class="card empty contacts-locked" data-contacts-locked role="note">' +
+        '<p class="contacts-locked-title"><strong>' + esc(LOGIN_REQUIRED_MESSAGE) + '</strong></p>' +
+        '<p class="hint">' + esc(detail) + '</p>' +
+        (state.error ? '<p class="hint">' + esc(state.error) + '</p>' : '') +
+        (state.account ? '' : '<button type="button" class="btn btn-primary" data-action="contacts-login">로그인</button>') +
+      '</section>';
+    }
+
+    function emptyStoreHtml(store) {
+      var manage = canManage();
+      return '<section class="card contacts-empty-state" data-contacts-empty="' + esc(store.id) + '">' +
+        '<h3>' + esc(store.name) + ' · 아직 등록된 정보가 없습니다</h3>' +
+        '<p class="contacts-empty">이 점포에는 아직 담당자 · 사업자 · 통장 · 서류 정보가 등록되지 않았습니다.</p>' +
+        (manage
+          ? '<p class="contacts-empty-guide">' + esc(EMPTY_GUIDE) + '</p>'
+          : '<p class="hint">관리자가 등록하면 이 화면에 실시간으로 표시됩니다.</p>') +
+      '</section>';
     }
 
     function toolbarHtml() {
@@ -1493,7 +1596,9 @@
       }
       if (state.q) return searchResultsHtml(stores, state.q, state.account, data, stores);
       var store = currentStore();
-      return storePanelHtml(store, currentEntry(), state.account, state.staffView);
+      var entry = currentEntry();
+      if (useFb && entryIsBlank(entry)) return emptyStoreHtml(store);
+      return storePanelHtml(store, entry, state.account, state.staffView);
     }
 
     function modalsHtml() {
@@ -1522,6 +1627,14 @@
 
     function render() {
       refreshStores();
+      if (useFb && (state.locked || state.loading)) {
+        container.innerHTML = '' +
+          '<div class="contacts-page" data-contacts-root>' +
+            headHtml() +
+            (state.locked ? lockedHtml() : '<div class="loading-state">불러오는 중…</div>') +
+          '</div>';
+        return;
+      }
       container.innerHTML = '' +
         '<div class="contacts-page" data-contacts-root>' +
           headHtml() +
@@ -1645,8 +1758,25 @@
       return normalizeGroup(sel);
     }
 
+    function saveErrorMessage(err) {
+      if (isPermissionDenied(err)) return '저장 권한이 없습니다. 관리자만 등록·수정할 수 있습니다.';
+      return '저장하지 못했습니다. ' + (err && err.message ? err.message : '연결 상태를 확인해 주세요.');
+    }
+
+    /* 로컬 어댑터는 localStorage 동기 저장, 실시간 어댑터는 해당 점포 문서(storeContacts/{storeId})만 DB에 저장 */
+    function persist(storeId) {
+      var res;
+      try { res = adapter.save(data, storeId || state.storeId); }
+      catch (e) { res = Promise.reject(e); }
+      if (res && typeof res.then === 'function') {
+        res.catch(function (err) { util.toast(saveErrorMessage(err), 'error'); });
+      } else if (res === false) {
+        util.toast('저장하지 못했습니다.', 'error');
+      }
+    }
+
     function finishRegister(store, message) {
-      adapter.save(data);
+      persist(store.id);
       state.storeId = store.id;
       state.q = '';
       closeModals();
@@ -1763,6 +1893,11 @@
       if (!btn) return;
       var action = btn.getAttribute('data-action') || '';
 
+      if (action === 'contacts-login') {
+        if (WS.auth && typeof WS.auth.openDialog === 'function') WS.auth.openDialog('login');
+        return;
+      }
+
       if (action === 'store-select') {
         var sid = btn.getAttribute('data-store-id') || btn.getAttribute('data-contacts-store') || '';
         if (sid && findStore(stores, sid)) {
@@ -1839,7 +1974,7 @@
         if (!ask) return;
         var delDoc = removeDoc(data, state.storeId, docId, state.account);
         if (!delDoc.ok) { util.toast(delDoc.error, 'error'); return; }
-        adapter.save(data);
+        persist(state.storeId);
         render();
         util.toast('서류를 삭제했습니다.');
         return;
@@ -1864,7 +1999,7 @@
         var delStaff = removeStaff(data, state.storeId, staffId, state.account);
         if (!delStaff.ok) { util.toast(delStaff.error, 'error'); return; }
         state.actionStaffId = '';
-        adapter.save(data);
+        persist(state.storeId);
         render();
         util.toast('담당자를 삭제했습니다.');
         return;
@@ -1941,8 +2076,68 @@
       render();
     }
 
+    function teardownAdapter() {
+      if (offAdapter) { try { offAdapter(); } catch (e) { /* ignore */ } offAdapter = null; }
+    }
+
+    function onFbData(nextData) {
+      data = nextData || emptyData();
+      data.sample = false;
+      loaded = true;
+      state.loading = false;
+      state.locked = false;
+      state.live = true;
+      state.error = '';
+      if (state.regOpen) return; /* 입력 중 보호 */
+      render();
+    }
+
+    function onFbError(err) {
+      loaded = false;
+      state.loading = false;
+      state.live = false;
+      state.locked = true;
+      if (isPermissionDenied(err) || !state.account) {
+        state.error = '';
+      } else {
+        state.error = '직원 연락처를 불러오지 못했습니다. ' + (err && err.message ? err.message : '연결 상태를 확인해 주세요.');
+      }
+      data = emptyData();
+      render();
+    }
+
+    function setupAdapter() {
+      teardownAdapter();
+      if (!useFb) return;
+      if (!state.account) {
+        loaded = false;
+        state.loading = false;
+        state.locked = true;
+        state.live = false;
+        state.error = '';
+        data = emptyData();
+        render();
+        return;
+      }
+      state.loading = true;
+      state.locked = false;
+      state.error = '';
+      render();
+      offAdapter = adapter.subscribe(onFbData, onFbError);
+    }
+
     var offAuth = (WS.auth && WS.auth.subscribe) ? WS.auth.subscribe(function (account) {
       state.account = account || null;
+      if (useFb) {
+        var key = accountKeyOf(state.account);
+        if (key === authKey) {
+          if (loaded && !state.locked && !state.regOpen) render();
+          return;
+        }
+        authKey = key;
+        setupAdapter();
+        return;
+      }
       if (state.regOpen) return; /* 입력 중 보호 — 저장 핸들러가 권한을 다시 검사합니다. */
       render();
     }) : function () {};
@@ -1952,9 +2147,11 @@
     container.addEventListener('change', handleChange);
     container.addEventListener('keydown', handleKeydown);
     try { if (typeof document !== 'undefined' && document && document.addEventListener) document.addEventListener('keydown', handleDocumentKeydown); } catch (e0) { /* ignore */ }
-    render();
+    if (useFb) setupAdapter();
+    else render();
 
     return function cleanup() {
+      try { if (offAdapter) offAdapter(); } catch (e) { /* ignore */ }
       try { if (offAuth) offAuth(); } catch (e) { /* ignore */ }
       try { if (typeof document !== 'undefined' && document && document.removeEventListener) document.removeEventListener('keydown', handleDocumentKeydown); } catch (e0) { /* ignore */ }
       container.removeEventListener('click', handleClick);
@@ -1972,7 +2169,17 @@
       STORAGE_KEY: STORAGE_KEY,
       FUTURE_BASE_PATH: FUTURE_BASE_PATH,
       PREVIEW_LABEL: PREVIEW_LABEL,
+      REALTIME_LABEL: REALTIME_LABEL,
+      LOGIN_LABEL: LOGIN_LABEL,
+      LOGIN_REQUIRED_MESSAGE: LOGIN_REQUIRED_MESSAGE,
+      EMPTY_GUIDE: EMPTY_GUIDE,
       SENSITIVE_NOTICE: SENSITIVE_NOTICE,
+      SENSITIVE_NOTICE_REALTIME: SENSITIVE_NOTICE_REALTIME,
+      firebaseAvailable: firebaseAvailable,
+      isPermissionDenied: isPermissionDenied,
+      accountKeyOf: accountKeyOf,
+      toArray: toArray,
+      entryIsBlank: entryIsBlank,
       LOCK_TEXT: LOCK_TEXT,
       LOCK_MESSAGE: LOCK_MESSAGE,
       ACTION_HINT: ACTION_HINT,

@@ -55,10 +55,11 @@
     productionDiaryData: 'hareharePortal/shared/productionDiary/data',
     productSubmissions: 'hareharePortal/shared/productSubmissions',
     productWorkflow: 'hareharePortal/shared/productWorkflow',
-    /* 스케줄·사업장 마스터(향후 Firebase 이관용 경로) — 현재 규칙에 없음(읽기 401). v2는 localStorage 미리보기 저장을 사용합니다. */
+    /* 스케줄·사업장 마스터 — 실시간 Firebase 동기화 경로 (규칙 적용 완료: sites 공개 읽기/최고관리자 쓰기, schedules 승인 직원 읽기, scheduleOvertime 관리자 전용) */
     schedules: 'hareharePortal/shared/schedules',
+    scheduleOvertime: 'hareharePortal/shared/scheduleOvertime',
     sites: 'hareharePortal/shared/sites',
-    /* 직원 연락처 및 서류(점포별 사업자·통장·서류·담당자, 향후 Firebase 이관용 경로) — 현재 규칙에 없음(읽기 401). */
+    /* 직원 연락처 및 서류(점포별 사업자·통장·서류·담당자) — 실시간 Firebase 동기화 경로 (승인된 직원만 읽기) */
     storeContacts: 'hareharePortal/shared/storeContacts',
     identity: 'hareharePortal/identity',
     identityRequests: 'hareharePortal/identity/requests',
@@ -81,7 +82,8 @@
    *  · part.category 는 생산일지 분류 키와 같은 이름이며(예: 도안(빵,파이1)),
    *    새 공장·파트를 추가하면 '공장명(파트명)' 분류가 생산일지 분류 그리드에도 함께 표시됩니다.
    *  · 최고관리자(hare01)는 스케줄 허브의 `매장 · 공장 관리`에서 이름·파트·숨김을 바꿀 수 있고,
-   *    실제 저장은 js/sites.js의 localStorage('hare-ws-sites-v2') 미리보기 마스터가 담당합니다.
+   *    실제 저장은 js/sites.js가 담당합니다 — Firebase 연결 시 hareharePortal/shared/sites 실시간 저장(최고관리자 전용),
+   *    오프라인/테스트에서는 localStorage('hare-ws-sites-v2') 미리보기 저장.
    */
   var FACTORIES = [
     {

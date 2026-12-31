@@ -649,3 +649,11 @@ python3 -m http.server 8080
 }
 ```
   (**읽기: 승인된 활성 직원 이상 / 쓰기: 최고관리자 또는 관리자 계열 역할만.** 사업자·계좌·개인 연락처가 들어 있으므로 `shared` 아래 다른 노드처럼 `.read: true` 공개 읽기는 절대 쓰지 않습니다. 점포별 담당 관리자 제한은 프로필에 `managedStores` 필드를 추가한 뒤 `$storeId` 조건에 반영해야 합니다.)
+
+### 10-5. Firebase 실시간 동기화 스위치 ON (root-v2 · 2026-12-31)
+- 도림님이 Firebase 콘솔에 `downloads/firebase-rules-v2-ready.json` 규칙을 게시한 뒤(읽기 전용 GET 검증: `sites` 200 null · `catalog` 200 551개 · `storeContacts`/`scheduleOvertime`/`productSubmissions`/`schedules` 401), `js/sites.js` · `js/views/schedule.js` · `js/views/contacts.js`의 Firebase 어댑터를 실제로 켰습니다.
+- 공통 분기: `WS.store.db`가 연결되어 있고 `typeof WS.store.ref === 'function'`이면 `firebaseAvailable() === true` → 실시간 모드. 단위/QuickJS 테스트·오프라인에서는 기존 localStorage 미리보기 어댑터로 그대로 동작합니다(`js/store.js`가 `db`·`ref`를 export).
+- `js/sites.js`: `hareharePortal/shared/sites` 실시간 `onValue` 구독. DB가 `null`이면 메모리 기본값(매장 6 + 공장 4 · 파트 11개 · 분류 매핑 9개)만 표시하고 자동 write 0건. 최고관리자(hare01)가 저장할 때만 `set`. 스케줄 화면도 `sites.subscribeMaster`로 다른 기기 변경을 즉시 반영.
+- `js/views/schedule.js`: `schedules/{YYYY-MM}/{storeId}` 실시간 구독·저장 + 연장근무 기록(`overtimeRecords`, 사유 포함)은 `scheduleOvertime/{YYYY-MM}/{storeId}` 관리자 전용 경로에 분리 저장(메인 문서에는 넣지 않음). 비로그인/401 → `로그인 후 스케줄을 볼 수 있습니다` 잠금 안내(샘플·localStorage 미리보기와 섞지 않음). 빈 점포/월은 깨끗한 빈 명단 + `직원 관리에서 직원을 추가하세요` 안내(샘플 직원 자동 시딩·자동 write 0건). 배지는 `실시간 동기화` / 비로그인 `로그인 필요`.
+- `js/views/contacts.js`: `storeContacts/{storeId}` 실시간 구독·저장. 비로그인/비승인(401) → `🔒 직원 연락처 및 서류는 승인된 직원만 열람할 수 있습니다. (로그인 필요)`만 표시하고 `(예시)` 샘플을 절대 시딩하지 않음. 승인 + 빈 점포 → 깔끔한 빈 상태 + 관리자 `+ 등록 버튼으로 첫 담당자·사업자·통장·서류를 등록하세요` 안내. 배지는 `실시간 동기화` / 비로그인 `로그인 필요`.
+- 관련 테스트: `smoke_firebase_sync_v2.py`(31 checks, QuickJS 목 DB), 기존 회귀 1,114 checks.

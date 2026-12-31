@@ -31,13 +31,18 @@
  *      사유·상세 시간은 월간 캘린더·인쇄 화면에 절대 표시하지 않습니다.
  *      입력: 직원 · 날짜(일별) · 시간(시간 지정 시작~종료 기본 / 1·1.5·2·3시간 프리셋 / 시간 직접 입력 0.5~12h) · 사유(200자)
  *
- *  - 저장: 운영 DB(Firebase)에 검증된 schedule 경로·쓰기 규칙이 없고(읽기 401)
- *          이번 작업에서는 운영 DB에 쓰지 않습니다. 미리보기 localStorage('hare-ws-schedule-v2')에
- *          자동 저장하며 화면에 '미리보기 · 이 기기 저장' 배지를 표시합니다.
- *  - 저장 어댑터(adapter)를 분리해 두었습니다:
- *      · createLocalAdapter()    → localStorage (현재 기본)
- *      · createFirebaseAdapter() → 향후 hareharePortal/shared/schedules/{YYYY-MM}/{storeId} 경로로
- *                                  그대로 이관 가능 (현재는 호출하지 않음 / DB 쓰기 0건)
+ *  - 저장: WS.store.db(Firebase Realtime Database)가 연결된 정식 환경에서는
+ *          · 일반 스케줄 → hareharePortal/shared/schedules/{YYYY-MM}/{storeId} 실시간 구독·저장
+ *          · 연장근무 기록 → hareharePortal/shared/scheduleOvertime/{YYYY-MM}/{storeId} (관리자 전용) 실시간 구독·저장
+ *          화면 배지는 `실시간 동기화`(비로그인 시 `로그인 필요`)이며, 비로그인/권한 없음(401/permission_denied)에는
+ *          가짜 샘플 없이 깔끔한 `로그인 후 스케줄을 볼 수 있습니다` 안내만 표시합니다.
+ *          빈 점포/월의 샘플 직원(김서연 등)은 Firebase 모드에서 절대 자동 시딩·저장하지 않습니다.
+ *  - 단위/QuickJS 테스트·오프라인(WS.store.db 없음)에서는 기존 localStorage('hare-ws-schedule-v2')
+ *          미리보기 어댑터로 그대로 동작하며 `미리보기 · 이 기기 저장` 배지를 표시합니다.
+ *  - 저장 어댑터(adapter):
+ *      · createLocalAdapter()    → localStorage (오프라인/테스트 기본)
+ *      · createFirebaseAdapter() → hareharePortal/shared/schedules/{YYYY-MM}/{storeId} +
+ *                                  hareharePortal/shared/scheduleOvertime/{YYYY-MM}/{storeId}
  *    월별 점포 레코드 한 덩어리(employees · settings · cells · dayNotes · monthMemo · overtimeRecords ·
  *    target · status · submittedAt/By · updatedAt)가 Firebase 이관 시 그대로 {YYYY-MM}/{storeId} 문서가 됩니다.
  *    새 달을 열면 직전 달 명단·기준 휴무·근무조 설정을 승계하고 셀·메모·연장근무 기록은 비어 있는 상태로 시작합니다.
@@ -60,7 +65,12 @@
 
   var STORAGE_KEY = 'hare-ws-schedule-v2';
   var FUTURE_BASE_PATH = (cfg && cfg.paths && cfg.paths.schedules) || 'hareharePortal/shared/schedules';
+  var OVERTIME_BASE_PATH = (cfg && cfg.paths && cfg.paths.scheduleOvertime) || 'hareharePortal/shared/scheduleOvertime';
   var PREVIEW_LABEL = '미리보기 · 이 기기 저장';
+  var REALTIME_LABEL = '실시간 동기화';
+  var LOGIN_LABEL = '로그인 필요';
+  var LOGIN_REQUIRED_MESSAGE = '로그인 후 스케줄을 볼 수 있습니다';
+  var EMPTY_ROSTER_HINT = '직원 관리에서 직원을 추가하세요';
   var DEFAULT_TARGET = 8;
   var TARGET_MIN = 1;
   var TARGET_MAX = 31;
@@ -166,6 +176,33 @@
 
   function trimStr(value) {
     return String(value === null || value === undefined ? '' : value).replace(/^\s+|\s+$/g, '');
+  }
+
+  /* 정식 Firebase 환경(WS.store.db 연결) 여부 — 단위 테스트/오프라인에서는 false */
+  function firebaseAvailable() {
+    var st = WS.store;
+    return !!(st && st.db && typeof st.ref === 'function' && typeof st.set === 'function' && typeof st.onValue === 'function');
+  }
+
+  function isPermissionDenied(err) {
+    if (!err) return false;
+    var code = String(err.code || '');
+    if (code === 'PERMISSION_DENIED' || code === 'permission_denied') return true;
+    return /permission_denied|permission denied/i.test(String(err.message || ''));
+  }
+
+  /* Firebase 규칙상 scheduleOvertime 쓰기가 허용되는 역할(관리자 계열 + 최고관리자) */
+  function canWriteOvertimeRole(account) {
+    if (!account || account.active !== true) return false;
+    if (account.isRoot === true) return true;
+    if (cfg && cfg.admin && account.id && account.id === cfg.admin.id) return true;
+    var role = String(account.role || '');
+    return role === 'super' || role === 'admin' || role === 'manager' || role === 'store_manager';
+  }
+
+  function accountKeyOf(account) {
+    if (!account) return '';
+    return [account.uid || '', account.id || '', account.role || '', account.active === true ? '1' : '0', account.isRoot === true ? '1' : '0'].join('|');
   }
 
   function isValidMonth(ym) {
@@ -633,7 +670,8 @@
       targetValue = clampTarget(prev.target);
       settings = normalizeSettings(prev.settings);
     } else {
-      employees = seedEmployees(target.id, target);
+      /* Firebase 실시간 모드의 빈 점포/월은 샘플 직원(김서연 등)을 시딩하지 않고 깨끗한 빈 명단으로 시작 */
+      employees = o.noSeed === true ? [] : seedEmployees(target.id, target);
       targetValue = DEFAULT_TARGET;
       settings = { useMiddle: true, splitPos: true };
     }
@@ -1320,30 +1358,147 @@
   }
 
   /*
-   * 향후 Firebase 이관용 어댑터 — 현재는 사용하지 않습니다(운영 DB 쓰기 0건).
-   * 경로: hareharePortal/shared/schedules/{YYYY-MM}/{storeId}
-   *   단, overtimeRecords(사유 포함)는 매장·공장 관리자·최고관리자만 읽기/쓰기 가능하도록
-   *   별도 규칙(README-SKELETON.md 10-3 참고 — hareharePortal/shared/scheduleOvertime/{YYYY-MM}/{storeId})이 필요합니다.
+   * Firebase 실시간 어댑터
+   *  · 일반 스케줄: hareharePortal/shared/schedules/{YYYY-MM}/{storeId} (승인된 활성 직원 읽기 / 관리자 계열 쓰기)
+   *  · 연장근무 기록: hareharePortal/shared/scheduleOvertime/{YYYY-MM}/{storeId} (관리자 계열 전용 읽기/쓰기)
+   *    overtimeRecords(사유 포함)는 schedules 문서에 넣지 않고 관리자 전용 경로에 분리 저장합니다.
    */
-  function createFirebaseAdapter() {
+  function extractOvertimeRecords(entry) {
+    if (Array.isArray(entry)) return entry;
+    if (entry && Array.isArray(entry.overtimeRecords)) return entry.overtimeRecords;
+    if (entry && typeof entry === 'object' && entry.overtimeRecords && typeof entry.overtimeRecords === 'object') {
+      return Object.keys(entry.overtimeRecords).map(function (k) { return entry.overtimeRecords[k]; });
+    }
+    return [];
+  }
+
+  function createFirebaseAdapter(initialAccount) {
+    var account = initialAccount !== undefined ? initialAccount : ((auth && auth.getAccount) ? auth.getAccount() : null);
+    var otAllowed = canWriteOvertimeRole(account);
+    var mainRaw = null;
+    var otRaw = null;
+    var mainSeen = false;
+    var otSettled = !otAllowed;
+    var subscribed = false;
+    var cbRef = null;
+    var errRef = null;
+    var offs = [];
+    var otSig = {};
+
+    function buildData() {
+      var months = {};
+      var mainMonths = (mainRaw && typeof mainRaw === 'object') ? mainRaw : {};
+      Object.keys(mainMonths).forEach(function (mk) {
+        var bucket = mainMonths[mk];
+        if (!bucket || typeof bucket !== 'object') return;
+        months[mk] = {};
+        Object.keys(bucket).forEach(function (sid) {
+          var raw = bucket[sid];
+          if (!raw || typeof raw !== 'object') return;
+          var rec = Object.assign({}, raw);
+          if (otAllowed) {
+            var otEntry = otRaw && otRaw[mk] && otRaw[mk][sid];
+            rec.overtimeRecords = otEntry ? extractOvertimeRecords(otEntry) : [];
+          } else {
+            delete rec.overtimeRecords;
+          }
+          months[mk][sid] = rec;
+        });
+      });
+      return normalizeData({ months: months });
+    }
+
+    function rememberOtSigs() {
+      Object.keys(otRaw || {}).forEach(function (mk) {
+        var bucket = otRaw[mk] || {};
+        Object.keys(bucket).forEach(function (sid) {
+          otSig[mk + '/' + sid] = JSON.stringify(extractOvertimeRecords(bucket[sid]));
+        });
+      });
+    }
+
+    function emit() {
+      if (!subscribed || !cbRef || !mainSeen || !otSettled) return;
+      cbRef(buildData());
+    }
+
     return {
       id: 'firebase',
       async: true,
-      label: 'Firebase 공유 저장',
+      label: REALTIME_LABEL,
       basePath: FUTURE_BASE_PATH,
+      overtimeBasePath: OVERTIME_BASE_PATH,
       pathFor: function (monthKey, storeId) { return FUTURE_BASE_PATH + '/' + monthKey + '/' + storeId; },
+      overtimePathFor: function (monthKey, storeId) { return OVERTIME_BASE_PATH + '/' + monthKey + '/' + storeId; },
       subscribe: function (cb, errCb) {
-        if (!store || !store.onValue) {
+        cbRef = cb;
+        errRef = errCb;
+        subscribed = true;
+        if (!store || typeof store.onValue !== 'function') {
           if (errCb) errCb(new Error('Firebase 저장소를 사용할 수 없습니다.'));
           return function () {};
         }
-        return store.onValue(FUTURE_BASE_PATH, function (raw) {
-          cb(normalizeData({ months: raw || {} }));
-        }, errCb);
+        offs.push(store.onValue(FUTURE_BASE_PATH, function (raw) {
+          mainRaw = (raw && typeof raw === 'object') ? raw : {};
+          mainSeen = true;
+          emit();
+        }, function (err) {
+          if (errRef) errRef(err);
+        }));
+        if (otAllowed) {
+          offs.push(store.onValue(OVERTIME_BASE_PATH, function (raw) {
+            otRaw = (raw && typeof raw === 'object') ? raw : {};
+            rememberOtSigs();
+            otSettled = true;
+            emit();
+          }, function () {
+            /* 연장근무 경로 권한이 없어도 일반 스케줄은 그대로 보여 줍니다. */
+            otRaw = {};
+            otSettled = true;
+            emit();
+          }));
+        } else {
+          otSettled = true;
+        }
+        return function () {
+          subscribed = false;
+          var list = offs.slice();
+          offs = [];
+          list.forEach(function (off) { try { if (off) off(); } catch (e) { /* ignore */ } });
+        };
       },
       saveMonth: function (monthKey, storeId, record) {
-        if (!store || !store.set) return false;
-        return store.set(FUTURE_BASE_PATH + '/' + monthKey + '/' + storeId, record);
+        if (!store || typeof store.set !== 'function') return false;
+        var main = JSON.parse(JSON.stringify(record));
+        delete main.overtimeRecords; /* 연장근무는 관리자 전용 경로에만 저장 */
+        var p;
+        try {
+          p = store.set(FUTURE_BASE_PATH + '/' + monthKey + '/' + storeId, main);
+        } catch (e) {
+          return Promise.reject(e);
+        }
+        var writes = [p];
+        if (otAllowed) {
+          var key = monthKey + '/' + storeId;
+          var otList = record.overtimeRecords || [];
+          var sig = JSON.stringify(otList);
+          if (otSig[key] !== sig) {
+            try {
+              var p2 = store.set(OVERTIME_BASE_PATH + '/' + monthKey + '/' + storeId, {
+                overtimeRecords: otList,
+                updatedAt: record.updatedAt || new Date().toISOString()
+              });
+              if (p2 && typeof p2.then === 'function') {
+                writes.push(p2.then(function () { otSig[key] = sig; }));
+              } else {
+                otSig[key] = sig;
+              }
+            } catch (e2) { /* ignore */ }
+          }
+        }
+        if (writes.length > 1) return Promise.all(writes).then(function () { return true; });
+        if (p && typeof p.then === 'function') return p.then(function () { return true; });
+        return p;
       }
     };
   }
@@ -1354,8 +1509,48 @@
 
   /* ---------- 7) HTML 빌더 ---------- */
 
-  function previewBadgeHtml() {
+  function previewBadgeHtml(mode) {
+    if (mode === 'realtime') {
+      return '<span class="badge badge-ok sched-preview-badge" title="Firebase 실시간 동기화">' + esc(REALTIME_LABEL) + '</span>';
+    }
+    if (mode === 'login') {
+      return '<span class="badge badge-warn sched-preview-badge" title="로그인 후 실시간 스케줄을 볼 수 있습니다.">' + esc(LOGIN_LABEL) + '</span>';
+    }
     return '<span class="badge badge-accent sched-preview-badge" title="운영 DB가 아닌 이 기기 브라우저(localStorage)에만 저장됩니다.">' + esc(PREVIEW_LABEL) + '</span>';
+  }
+
+  function syncBadgeMode(state) {
+    if (!state || !state.firebase) return '';
+    return (state.locked || !state.account) ? 'login' : 'realtime';
+  }
+
+  function syncBannerHtml(state) {
+    if (state && state.firebase) {
+      if (state.locked) return '';
+      return '<div class="banner banner-info sched-preview-banner sched-no-print" data-sched-realtime-banner><span><strong>' + esc(REALTIME_LABEL) + '</strong> — Firebase에 실시간으로 저장되어 모든 직원이 같은 스케줄을 확인합니다.</span></div>';
+    }
+    return '<div class="banner banner-info sched-preview-banner sched-no-print"><span><strong>' + esc(PREVIEW_LABEL) + '</strong> — 이 기기 브라우저(localStorage)에만 자동 저장됩니다. 운영 DB 저장 0건.</span></div>';
+  }
+
+  function loginRequiredHtml(state) {
+    var account = state && state.account;
+    var head = '<div class="page-head sched-page-head">' +
+        '<div>' +
+          '<span class="eyebrow">SCHEDULE · SHIFT</span>' +
+          '<h2>스케줄</h2>' +
+          '<p>점포·공장별 월간 근무·휴무표를 실시간으로 확인합니다.</p>' +
+        '</div>' +
+        '<div class="page-actions sched-page-actions">' + previewBadgeHtml('login') + '</div>' +
+      '</div>';
+    var detail = account
+      ? '로그인은 되어 있지만 승인된 직원 권한이 없어 스케줄을 불러오지 못했습니다. 관리자 승인 후 다시 확인해 주세요.'
+      : '승인된 직원이 로그인하면 실시간 스케줄을 확인하고 작성할 수 있습니다.';
+    return head +
+      '<section class="card empty sched-locked" data-sched-locked role="note">' +
+        '<p class="sched-locked-title"><strong>🔒 ' + esc(LOGIN_REQUIRED_MESSAGE) + '</strong></p>' +
+        '<p class="hint">' + esc(detail) + '</p>' +
+        (account ? '' : '<button type="button" class="btn btn-primary" data-action="sched-login">로그인</button>') +
+      '</section>';
   }
 
   function statusBadgeHtml(record) {
@@ -1447,20 +1642,20 @@
           '<p>매장은 근무조(오픈·미들·마감)와 휴무를, 공장은 파트별 휴무 달력을 작성합니다. 월간 캘린더로 확인·인쇄하고 연장근무 기록을 관리합니다.</p>' +
         '</div>' +
         '<div class="page-actions sched-page-actions">' +
-          previewBadgeHtml() +
+          previewBadgeHtml(syncBadgeMode(state)) +
         '</div>' +
       '</div>' +
       '<section class="card sched-toolbar sched-no-print">' +
         '<div class="ws-toolbar">' +
           '<div class="ws-toolbar-group">' + monthNavHtml(monthKey, todayMonth) + '</div>' +
-          '<div class="ws-toolbar-group"><span class="sched-save-note">변경 내용은 이 기기에 자동 저장됩니다.</span></div>' +
+          '<div class="ws-toolbar-group"><span class="sched-save-note">' + (state && state.firebase ? '변경 내용은 실시간으로 저장됩니다.' : '변경 내용은 이 기기에 자동 저장됩니다.') + '</span></div>' +
           '<div class="ws-toolbar-group sched-hub-tools">' + manageBtn + '</div>' +
         '</div>' +
       '</section>' +
-      '<div class="banner banner-info sched-preview-banner sched-no-print">' +
-        '<span><strong>' + esc(PREVIEW_LABEL) + '</strong> — 운영 DB에 스케줄 저장 규칙이 아직 없어 이 브라우저(localStorage)에만 자동 저장됩니다. 운영 DB 저장 0건.</span>' +
-      '</div>' +
-      '<p class="hint sched-hub-hint">처음 화면에는 사용감을 위해 샘플 직원 명단(둔산점은 샘플 근무조 포함)이 들어 있습니다. 이미 이 기기에 저장된 스케줄은 덮어쓰지 않습니다. 이름·직책·소속 파트는 각 매장·공장에서 수정하거나 삭제할 수 있습니다.</p>' +
+      syncBannerHtml(state) +
+      ((state && state.firebase)
+        ? '<p class="hint sched-hub-hint">점포·공장별 스케줄을 실시간으로 확인하고 작성합니다. 빈 점포는 <strong>직원 관리</strong>에서 직원을 추가해 시작하세요.</p>'
+        : '<p class="hint sched-hub-hint">처음 화면에는 사용감을 위해 샘플 직원 명단(둔산점은 샘플 근무조 포함)이 들어 있습니다. 이미 이 기기에 저장된 스케줄은 덮어쓰지 않습니다. 이름·직책·소속 파트는 각 매장·공장에서 수정하거나 삭제할 수 있습니다.</p>') +
       storeSection + factorySection;
   }
 
@@ -2294,11 +2489,11 @@
       '<div class="sched-sm-card" role="dialog" aria-modal="true" aria-labelledby="sched-sm-title" data-sites-modal>' +
         '<div class="sched-sm-head">' +
           '<strong class="sched-sm-title" id="sched-sm-title">매장 · 공장 관리</strong>' +
-          '<span class="sched-sm-sub">최고관리자(hare01) 전용 · ' + esc(PREVIEW_LABEL) + '</span>' +
+          '<span class="sched-sm-sub">최고관리자(hare01) 전용 · ' + esc(state && state.firebase ? REALTIME_LABEL : PREVIEW_LABEL) + '</span>' +
           '<button type="button" class="icon-btn sched-dm-close" data-action="sm-close" aria-label="닫기" title="닫기">✕</button>' +
         '</div>' +
         '<div class="sched-sm-body" data-sites-modal-scroll>' +
-          '<p class="hint sched-sm-hint">새 매장·공장·파트는 스케줄 허브와 생산일지 분류에 함께 반영됩니다(이 기기 미리보기 저장 · 운영 DB 쓰기 0건). 새 공장의 파트 목록은 줄바꿈이나 <b>/</b> 로 구분하세요 — 파트 이름 안에 쉼표(<b>빵,파이1</b>)가 들어가도 됩니다.</p>' +
+          '<p class="hint sched-sm-hint">새 매장·공장·파트는 스케줄 허브와 생산일지 분류에 함께 반영됩니다(' + (state && state.firebase ? '실시간 저장 · 최고관리자만 저장 가능' : '이 기기 미리보기 저장 · 운영 DB 쓰기 0건') + '). 새 공장의 파트 목록은 줄바꿈이나 <b>/</b> 로 구분하세요 — 파트 이름 안에 쉼표(<b>빵,파이1</b>)가 들어가도 됩니다.</p>' +
           '<section class="sched-sm-section">' +
             '<h4 class="sched-sm-section-title">매장 <small>· ' + (m.stores || []).length + '곳</small></h4>' +
             '<div class="sched-sm-list">' + storeRows + '</div>' +
@@ -2489,7 +2684,7 @@
             '<h2>' + esc(targetDef.name) + ' <small class="sched-month-sub">' + esc(util.formatMonthTitle(monthKey)) + '</small>' +
             (factory ? ' <small class="sched-kind-sub">파트별 휴무 달력</small>' : '') + '</h2>' +
           '</div>' +
-          previewBadgeHtml() +
+          previewBadgeHtml(syncBadgeMode(state)) +
           statusBadgeHtml(record) +
         '</div>' +
         '<div class="sched-store-head-bar">' +
@@ -2515,7 +2710,10 @@
           '</div>' +
         '</div>' +
       '</div>' +
-      '<div class="banner banner-info sched-preview-banner sched-no-print"><span><strong>' + esc(PREVIEW_LABEL) + '</strong> — 이 기기 브라우저(localStorage)에만 자동 저장됩니다. 운영 DB 저장 0건.</span></div>' +
+      syncBannerHtml(state) +
+      ((state && state.firebase && !(record.employees || []).length)
+        ? '<div class="banner banner-info sched-empty-roster sched-no-print" data-sched-empty-roster><span>아직 등록된 직원이 없습니다. <strong>' + esc(EMPTY_ROSTER_HINT) + '</strong>.</span></div>'
+        : '') +
       submittedBanner +
       tabsHtml(activeTab);
 
@@ -2559,14 +2757,17 @@
   /* ---------- 8) 뷰 (mount) ---------- */
 
   function mount(container, item, params) {
+    var useFb = firebaseAvailable(); /* 정식 환경: Firebase 실시간 동기화 / 테스트·오프라인: localStorage 미리보기 */
     var targets = targetsFromConfig();
-    var adapter = createAdapter('local'); /* 운영 DB 쓰기 규칙 미확인(401) → localStorage 미리보기 */
+    var adapter = null;
     var p = params || {};
     var initialStore = p.store ? String(p.store) : '';
     if (initialStore && !findTarget(targets, initialStore)) initialStore = '';
     var today = util.todayKST();
     var storageWasEmpty = true;
-    try { storageWasEmpty = !localStorage.getItem(STORAGE_KEY); } catch (e0) { storageWasEmpty = false; }
+    if (!useFb) {
+      try { storageWasEmpty = !localStorage.getItem(STORAGE_KEY); } catch (e0) { storageWasEmpty = false; }
+    }
     var state = {
       view: initialStore ? 'store' : 'hub',
       storeId: initialStore,
@@ -2581,12 +2782,17 @@
       sitesModal: false,
       editingOvertimeId: '',
       sampleSeeded: false,
+      firebase: useFb,
+      locked: false,
       account: (auth && auth.getAccount) ? auth.getAccount() : null,
-      loading: adapter.async === true,
+      loading: useFb,
       error: ''
     };
     var data = emptyData();
     var loaded = false;
+    var offAdapter = null;
+    var authKey = accountKeyOf(state.account);
+    var saveErrorShown = false;
 
     function refreshTargets() {
       targets = targetsFromConfig();
@@ -2621,7 +2827,20 @@
     function saveRecord(record) {
       if (!record) return;
       record.updatedAt = new Date().toISOString();
-      adapter.saveMonth(state.month, state.storeId, record);
+      if (!adapter) return;
+      var res;
+      try { res = adapter.saveMonth(state.month, state.storeId, record); }
+      catch (e) { res = Promise.reject(e); }
+      if (res && typeof res.then === 'function') {
+        res.then(function () { saveErrorShown = false; }).catch(function (err) {
+          if (saveErrorShown) return;
+          saveErrorShown = true;
+          var msg = isPermissionDenied(err)
+            ? '저장 권한이 없습니다. 관리자만 스케줄을 수정할 수 있습니다.'
+            : ('스케줄을 저장하지 못했습니다. ' + (err && err.message ? err.message : '연결 상태를 확인해 주세요.'));
+          util.toast(msg, 'error');
+        });
+      }
     }
 
     function setPrintMode() {
@@ -2634,12 +2853,17 @@
     }
 
     function seedOpts() {
+      if (useFb) return { noSeed: true }; /* 실시간 모드에서는 샘플 직원·샘플 근무조를 절대 시딩하지 않음 */
       if (!storageWasEmpty || state.sampleSeeded) return null;
       return { seedSample: true };
     }
 
     function render() {
       setPrintMode();
+      if (useFb && state.locked) {
+        container.innerHTML = loginRequiredHtml(state);
+        return;
+      }
       if (state.loading) {
         container.innerHTML = '<div class="page-head sched-page-head"><div><span class="eyebrow">SCHEDULE · SHIFT</span><h2>스케줄</h2><p>월간 근무·휴무표를 불러오는 중입니다.</p></div></div>' +
           (state.error ? '<div class="card empty is-error" role="alert">' + esc(state.error) + '</div>' : '<div class="loading-state">불러오는 중…</div>');
@@ -2655,9 +2879,10 @@
         }
         var opts1 = seedOpts();
         var created = ensureMonth(data, state.month, [targetDef], opts1);
-        if (opts1) state.sampleSeeded = true;
+        if (opts1 && !useFb) state.sampleSeeded = true;
         var bucket = currentMonthBucket();
-        created.forEach(function (id) { adapter.saveMonth(state.month, id, bucket[id]); });
+        /* 실시간 모드에서는 단순 열람·생성만으로 DB에 자동 write하지 않습니다(사용자가 편집·저장할 때만 기록). */
+        if (!useFb) created.forEach(function (id) { adapter.saveMonth(state.month, id, bucket[id]); });
         var rec = bucket[targetDef.id];
         state.partFilter = normalizePartFilter(targetDef, state.partFilter);
         container.innerHTML = storeHtml(rec, targetDef, state.month, state, util.todayKST()) +
@@ -2667,9 +2892,9 @@
       }
       var optsHub = seedOpts();
       var createdHub = ensureMonth(data, state.month, targets, optsHub);
-      if (optsHub) state.sampleSeeded = true;
+      if (optsHub && !useFb) state.sampleSeeded = true;
       var bucketHub = currentMonthBucket();
-      createdHub.forEach(function (id) { adapter.saveMonth(state.month, id, bucketHub[id]); });
+      if (!useFb) createdHub.forEach(function (id) { adapter.saveMonth(state.month, id, bucketHub[id]); });
       var master = null;
       if (sites && typeof sites.getMaster === 'function') master = sites.getMaster();
       container.innerHTML = hubHtml(data, state, targets, util.todayKST(), state.account) +
@@ -2994,11 +3219,21 @@
     }
 
     function saveMasterAndRender(master, msg) {
-      if (sites && typeof sites.saveMaster === 'function') sites.saveMaster(master);
-      refreshTargets();
-      state.partFilter = '';
-      renderKeepScroll('[data-sites-modal-scroll]');
-      if (msg) util.toast(msg);
+      var res = null;
+      if (sites && typeof sites.saveMaster === 'function') res = sites.saveMaster(master);
+      function done() {
+        refreshTargets();
+        state.partFilter = '';
+        renderKeepScroll('[data-sites-modal-scroll]');
+        if (msg) util.toast(msg);
+      }
+      if (res && typeof res.then === 'function') {
+        res.then(done).catch(function (err) {
+          util.toast('매장·공장 정보를 저장하지 못했습니다. ' + (isPermissionDenied(err) ? '최고관리자(hare01)만 저장할 수 있습니다.' : (err && err.message ? err.message : '연결 상태를 확인해 주세요.')), 'error');
+        });
+      } else {
+        done();
+      }
     }
 
     function handleSitesModalAction(action, btn) {
@@ -3077,6 +3312,11 @@
       }
       var action = btn.getAttribute ? btn.getAttribute('data-action') : '';
       var rec = currentRecord();
+
+      if (action === 'sched-login') {
+        if (auth && typeof auth.openDialog === 'function') auth.openDialog('login');
+        return;
+      }
 
       if (action === 'month-prev') { setMonth(util.shiftMonth(state.month, -1)); return; }
       if (action === 'month-next') { setMonth(util.shiftMonth(state.month, 1)); return; }
@@ -3429,35 +3669,101 @@
       }
     }
 
-    var offAdapter = adapter.subscribe(function (nextData) {
+    function hasOpenEditor() {
+      return !!(state.editingEmpId || state.modalDay || state.empModal || state.sitesModal || state.editingOvertimeId);
+    }
+
+    function onAdapterData(nextData) {
       data = nextData || emptyData();
       loaded = true;
       state.loading = false;
+      state.locked = false;
       state.error = '';
+      if (hasOpenEditor()) return; /* 편집 중에는 입력값 보호 */
       render();
-    }, function (err) {
-      loaded = true;
-      state.loading = false;
+    }
+
+    function onAdapterError(err) {
+      loaded = false;
+      if (useFb && (isPermissionDenied(err) || !state.account)) {
+        state.loading = false;
+        state.locked = true;
+        state.error = '';
+        data = emptyData();
+        render();
+        return;
+      }
+      state.loading = true;
       state.error = '스케줄 저장소를 불러오지 못했습니다. ' + (err && err.message ? err.message : '연결 상태를 확인해 주세요.');
       render();
-    });
+    }
+
+    function teardownAdapter() {
+      if (offAdapter) { try { offAdapter(); } catch (e) { /* ignore */ } offAdapter = null; }
+    }
+
+    function setupAdapter() {
+      teardownAdapter();
+      if (!useFb) {
+        adapter = createAdapter('local');
+        offAdapter = adapter.subscribe(onAdapterData, onAdapterError);
+        return;
+      }
+      if (!state.account) {
+        adapter = null;
+        loaded = false;
+        state.loading = false;
+        state.locked = true;
+        state.error = '';
+        data = emptyData();
+        render();
+        return;
+      }
+      adapter = createFirebaseAdapter(state.account);
+      loaded = false;
+      state.loading = true;
+      state.locked = false;
+      state.error = '';
+      render();
+      offAdapter = adapter.subscribe(onAdapterData, onAdapterError);
+    }
 
     var offAuth = (auth && auth.subscribe) ? auth.subscribe(function (account) {
       state.account = account || null;
+      if (useFb) {
+        var key = accountKeyOf(state.account);
+        if (key === authKey) {
+          if (loaded && !state.locked && !hasOpenEditor()) render();
+          return;
+        }
+        authKey = key;
+        setupAdapter();
+        return;
+      }
       if (!loaded) return;
       if (state.editingEmpId || state.modalDay || state.empModal) return; /* 편집 중에는 입력값 보호 */
       render();
     }) : function () {};
 
+    /* 공통 사업장·파트 마스터(js/sites.js) 실시간 구독 — 다른 기기에서 매장·공장을 바꿔도 즉시 반영 */
+    var offSites = (useFb && sites && typeof sites.subscribeMaster === 'function') ? sites.subscribeMaster(function () {
+      refreshTargets();
+      if (!loaded) return;
+      if (hasOpenEditor()) return;
+      if (state.view === 'store' && !findTarget(targets, state.storeId)) { state.view = 'hub'; state.storeId = ''; }
+      render();
+    }, function () { /* sites 공개 읽기 실패는 무시 — 기본 마스터로 계속 표시 */ }) : function () {};
+
     container.addEventListener('click', handleClick);
     container.addEventListener('change', handleChange);
     container.addEventListener('input', handleInput);
     container.addEventListener('keydown', handleKeydown);
-    if (!loaded) render(); /* Firebase 어댑터(비동기) 로딩 화면 */
+    setupAdapter();
 
     return function cleanup() {
       try { if (offAdapter) offAdapter(); } catch (e) { /* ignore */ }
       try { if (offAuth) offAuth(); } catch (e2) { /* ignore */ }
+      try { if (offSites) offSites(); } catch (e4) { /* ignore */ }
       container.removeEventListener('click', handleClick);
       container.removeEventListener('change', handleChange);
       container.removeEventListener('input', handleInput);
@@ -3478,7 +3784,19 @@
     helpers: {
       STORAGE_KEY: STORAGE_KEY,
       FUTURE_BASE_PATH: FUTURE_BASE_PATH,
+      OVERTIME_BASE_PATH: OVERTIME_BASE_PATH,
       PREVIEW_LABEL: PREVIEW_LABEL,
+      REALTIME_LABEL: REALTIME_LABEL,
+      LOGIN_LABEL: LOGIN_LABEL,
+      LOGIN_REQUIRED_MESSAGE: LOGIN_REQUIRED_MESSAGE,
+      EMPTY_ROSTER_HINT: EMPTY_ROSTER_HINT,
+      firebaseAvailable: firebaseAvailable,
+      isPermissionDenied: isPermissionDenied,
+      canWriteOvertimeRole: canWriteOvertimeRole,
+      accountKeyOf: accountKeyOf,
+      syncBadgeMode: syncBadgeMode,
+      syncBannerHtml: syncBannerHtml,
+      loginRequiredHtml: loginRequiredHtml,
       DEFAULT_TARGET: DEFAULT_TARGET,
       TARGET_MIN: TARGET_MIN,
       TARGET_MAX: TARGET_MAX,
