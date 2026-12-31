@@ -3,9 +3,9 @@
  * ------------------------------------------------------------
  * 2단계 흐름:
  *   1) #/schedule                       → 점포·공장 카드 목록 (월 이동 · 제출 상태 · 등록 인원 · 기준 휴무)
- *   2) #/schedule?store=..&month=YYYY-MM[&tab=matrix|calendar|overtime]
- *        → 해당 점포 월간 근무/휴무표 (탭: 매트릭스 입력 | 월간 캘린더 | 연장근무 관리)
- *        (예전 `?tab=leave` 쿼리도 안전하게 `overtime` 탭으로 매핑합니다)
+ *   2) #/schedule?store=..&month=YYYY-MM[&tab=calendar|matrix|overtime]
+ *        → 해당 점포 월간 근무/휴무표 (탭: 월간 캘린더[기본] | 전체 표 | 연장근무 관리)
+ *        (쿼리 없는 진입은 `월간 캘린더`가 기본, 예전 `?tab=leave` 쿼리는 안전하게 `overtime` 탭으로 매핑합니다)
  *
  *  - 기본 휴무 공식: 월 8회 (점포·공장마다 월 기준 휴무를 1~31회 범위에서 조정, 기본 8)
  *  - 셀 입력:
@@ -16,9 +16,12 @@
  *      · 순환 모드  : 셀을 누를 때마다 미지정 → 오픈 → 미들 → 마감 → 포스 → 휴 → 연 → 반 → 결 → 미지정
  *      · 예전 데이터에 남아 있는 'special'(특근) 값은 더 이상 쓰지 않으므로 빈칸(미지정)으로 안전하게 무시합니다.
  *
- *  - 월간 캘린더: 일~토 7열 달력. 각 날짜 칸에 날짜+메모, 오픈/미들/마감/포스 이름, 맨 아래 굵게
- *      해당 날짜까지 누적 정기 휴무 횟수를 위첨자( sup )로 표시. 월 기준 초과 시 빨간 강조.
- *      날짜 클릭 → 날짜 메모 입력, 하단 → 월간 비고/변경 메모, 인쇄 → A4 가로 1장.
+ *  - 월간 캘린더(달력 중심 · 초심플 엑셀 스타일): 일~토 7열 달력. 배지·색 태그·경고 배지 없이
+ *      날짜+메모 → 오픈 줄 → 미들/포스 줄(설정 ON이고 그날 인원이 있을 때만) → 마감 줄 → 맨 아래 굵게
+ *      휴무자 이름 + 누적 정기 휴무 윗첨자( sup ). 월 기준 초과 시에만 빨간 강조 + `!`.
+ *      칸을 누르면 그날 스케줄 입력 모달(상태 선택 → 직원 이름 톡톡, 날짜 메모, 이전/다음날, 실시간 자동 저장)이 열립니다.
+ *      달력 아래 휴무 누적 요약 · `직원 관리`(명단 추가/편집/삭제 모달) · 월간 비고/변경 메모. 인쇄 → A4 가로 1장 동일 스타일.
+ *  - 전체 표(매트릭스 입력): 기존 팔레트/셀 입력/순환/브러시 방식 그대로 유지.
  *
  *  - 연장근무 관리(3번째 탭): 매장·공장 관리자 권한(active && (isRoot | super/admin/manager/store_manager | managedStores))만
  *      열람(사유 포함)·추가·수정·삭제할 수 있습니다. 일반 직원/비로그인에는 잠금 안내만 표시하고
@@ -69,8 +72,13 @@
   var MAX_UPDATED_BY_LEN = 60;
   var SEED_SAMPLE_TARGET = 'dunsan';
   var WEEK = ['일', '월', '화', '수', '목', '금', '토'];
-  var TABS = ['matrix', 'calendar', 'overtime'];
+  var DEFAULT_TAB = 'calendar';
+  var TABS = ['calendar', 'matrix', 'overtime'];
   var TAB_ALIASES = { leave: 'overtime' };
+  /* 그날 스케줄 입력 모달의 상태 버튼 순서 — 근무조(오픈·미들·마감·포스) → 휴무/예외 → 비우기(해제) */
+  var DAY_MODAL_STATES = ['open', 'middle', 'close', 'pos', 'off', 'annual', 'half', 'absent', 'clear'];
+  var DAY_MODAL_STATE_LABELS = { open: '오픈', middle: '미들', close: '마감', pos: '포스', off: '휴무', annual: '연차', half: '반차', absent: '결근', clear: '비우기' };
+  var CAL_LEGEND_TEXT = '줄 순서: 오픈 → 미들/포스 → 마감 → 휴무(누적) · 칸을 누르면 바로 배정';
 
   var MARKS = {
     open: { code: 'open', symbol: '오', name: '오픈', desc: '오픈 근무', kind: 'work', dayWeight: 0, annualHalf: 0 },
@@ -214,6 +222,46 @@
     var t = String(tab || '');
     if (TAB_ALIASES[t]) t = TAB_ALIASES[t];
     return TABS.indexOf(t) >= 0 ? t : '';
+  }
+
+  /* 쿼리 없는 진입(또는 모르는 tab)은 기본 탭 `월간 캘린더` */
+  function defaultTabFor(tab) {
+    return normalizeTab(tab) || DEFAULT_TAB;
+  }
+
+  /* 그날 스케줄 입력 모달 헤더 제목: `12월 6일 (일)` */
+  function formatDayModalTitle(monthKey, day) {
+    if (!isValidMonth(monthKey)) return '';
+    var d = Number(day);
+    if (!(d >= 1 && d <= 31)) return '';
+    var m = parseInt(String(monthKey).slice(5, 7), 10);
+    return m + '월 ' + d + '일 (' + WEEK[weekdayOf(monthKey, d)] + ')';
+  }
+
+  /* 모달 상태 버튼이 현재 점포 설정에서 고를 수 있는 상태인지 (미들/포스 설정 OFF면 숨김) */
+  function dayModalStateAllowed(stateKey, settings) {
+    var st = normalizeSettings(settings);
+    if (stateKey === 'clear') return true;
+    if (!MARKS[stateKey]) return false;
+    if (stateKey === 'middle' && !st.useMiddle) return false;
+    if (stateKey === 'pos' && !st.splitPos) return false;
+    return true;
+  }
+
+  /* 그날 요약 한 줄: `오픈 3 · 마감 3 · 휴무 1` (설정 OFF인 근무조와 0명인 휴무/예외는 생략) */
+  function dayModalSummaryText(record, day) {
+    var st = normalizeSettings(record.settings);
+    var sc = dayShiftCounts(record, day);
+    var b = dayOffBreakdown(record, day);
+    var parts = ['오픈 ' + sc.open];
+    if (st.useMiddle && sc.middle > 0) parts.push('미들 ' + sc.middle);
+    parts.push('마감 ' + sc.close);
+    if (st.splitPos && sc.pos > 0) parts.push('포스 ' + sc.pos);
+    if (b.off) parts.push('휴무 ' + b.off);
+    if (b.annual) parts.push('연차 ' + b.annual);
+    if (b.half) parts.push('반차 ' + b.half);
+    if (b.absent) parts.push('결근 ' + b.absent);
+    return parts.join(' · ');
   }
 
   /* 매장·공장 관리자(연장근무 관리) 권한 — 실제 계정 필드(active, isRoot, role, managedStores) 기준 */
@@ -1342,66 +1390,79 @@
       head + body + foot + '</table>';
   }
 
-  /* ---- 월간 캘린더 (일~토 7열 · 엑셀 양식) ---- */
+  /* ---- 월간 캘린더 (일~토 7열 · 초심플 엑셀 스타일) ---- */
 
-  function calWorkLine(key, symbol, list) {
-    if (!list || !list.length) return '';
-    var names = list.map(function (emp) { return esc(displayName(emp)); }).join(' ');
+  function calNamesText(list) {
+    return (list || []).map(function (emp) { return esc(displayName(emp)); }).join(' ');
+  }
+
+  /* 근무조 한 줄 — 라벨/배지 없이 이름만 공백으로 나열. 빈 줄도 자리를 지켜 줄 위치가 일정합니다. */
+  function calSimpleLine(key, list) {
     return '<div class="sched-cal-line sched-cal-' + key + '">' +
-      '<span class="sched-cal-tag sched-cal-tag-' + key + '" aria-hidden="true">' + esc(symbol) + '</span>' +
-      '<span class="sched-cal-names">' + names + '</span>' +
+      '<span class="sched-cal-names">' + calNamesText(list) + '</span>' +
     '</div>';
   }
 
-  function calendarDayCellHtml(record, dnum, monthKey, st, buckets, cumMap, notes, todayDay, target, locked) {
+  /* 미들/포스 줄 — 점포 설정 ON이고 그날 인원이 있을 때만 한 줄 표시 (`미:` / `포:` 연한 글씨) */
+  function calMidPosLine(st, b) {
+    var mid = st.useMiddle ? (b.middle || []) : [];
+    var pos = st.splitPos ? (b.pos || []) : [];
+    if (!mid.length && !pos.length) return '';
+    var segs = [];
+    if (mid.length) {
+      segs.push('<span class="sched-cal-mp-item sched-cal-mp-middle"><span class="sched-cal-mp-tag">미:</span> <span class="sched-cal-mp-names">' + calNamesText(mid) + '</span></span>');
+    }
+    if (pos.length) {
+      segs.push('<span class="sched-cal-mp-item sched-cal-mp-pos"><span class="sched-cal-mp-tag">포:</span> <span class="sched-cal-mp-names">' + calNamesText(pos) + '</span></span>');
+    }
+    return '<div class="sched-cal-line sched-cal-mp">' + segs.join(' ') + '</div>';
+  }
+
+  /* 맨 아래 굵은 휴무 줄 — 이름 + 누적 정기 휴무 윗첨자. 박스/배경 없이 굵은 글씨만. */
+  function calOffLine(b, cumMap, dnum, target) {
+    if (!b.off.length) return '';
+    var html = '<div class="sched-cal-line sched-cal-off"><span class="sched-cal-offnames">';
+    b.off.forEach(function (it) {
+      var c = cumMap[it.emp.id] || {};
+      var n = c[dnum] || 0;
+      var isOff = it.code === 'off';
+      var over = isOff && n > target;
+      var sup = (isOff && n > 0) ? '<sup>' + n + '</sup>' : '';
+      var kind = '';
+      if (it.code === 'annual') kind = '<small class="sched-cal-kind is-annual">연</small>';
+      else if (it.code === 'half') kind = '<small class="sched-cal-kind is-half">반</small>';
+      else if (it.code === 'absent') kind = '<small class="sched-cal-kind is-absent">결</small>';
+      html += '<strong class="sched-cal-offname' + (over ? ' is-over' : '') + '" data-off-cum="' + n + '" data-off-code="' + esc(it.code) + '"' +
+        (over ? ' title="' + esc('정기 휴무 ' + n + '회 — 기준 ' + target + '회 초과') + '"' : '') + '>' +
+        esc(displayName(it.emp)) + sup + kind + '</strong>';
+    });
+    html += '</span></div>';
+    return html;
+  }
+
+  function calendarDayCellHtml(record, dnum, monthKey, st, buckets, cumMap, notes, todayDay, target) {
     var b = buckets[dnum];
     var wd = weekdayOf(monthKey, dnum);
     var cls = 'sched-cal-day' + (wd === 0 ? ' is-sun' : (wd === 6 ? ' is-sat' : '')) + (dnum === todayDay ? ' is-today' : '');
     var note = notes[String(dnum)] || '';
-    var hasAny = b.open.length + b.middle.length + b.close.length + b.pos.length + b.off.length > 0;
-    var shorts = [];
-    if (hasAny && b.open.length === 0) shorts.push('오픈');
-    if (hasAny && b.close.length === 0) shorts.push('마감');
-    var html = '<td class="sched-cal-td"><div class="' + cls + '" data-cal-day="' + dnum + '">';
+    var locked = record.status === 'submitted';
+    var aria = formatDayModalTitle(monthKey, dnum) + (locked ? ' 스케줄 보기' : ' 스케줄 입력');
+    var html = '<td class="sched-cal-td"><div class="' + cls + '" data-cal-day="' + dnum + '" data-action="day-open" data-day="' + dnum + '" role="button" tabindex="0" aria-label="' + esc(aria) + '">';
     html += '<div class="sched-cal-top">' +
-      '<button type="button" class="sched-cal-date" data-action="day-note" data-day="' + dnum + '" title="' + esc(dnum + '일 날짜 메모 편집') + '"' + (locked ? ' disabled' : '') + '>' +
-        '<span class="sched-cal-num">' + dnum + '</span>' +
-        (note ? '<span class="sched-cal-note">' + esc(note) + '</span>' : '') +
-      '</button>' +
-      shorts.map(function (w) {
-        return '<span class="sched-cal-short" title="' + esc(dnum + '일 ' + w + ' 0명') + '">' + esc(w) + ' 0</span>';
-      }).join('') +
+      '<span class="sched-cal-num">' + dnum + '</span>' +
+      (note ? '<span class="sched-cal-note">' + esc(note) + '</span>' : '') +
     '</div>';
     html += '<div class="sched-cal-lines">';
-    html += calWorkLine('open', '오', b.open);
-    if (st.useMiddle) html += calWorkLine('middle', '미', b.middle);
-    html += calWorkLine('close', '마', b.close);
-    if (st.splitPos) html += calWorkLine('pos', '포', b.pos);
-    if (b.off.length) {
-      html += '<div class="sched-cal-line sched-cal-off"><span class="sched-cal-offnames">';
-      b.off.forEach(function (it) {
-        var c = cumMap[it.emp.id] || {};
-        var n = c[dnum] || 0;
-        var isOff = it.code === 'off';
-        var over = isOff && n > target;
-        var sup = (isOff && n > 0) ? '<sup>' + n + '</sup>' : '';
-        var kind = '';
-        if (it.code === 'annual') kind = '<small class="sched-cal-kind is-annual">연</small>';
-        else if (it.code === 'half') kind = '<small class="sched-cal-kind is-half">반</small>';
-        else if (it.code === 'absent') kind = '<small class="sched-cal-kind is-absent">결</small>';
-        html += '<strong class="sched-cal-offname' + (over ? ' is-over' : '') + '" data-off-cum="' + n + '" data-off-code="' + esc(it.code) + '"' +
-          (over ? ' title="' + esc('정기 휴무 ' + n + '회 — 기준 ' + target + '회 초과') + '"' : '') + '>' +
-          esc(displayName(it.emp)) + sup + kind + '</strong>';
-      });
-      html += '</span></div>';
-    }
+    html += calSimpleLine('open', b.open);
+    html += calMidPosLine(st, b);
+    html += calSimpleLine('close', b.close);
+    html += calOffLine(b, cumMap, dnum, target);
     html += '</div></div></td>';
     return html;
   }
 
   function calendarHtml(record, targetDef, monthKey, state, todayStr) {
     var st = normalizeSettings(record.settings);
-    var locked = record.status === 'submitted';
     var days = util.daysInMonth(monthKey);
     var firstWd = util.firstWeekday(monthKey);
     var todayStr2 = String(todayStr || util.todayKST());
@@ -1411,10 +1472,10 @@
     var cumMap = offCumulativeMap(record);
     var target = clampTarget(record.target);
     var notes = record.dayNotes || {};
-    var editingDay = state && state.editingDay ? Number(state.editingDay) : 0;
     var parts = String(monthKey).split('-');
     var ymLabel = parts[0] + '.' + parts[1];
     var cellCount = Math.ceil((firstWd + days) / 7) * 7;
+    var rowCount = Math.round(cellCount / 7);
 
     var head = '<thead><tr>';
     for (var w = 0; w < 7; w++) {
@@ -1428,25 +1489,14 @@
       if (cell % 7 === 0) body += '<tr>';
       var dnum = cell - firstWd + 1;
       if (dnum < 1 || dnum > days) body += '<td class="sched-cal-td sched-cal-empty"></td>';
-      else body += calendarDayCellHtml(record, dnum, monthKey, st, buckets, cumMap, notes, todayDay, target, locked);
+      else body += calendarDayCellHtml(record, dnum, monthKey, st, buckets, cumMap, notes, todayDay, target);
       if (cell % 7 === 6) body += '</tr>';
     }
     body += '</tbody>';
 
-    var noteEditHtml = '';
-    if (editingDay >= 1 && editingDay <= days && !locked) {
-      var curNote = notes[String(editingDay)] || '';
-      noteEditHtml = '<div class="sched-cal-noteedit sched-no-print" data-day-note-editor>' +
-        '<strong>' + editingDay + '일 메모</strong>' +
-        '<input type="text" class="sched-cal-noteinput" data-day-note-input maxlength="' + MAX_DAY_NOTE_LEN + '" value="' + esc(curNote) + '" placeholder="예: 새해첫날, 신년회" aria-label="' + editingDay + '일 날짜 메모">' +
-        '<button type="button" class="btn btn-sm btn-primary" data-action="day-note-save">저장</button>' +
-        '<button type="button" class="btn btn-sm btn-ghost" data-action="day-note-clear">지우기</button>' +
-        '<button type="button" class="btn btn-sm btn-ghost" data-action="day-note-cancel">닫기</button>' +
-      '</div>';
-    }
-
     var totalsHtml = '<div class="sched-cal-totals">' +
       '<span class="sched-cal-totals-label">휴무 누적</span>' +
+      '<span class="sched-cal-totals-list">' +
       (record.employees || []).map(function (emp) {
         var s = computeRowSummary(record, emp.id);
         var over = s.off > target;
@@ -1454,12 +1504,14 @@
           '<span class="sched-cal-total-name">' + esc(displayName(emp)) + '</span> <b>' + s.off + '/' + s.target + '</b>' +
         '</span>';
       }).join('') +
+      '</span>' +
+      '<button type="button" class="btn btn-sm sched-cal-emp-manage sched-no-print" data-action="emp-manage">직원 관리</button>' +
     '</div>';
 
     var memo = record.monthMemo || '';
     var memoHtml = '<div class="sched-cal-memo">' +
       '<label class="sched-cal-memo-label sched-no-print" for="sched-month-memo">월간 비고 / 변경 메모</label>' +
-      '<textarea id="sched-month-memo" class="sched-cal-memo-input sched-no-print" data-month-memo maxlength="' + MAX_MONTH_MEMO_LEN + '" rows="3" placeholder="예: 6일 마감 추가 / 7일 한 명 휴무"' + (locked ? ' readonly' : '') + ' aria-label="월간 비고 및 변경 메모">' + esc(memo) + '</textarea>' +
+      '<textarea id="sched-month-memo" class="sched-cal-memo-input sched-no-print" data-month-memo maxlength="' + MAX_MONTH_MEMO_LEN + '" rows="3" placeholder="예: 6일 마감 추가 / 7일 한 명 휴무"' + (record.status === 'submitted' ? ' readonly' : '') + ' aria-label="월간 비고 및 변경 메모">' + esc(memo) + '</textarea>' +
       '<div class="sched-cal-memo-print" data-cal-memo-print>' + (memo ? esc(memo) : '') + '</div>' +
     '</div>';
 
@@ -1472,14 +1524,146 @@
         '</div>' +
         '<div class="sched-cal-ym">' + esc(ymLabel) + '</div>' +
       '</div>' +
-      noteEditHtml +
+      '<div class="sched-cal-legend sched-no-print" data-cal-legend>' + esc(CAL_LEGEND_TEXT) + '</div>' +
       '<div class="sched-cal-scroll">' +
-        '<table class="sched-cal" data-sched-cal>' + head + body + '</table>' +
+        '<table class="sched-cal" data-sched-cal style="--sched-cal-rows:' + rowCount + '">' + head + body + '</table>' +
       '</div>' +
       totalsHtml +
       memoHtml +
-      '<p class="hint sched-cal-hint sched-no-print">날짜를 누르면 날짜 메모를 입력할 수 있습니다. 굵은 이름 옆 위첨자는 그날까지 누적 정기 휴무 횟수이며, 월 기준 휴무를 넘으면 빨갛게 표시됩니다. 오픈·마감 인원이 0명인 날은 ‘오픈 0 / 마감 0’으로 표시됩니다.</p>' +
+      '<p class="hint sched-cal-hint sched-no-print">칸을 누르면 그날 스케줄 입력 창이 열립니다. 굵은 이름 옆 위첨자는 그날까지 누적 정기 휴무 횟수이며, 월 기준 휴무를 넘으면 빨갛게 표시됩니다. 연차·반차·결근은 작은 글씨(연·반·결)로 붙습니다.</p>' +
     '</section>';
+  }
+
+  /* ---- 그날 스케줄 입력 모달 (상태 선택 → 직원 이름 톡톡) ---- */
+
+  function dayStateButtonsHtml(activeState, locked, settings) {
+    var st = normalizeSettings(settings);
+    var dis = locked ? ' disabled' : '';
+    var codes = [];
+    DAY_MODAL_STATES.forEach(function (code) {
+      if (!dayModalStateAllowed(code, st)) return;
+      codes.push(code);
+    });
+    return codes.map(function (code) {
+      var active = activeState === code;
+      var cls = 'sched-dm-state sched-dm-state-' + code + (active ? ' is-active' : '');
+      return '<button type="button" class="' + cls + '" data-action="dm-state" data-state="' + code + '" aria-pressed="' + (active ? 'true' : 'false') + '"' + dis + '>' + esc(DAY_MODAL_STATE_LABELS[code]) + '</button>';
+    }).join('');
+  }
+
+  function dayModalChipHtml(emp, code, locked) {
+    var stateName = code && MARKS[code] ? MARKS[code].name : '미지정';
+    var cls = 'sched-dm-chip' + (code ? ' is-set is-' + code : ' is-empty');
+    var dis = locked ? ' disabled' : '';
+    return '<button type="button" class="' + cls + '" data-action="dm-assign" data-emp="' + esc(emp.id) + '" data-dm-emp="' + esc(emp.id) + '" data-current="' + esc(code || '') + '" aria-label="' + esc(displayName(emp) + ' — ' + stateName) + '"' + dis + '>' +
+      '<span class="sched-dm-chip-name">' + esc(displayName(emp)) + '</span>' +
+      '<span class="sched-dm-chip-state">' + esc(stateName) + '</span>' +
+    '</button>';
+  }
+
+  function dayModalHtml(record, targetDef, monthKey, state, todayStr) {
+    var day = state && state.modalDay ? Number(state.modalDay) : 0;
+    var days = util.daysInMonth(monthKey);
+    if (!(day >= 1 && day <= days)) return '';
+    var locked = record.status === 'submitted';
+    var st = normalizeSettings(record.settings);
+    var selected = state && state.modalState ? String(state.modalState) : 'open';
+    if (!dayModalStateAllowed(selected, st)) selected = 'open';
+    var note = (record.dayNotes && record.dayNotes[String(day)]) || '';
+    var title = formatDayModalTitle(monthKey, day);
+    var prevDis = day <= 1 ? ' disabled' : '';
+    var nextDis = day >= days ? ' disabled' : '';
+    var dis = locked ? ' disabled' : '';
+    var chips = (record.employees || []).map(function (emp) {
+      return dayModalChipHtml(emp, cellValue(record, emp.id, day), locked);
+    }).join('');
+    if (!chips) chips = '<p class="sched-dm-empty">등록된 직원이 없습니다. 달력 아래 <strong>직원 관리</strong>에서 먼저 직원을 추가해 주세요.</p>';
+    var lockedNotice = locked
+      ? '<div class="sched-dm-locked" data-day-modal-locked role="status">제출 완료된 스케줄입니다. 읽기 전용으로 조회만 할 수 있습니다. (수정으로 되돌리면 편집할 수 있습니다.)</div>'
+      : '';
+    return '<div class="sched-dm-backdrop sched-no-print" data-day-modal-backdrop>' +
+      '<div class="sched-dm-card" role="dialog" aria-modal="true" aria-labelledby="sched-dm-title" data-day-modal data-day="' + day + '">' +
+        '<div class="sched-dm-head">' +
+          '<button type="button" class="icon-btn sched-dm-nav" data-action="dm-prev-day" aria-label="이전 날" title="이전 날"' + prevDis + '>‹</button>' +
+          '<strong class="sched-dm-title" id="sched-dm-title" data-day-modal-title>' + esc(title) + '</strong>' +
+          '<button type="button" class="icon-btn sched-dm-nav" data-action="dm-next-day" aria-label="다음 날" title="다음 날"' + nextDis + '>›</button>' +
+          '<button type="button" class="icon-btn sched-dm-close" data-action="dm-close" aria-label="닫기" title="닫기">✕</button>' +
+        '</div>' +
+        lockedNotice +
+        '<div class="sched-dm-body" data-day-modal-scroll>' +
+          '<label class="sched-dm-note-field"><span>날짜 메모 / 행사</span>' +
+            '<input type="text" class="sched-dm-note-input" data-day-modal-note maxlength="' + MAX_DAY_NOTE_LEN + '" value="' + esc(note) + '" placeholder="예: 새해첫날, 신년회" autocomplete="off" aria-label="날짜 메모"' + (locked ? ' readonly' : '') + '>' +
+          '</label>' +
+          '<div class="sched-dm-section">' +
+            '<div class="sched-dm-label">1. 근무조 / 상태 선택</div>' +
+            '<div class="sched-dm-states" role="group" aria-label="근무조 및 상태 선택">' + dayStateButtonsHtml(selected, locked, st) + '</div>' +
+          '</div>' +
+          '<div class="sched-dm-section">' +
+            '<div class="sched-dm-label">2. 직원 이름을 눌러 배정 <small>선택한 상태: <b data-day-modal-selected>' + esc(DAY_MODAL_STATE_LABELS[selected]) + '</b></small></div>' +
+            '<div class="sched-dm-chips" role="group" aria-label="직원 배정">' + chips + '</div>' +
+          '</div>' +
+          '<div class="sched-dm-summary" data-day-modal-summary role="status">' + esc(dayModalSummaryText(record, day)) + '</div>' +
+        '</div>' +
+        '<div class="sched-dm-foot">' +
+          '<button type="button" class="btn btn-sm btn-ghost" data-action="dm-close">닫기</button>' +
+          '<button type="button" class="btn btn-sm btn-primary" data-action="dm-save-close"' + dis + '>저장 후 닫기</button>' +
+        '</div>' +
+      '</div>' +
+    '</div>';
+  }
+
+  /* ---- 직원 명단 관리 모달 (달력 화면에서 이름·표시 이름·직책 추가/수정/삭제) ---- */
+
+  function empModalInputHtml(empId, field, label, value, maxLen, placeholder, extra) {
+    var attrs = extra ? ' ' + extra : '';
+    return '<label class="sched-em-field"><span>' + label + '</span>' +
+      '<input type="text" data-em-emp="' + esc(empId) + '" data-em-field="' + field + '" maxlength="' + maxLen + '" value="' + esc(value || '') + '"' + (placeholder ? ' placeholder="' + esc(placeholder) + '"' : '') + ' autocomplete="off"' + attrs + '>' +
+    '</label>';
+  }
+
+  function empManageModalHtml(record, targetDef, monthKey, state) {
+    if (!state || !state.empModal) return '';
+    var locked = record.status === 'submitted';
+    var dis = locked ? ' disabled' : '';
+    var employees = record.employees || [];
+    var rows = employees.map(function (emp) {
+      var eid = esc(emp.id);
+      return '<div class="sched-em-row" data-em-row="' + eid + '">' +
+        empModalInputHtml(emp.id, 'name', '이름', emp.name, MAX_NAME_LEN, '이름', 'aria-label="' + esc(emp.name + ' 이름') + '"' + dis) +
+        empModalInputHtml(emp.id, 'alias', '표시 이름 <small>달력용</small>', emp.alias, MAX_ALIAS_LEN, '예: 서연, A', 'aria-label="' + esc(emp.name + ' 표시 이름') + '"' + dis) +
+        empModalInputHtml(emp.id, 'role', '직책 <small>선택</small>', emp.role, MAX_ROLE_LEN, '예: 파트', 'aria-label="' + esc(emp.name + ' 직책') + '"' + dis) +
+        empModalInputHtml(emp.id, 'memo', '메모 <small>선택</small>', emp.memo, MAX_MEMO_LEN, '예: 오전 근무', 'aria-label="' + esc(emp.name + ' 메모') + '"' + dis) +
+        '<div class="sched-em-row-actions">' +
+          '<button type="button" class="btn btn-sm btn-primary" data-action="em-save" data-emp="' + eid + '"' + dis + '>저장</button>' +
+          '<button type="button" class="btn btn-sm btn-ghost sched-em-del" data-action="em-del" data-emp="' + eid + '"' + dis + '>삭제</button>' +
+        '</div>' +
+      '</div>';
+    }).join('');
+    if (!rows) rows = '<p class="sched-em-empty">등록된 직원이 없습니다. 위에서 첫 직원을 추가해 주세요.</p>';
+    return '<div class="sched-em-backdrop sched-no-print" data-emp-modal-backdrop>' +
+      '<div class="sched-em-card" role="dialog" aria-modal="true" aria-labelledby="sched-em-title" data-emp-modal>' +
+        '<div class="sched-em-head">' +
+          '<strong class="sched-em-title" id="sched-em-title">직원 명단 관리</strong>' +
+          '<span class="sched-em-sub">' + esc(targetDef ? targetDef.name : '') + ' · 이름 · 표시 이름(별칭) · 직책</span>' +
+          '<button type="button" class="icon-btn sched-dm-close" data-action="em-close" aria-label="닫기" title="닫기">✕</button>' +
+        '</div>' +
+        '<div class="sched-em-body" data-emp-modal-scroll>' +
+          '<div class="sched-em-add" role="group" aria-label="직원 추가">' +
+            '<div class="sched-em-add-title">직원 추가</div>' +
+            '<div class="sched-em-add-grid">' +
+              '<label class="sched-em-field"><span>이름</span><input type="text" data-em-new="name" maxlength="' + MAX_NAME_LEN + '" placeholder="직원 이름" autocomplete="off"' + dis + '></label>' +
+              '<label class="sched-em-field"><span>표시 이름 <small>달력용·선택</small></span><input type="text" data-em-new="alias" maxlength="' + MAX_ALIAS_LEN + '" placeholder="예: 서연, A" autocomplete="off"' + dis + '></label>' +
+              '<label class="sched-em-field"><span>직책 <small>선택</small></span><input type="text" data-em-new="role" maxlength="' + MAX_ROLE_LEN + '" placeholder="예: 매니저, 파트" autocomplete="off"' + dis + '></label>' +
+              '<label class="sched-em-field"><span>메모 <small>선택</small></span><input type="text" data-em-new="memo" maxlength="' + MAX_MEMO_LEN + '" placeholder="예: 오전 근무" autocomplete="off"' + dis + '></label>' +
+            '</div>' +
+            '<button type="button" class="btn btn-sm btn-primary sched-em-add-btn" data-action="em-add"' + dis + '>+ 직원 추가</button>' +
+          '</div>' +
+          '<div class="sched-em-list-title">등록된 직원 <small>' + employees.length + '명</small></div>' +
+          '<div class="sched-em-list">' + rows + '</div>' +
+        '</div>' +
+        '<div class="sched-em-foot"><button type="button" class="btn btn-sm" data-action="em-close">닫기</button></div>' +
+      '</div>' +
+    '</div>';
   }
 
   /* ---- 연장근무 관리 탭 ---- */
@@ -1604,8 +1788,8 @@
 
   function tabsHtml(activeTab) {
     var items = [
-      { tab: 'matrix', label: '매트릭스 입력' },
       { tab: 'calendar', label: '월간 캘린더' },
+      { tab: 'matrix', label: '전체 표' },
       { tab: 'overtime', label: '연장근무 관리' }
     ];
     return '<div class="tabs sched-tabs sched-no-print" role="tablist" aria-label="스케줄 화면 전환">' +
@@ -1631,7 +1815,7 @@
     var kindLabel = targetDef.kind === 'factory' ? '공장' : '매장';
     var todayMonth = String(todayStr || util.todayKST()).slice(0, 7);
     var dis = locked ? ' disabled' : '';
-    var activeTab = normalizeTab(state && state.tab) || 'matrix';
+    var activeTab = defaultTabFor(state && state.tab);
     var sdef = normalizeSettings(record.settings);
 
     var submittedBanner = locked
@@ -1722,10 +1906,12 @@
       view: initialStore ? 'store' : 'hub',
       storeId: initialStore,
       month: isValidMonth(p.month) ? String(p.month) : today.slice(0, 7),
-      tab: normalizeTab(p.tab) || 'matrix',
+      tab: defaultTabFor(p.tab),
       brush: 'off',
       editingEmpId: '',
-      editingDay: 0,
+      modalDay: 0,
+      modalState: 'open',
+      empModal: false,
       editingOvertimeId: '',
       sampleSeeded: false,
       account: (auth && auth.getAccount) ? auth.getAccount() : null,
@@ -1751,7 +1937,7 @@
       try {
         if (typeof history === 'undefined' || !history || !history.replaceState) return;
         var hash = state.view === 'store'
-          ? '#/schedule?store=' + encodeURIComponent(state.storeId) + '&month=' + state.month + (state.tab !== 'matrix' ? '&tab=' + state.tab : '')
+          ? '#/schedule?store=' + encodeURIComponent(state.storeId) + '&month=' + state.month + (state.tab !== DEFAULT_TAB ? '&tab=' + state.tab : '')
           : '#/schedule?month=' + state.month;
         history.replaceState(null, '', hash);
       } catch (e) { /* 해시 갱신 실패는 무시 */ }
@@ -1767,6 +1953,7 @@
       try {
         if (document && document.body && document.body.classList) {
           document.body.classList.toggle('sched-print-mode', state.view === 'store');
+          document.body.classList.toggle('sched-modal-open', state.view === 'store' && !!(state.modalDay || state.empModal));
         }
       } catch (e) { /* ignore */ }
     }
@@ -1797,7 +1984,9 @@
         var bucket = currentMonthBucket();
         created.forEach(function (id) { adapter.saveMonth(state.month, id, bucket[id]); });
         var rec = bucket[targetDef.id];
-        container.innerHTML = storeHtml(rec, targetDef, state.month, state, util.todayKST());
+        container.innerHTML = storeHtml(rec, targetDef, state.month, state, util.todayKST()) +
+          dayModalHtml(rec, targetDef, state.month, state, util.todayKST()) +
+          empManageModalHtml(rec, targetDef, state.month, state);
         return;
       }
       var optsHub = seedOpts();
@@ -1861,7 +2050,8 @@
       if (!isValidMonth(nextMonth)) return;
       state.month = nextMonth;
       state.editingEmpId = '';
-      state.editingDay = 0;
+      state.modalDay = 0;
+      state.empModal = false;
       state.editingOvertimeId = '';
       syncHash();
       render();
@@ -1871,34 +2061,171 @@
       var tab = normalizeTab(nextTab);
       if (!tab) return;
       state.tab = tab;
-      state.editingDay = 0;
+      state.modalDay = 0;
+      state.empModal = false;
       state.editingOvertimeId = '';
       syncHash();
       render();
     }
 
-    function saveDayNote() {
+    /* ---- 그날 스케줄 입력 모달 ---- */
+
+    function openDayModal(day) {
       var rec = currentRecord();
-      if (!rec || rec.status === 'submitted') return;
-      var day = Number(state.editingDay);
-      if (!(day >= 1 && day <= 31)) return;
-      var note = setDayNote(rec, day, fieldValue('[data-day-note-input]'));
-      saveRecord(rec);
-      state.editingDay = 0;
+      if (!rec) return;
+      var d = Number(day);
+      if (!(d >= 1 && d <= util.daysInMonth(state.month))) return;
+      state.modalDay = d;
+      state.modalState = 'open';
+      state.empModal = false;
       render();
-      util.toast(note ? (day + '일 메모를 저장했습니다.') : (day + '일 메모를 지웠습니다.'));
     }
 
-    function clearDayNote() {
+    /* 모달의 날짜 메모 입력값을 레코드에 반영(바뀐 경우에만 저장). 모달을 닫거나 날짜를 옮길 때 호출합니다. */
+    function flushModalNote(showToast) {
+      var rec = currentRecord();
+      if (!rec || rec.status === 'submitted') return '';
+      var day = Number(state.modalDay);
+      if (!(day >= 1 && day <= 31)) return '';
+      var el = null;
+      try { el = container.querySelector('[data-day-modal-note]'); } catch (e) { el = null; }
+      if (!el) return '';
+      var val = String(el.value === null || el.value === undefined ? '' : el.value);
+      var before = (rec.dayNotes && rec.dayNotes[String(day)]) || '';
+      var note = setDayNote(rec, day, val);
+      if (note !== before) {
+        saveRecord(rec);
+        if (showToast) util.toast(note ? (day + '일 메모를 저장했습니다.') : (day + '일 메모를 지웠습니다.'));
+      }
+      return note;
+    }
+
+    function closeDayModal() {
+      if (!state.modalDay) return;
+      flushModalNote(false);
+      state.modalDay = 0;
+      render();
+    }
+
+    function saveCloseDayModal() {
+      var rec = currentRecord();
+      if (!rec || !state.modalDay) return;
+      var day = Number(state.modalDay);
+      if (rec.status === 'submitted') {
+        state.modalDay = 0;
+        render();
+        util.toast('제출 완료된 스케줄은 읽기 전용입니다.');
+        return;
+      }
+      flushModalNote(false);
+      saveRecord(rec);
+      state.modalDay = 0;
+      render();
+      util.toast(formatDayModalTitle(state.month, day) + ' 스케줄을 저장했습니다.');
+    }
+
+    function moveDayModal(delta) {
+      var days = util.daysInMonth(state.month);
+      var cur = Number(state.modalDay);
+      if (!(cur >= 1 && cur <= days)) return;
+      flushModalNote(false);
+      var next = cur + delta;
+      if (next < 1) next = 1;
+      if (next > days) next = days;
+      if (next === cur) return;
+      state.modalDay = next;
+      render();
+    }
+
+    function setModalState(stateKey) {
+      var rec = currentRecord();
+      if (!rec || !state.modalDay) return;
+      if (rec.status === 'submitted') { util.toast('제출 완료된 스케줄입니다. 수정으로 되돌리면 편집할 수 있습니다.'); return; }
+      if (!dayModalStateAllowed(stateKey, rec.settings)) return;
+      state.modalState = stateKey;
+      render();
+    }
+
+    function assignFromModal(empId) {
+      var rec = currentRecord();
+      if (!rec || !state.modalDay) return;
+      if (rec.status === 'submitted') { util.toast('제출 완료된 스케줄입니다. 수정으로 되돌리면 편집할 수 있습니다.'); return; }
+      var day = Number(state.modalDay);
+      if (!(day >= 1 && day <= util.daysInMonth(state.month))) return;
+      var emp = null;
+      (rec.employees || []).forEach(function (e) { if (e.id === empId) emp = e; });
+      if (!emp) return;
+      var selected = state.modalState || 'open';
+      var code = selected === 'clear' ? '' : normalizeCode(selected);
+      if (selected !== 'clear' && !code) return;
+      setCell(rec, empId, day, code);
+      saveRecord(rec);
+      renderKeepScroll('[data-day-modal-scroll]');
+    }
+
+    /* 모달을 연 채로 다시 그릴 때 스크롤 위치를 유지 */
+    function renderKeepScroll(selector) {
+      var sc = null;
+      try {
+        var el = container.querySelector(selector);
+        if (el && typeof el.scrollTop === 'number') sc = el.scrollTop;
+      } catch (e) { sc = null; }
+      render();
+      try {
+        if (sc) {
+          var el2 = container.querySelector(selector);
+          if (el2) el2.scrollTop = sc;
+        }
+      } catch (e2) { /* ignore */ }
+    }
+
+    /* ---- 직원 명단 관리 모달 ---- */
+
+    function empModalField(empId, field) {
+      return fieldValue('[data-em-emp="' + empId + '"][data-em-field="' + field + '"]');
+    }
+
+    function doEmpModalAdd() {
       var rec = currentRecord();
       if (!rec || rec.status === 'submitted') return;
-      var day = Number(state.editingDay);
-      if (!(day >= 1 && day <= 31)) return;
-      setDayNote(rec, day, '');
+      var res = addEmployee(rec, {
+        name: fieldValue('[data-em-new="name"]'),
+        alias: fieldValue('[data-em-new="alias"]'),
+        role: fieldValue('[data-em-new="role"]'),
+        memo: fieldValue('[data-em-new="memo"]')
+      });
+      if (!res.ok) { util.toast(res.error, 'error'); return; }
       saveRecord(rec);
-      state.editingDay = 0;
       render();
-      util.toast(day + '일 메모를 지웠습니다.');
+      util.toast('직원을 추가했습니다: ' + res.employee.name);
+    }
+
+    function doEmpModalSave(empId) {
+      var rec = currentRecord();
+      if (!rec || rec.status === 'submitted') return;
+      var err = updateEmployee(rec, empId, {
+        name: empModalField(empId, 'name'),
+        alias: empModalField(empId, 'alias'),
+        role: empModalField(empId, 'role'),
+        memo: empModalField(empId, 'memo')
+      });
+      if (err) { util.toast(err, 'error'); return; }
+      saveRecord(rec);
+      renderKeepScroll('[data-emp-modal-scroll]');
+      util.toast('직원 정보를 수정했습니다.');
+    }
+
+    function doEmpModalDelete(empId) {
+      var rec = currentRecord();
+      if (!rec || rec.status === 'submitted') return;
+      var targetEmp = null;
+      (rec.employees || []).forEach(function (emp) { if (emp.id === empId) targetEmp = emp; });
+      if (!targetEmp) return;
+      if (!askConfirm('「' + targetEmp.name + '」 직원과 입력된 일정을 삭제할까요?')) return;
+      removeEmployee(rec, empId);
+      saveRecord(rec);
+      render();
+      util.toast('직원을 삭제했습니다: ' + targetEmp.name);
     }
 
     function overtimeFieldsFromDom() {
@@ -1956,8 +2283,17 @@
     }
 
     function handleClick(e) {
-      var btn = e && e.target && e.target.closest ? e.target.closest('[data-action]') : null;
-      if (!btn) return;
+      var target = e && e.target ? e.target : null;
+      var btn = target && target.closest ? target.closest('[data-action]') : null;
+      if (!btn) {
+        /* 모달 바깥(어두운 배경)을 누르면 닫기 */
+        var bd = target && target.closest ? target.closest('[data-day-modal-backdrop], [data-emp-modal-backdrop]') : null;
+        if (bd && target === bd) {
+          if (state.modalDay) { closeDayModal(); return; }
+          if (state.empModal) { state.empModal = false; render(); return; }
+        }
+        return;
+      }
       var action = btn.getAttribute ? btn.getAttribute('data-action') : '';
       var rec = currentRecord();
 
@@ -2027,16 +2363,38 @@
         return;
       }
 
-      if (action === 'day-note') {
+      /* ---- 월간 캘린더: 칸을 누르면 그날 스케줄 입력 모달 ---- */
+      if (action === 'day-open') {
         if (!rec) return;
-        if (rec.status === 'submitted') { util.toast('제출 완료된 스케줄은 날짜 메모를 수정할 수 없습니다.'); return; }
-        state.editingDay = Number(btn.getAttribute('data-day')) || 0;
+        openDayModal(btn.getAttribute('data-day'));
+        return;
+      }
+      if (action === 'dm-close') { closeDayModal(); return; }
+      if (action === 'dm-save-close') { saveCloseDayModal(); return; }
+      if (action === 'dm-prev-day') { moveDayModal(-1); return; }
+      if (action === 'dm-next-day') { moveDayModal(1); return; }
+      if (action === 'dm-state') {
+        setModalState(String(btn.getAttribute('data-state') || ''));
+        return;
+      }
+      if (action === 'dm-assign') {
+        assignFromModal(String(btn.getAttribute('data-emp') || ''));
+        return;
+      }
+
+      /* ---- 직원 명단 관리 모달 (달력 화면) ---- */
+      if (action === 'emp-manage') {
+        if (!rec) return;
+        if (rec.status === 'submitted') { util.toast('제출 완료된 스케줄입니다. 수정으로 되돌리면 직원 명단을 편집할 수 있습니다.'); return; }
+        state.empModal = true;
+        state.modalDay = 0;
         render();
         return;
       }
-      if (action === 'day-note-save') { saveDayNote(); return; }
-      if (action === 'day-note-clear') { clearDayNote(); return; }
-      if (action === 'day-note-cancel') { state.editingDay = 0; render(); return; }
+      if (action === 'em-close') { state.empModal = false; render(); return; }
+      if (action === 'em-add') { doEmpModalAdd(); return; }
+      if (action === 'em-save') { doEmpModalSave(String(btn.getAttribute('data-emp') || '')); return; }
+      if (action === 'em-del') { doEmpModalDelete(String(btn.getAttribute('data-emp') || '')); return; }
 
       if (action === 'overtime-save') { doSaveOvertime(); return; }
       if (action === 'overtime-cancel') { state.editingOvertimeId = ''; render(); return; }
@@ -2099,14 +2457,15 @@
         return;
       }
       if (action === 'print') {
-        /* 월간 캘린더 보기로 전환한 뒤 A4 가로 1장으로 인쇄 */
+        /* 월간 캘린더 보기로 전환(모달이 열려 있으면 닫고) A4 가로 1장으로 인쇄 */
         if (state.tab !== 'calendar') {
           state.tab = 'calendar';
-          state.editingDay = 0;
           state.editingOvertimeId = '';
           syncHash();
-          render();
         }
+        state.modalDay = 0;
+        state.empModal = false;
+        render();
         try {
           if (typeof window.print === 'function') window.print();
           else util.toast('이 환경에서는 인쇄할 수 없습니다.', 'error');
@@ -2116,11 +2475,12 @@
       if (action === 'print-matrix') {
         if (state.tab !== 'matrix') {
           state.tab = 'matrix';
-          state.editingDay = 0;
           state.editingOvertimeId = '';
           syncHash();
-          render();
         }
+        state.modalDay = 0;
+        state.empModal = false;
+        render();
         try {
           if (typeof window.print === 'function') window.print();
           else util.toast('이 환경에서는 인쇄할 수 없습니다.', 'error');
@@ -2133,10 +2493,19 @@
       var t = e && e.target ? e.target : null;
       if (!t || !t.matches) return;
       var rec = currentRecord();
-      var isTarget = false, isSetting = false, isMemo = false;
+      var isTarget = false, isSetting = false, isMemo = false, isDmNote = false;
       try { isTarget = t.matches('[data-target-input]'); } catch (err) { isTarget = false; }
       try { isSetting = t.matches('[data-setting]'); } catch (err1) { isSetting = false; }
       try { isMemo = t.matches('[data-month-memo]'); } catch (err2) { isMemo = false; }
+      try { isDmNote = t.matches('[data-day-modal-note]'); } catch (errDm) { isDmNote = false; }
+
+      if (isDmNote) {
+        /* 그날 스케줄 모달의 날짜 메모 — 입력 중 포커스를 잃지 않도록 다시 그리지 않고 바로 저장 */
+        if (!rec || rec.status === 'submitted' || !state.modalDay) return;
+        setDayNote(rec, state.modalDay, t.value);
+        saveRecord(rec);
+        return;
+      }
 
       if (isTarget) {
         if (!rec || rec.status === 'submitted') return;
@@ -2171,30 +2540,66 @@
       }
     }
 
+    /* 모달 날짜 메모 한글 입력 등 실시간 자동 저장 (재렌더 없이 레코드·localStorage만 갱신) */
+    function handleInput(e) {
+      var t = e && e.target ? e.target : null;
+      if (!t || !t.matches) return;
+      var rec = currentRecord();
+      var isDmNote = false;
+      try { isDmNote = t.matches('[data-day-modal-note]'); } catch (err) { isDmNote = false; }
+      if (isDmNote) {
+        if (!rec || rec.status === 'submitted' || !state.modalDay) return;
+        setDayNote(rec, state.modalDay, t.value);
+        saveRecord(rec);
+      }
+    }
+
     function handleKeydown(e) {
       var t = e && e.target ? e.target : null;
       if (!t || !t.matches) return;
-      if (e.key === 'Enter') {
-        var isNew = false, isEmp = false, isTargetInput = false, isDayNote = false, isOvertimeField = false;
+      if (e.key === 'Enter' || e.key === ' ' || e.key === 'Spacebar') {
+        var isNew = false, isEmp = false, isTargetInput = false, isDmNote = false, isOvertimeField = false;
+        var isEmNew = false, isEmEmp = false, isDayOpen = false;
         try {
           isNew = t.matches('[data-new-field]');
           isEmp = t.matches('[data-emp-field]');
           isTargetInput = t.matches('[data-target-input]');
-          isDayNote = t.matches('[data-day-note-input]');
+          isDmNote = t.matches('[data-day-modal-note]');
           isOvertimeField = t.matches('[data-overtime-field]');
+          isEmNew = t.matches('[data-em-new]');
+          isEmEmp = t.matches('[data-em-emp]');
+          isDayOpen = t.matches('[data-action="day-open"]');
         } catch (err2) { /* ignore */ }
+        if (isDayOpen) {
+          if (e.key === 'Enter' || e.key === ' ' || e.key === 'Spacebar') {
+            if (e.preventDefault) e.preventDefault();
+            openDayModal(t.getAttribute ? t.getAttribute('data-day') : '');
+          }
+          return;
+        }
+        if (e.key !== 'Enter') return;
         if (isTargetInput) {
           if (t.blur) t.blur(); /* blur → change 이벤트로 기준 휴무 저장 */
           return;
         }
-        if (isDayNote) {
+        if (isDmNote) {
           if (e.preventDefault) e.preventDefault();
-          saveDayNote();
+          flushModalNote(true);
           return;
         }
         if (isOvertimeField) {
           if (e.preventDefault) e.preventDefault();
           doSaveOvertime();
+          return;
+        }
+        if (isEmNew) {
+          if (e.preventDefault) e.preventDefault();
+          doEmpModalAdd();
+          return;
+        }
+        if (isEmEmp) {
+          if (e.preventDefault) e.preventDefault();
+          doEmpModalSave(String(t.getAttribute ? t.getAttribute('data-em-emp') || '' : ''));
           return;
         }
         if (isNew) {
@@ -2210,8 +2615,9 @@
       } else if (e.key === 'Escape') {
         var isEmpField = false;
         try { isEmpField = t.matches('[data-emp-field]'); } catch (err3) { isEmpField = false; }
+        if (state.modalDay) { closeDayModal(); return; }
+        if (state.empModal) { state.empModal = false; render(); return; }
         if (state.editingEmpId && isEmpField) { state.editingEmpId = ''; render(); return; }
-        if (state.editingDay) { state.editingDay = 0; render(); return; }
         if (state.editingOvertimeId) { state.editingOvertimeId = ''; render(); return; }
       }
     }
@@ -2232,12 +2638,13 @@
     var offAuth = (auth && auth.subscribe) ? auth.subscribe(function (account) {
       state.account = account || null;
       if (!loaded) return;
-      if (state.editingEmpId) return; /* 편집 중에는 입력값 보호 */
+      if (state.editingEmpId || state.modalDay || state.empModal) return; /* 편집 중에는 입력값 보호 */
       render();
     }) : function () {};
 
     container.addEventListener('click', handleClick);
     container.addEventListener('change', handleChange);
+    container.addEventListener('input', handleInput);
     container.addEventListener('keydown', handleKeydown);
     if (!loaded) render(); /* Firebase 어댑터(비동기) 로딩 화면 */
 
@@ -2246,9 +2653,13 @@
       try { if (offAuth) offAuth(); } catch (e2) { /* ignore */ }
       container.removeEventListener('click', handleClick);
       container.removeEventListener('change', handleChange);
+      container.removeEventListener('input', handleInput);
       container.removeEventListener('keydown', handleKeydown);
       try {
-        if (document && document.body && document.body.classList) document.body.classList.remove('sched-print-mode');
+        if (document && document.body && document.body.classList) {
+          document.body.classList.remove('sched-print-mode');
+          document.body.classList.remove('sched-modal-open');
+        }
       } catch (e3) { /* ignore */ }
     };
   }
@@ -2264,9 +2675,17 @@
       DEFAULT_TARGET: DEFAULT_TARGET,
       TARGET_MIN: TARGET_MIN,
       TARGET_MAX: TARGET_MAX,
+      DEFAULT_TAB: DEFAULT_TAB,
       TABS: TABS,
       TAB_ALIASES: TAB_ALIASES,
+      DAY_MODAL_STATES: DAY_MODAL_STATES,
+      DAY_MODAL_STATE_LABELS: DAY_MODAL_STATE_LABELS,
+      CAL_LEGEND_TEXT: CAL_LEGEND_TEXT,
       normalizeTab: normalizeTab,
+      defaultTabFor: defaultTabFor,
+      formatDayModalTitle: formatDayModalTitle,
+      dayModalStateAllowed: dayModalStateAllowed,
+      dayModalSummaryText: dayModalSummaryText,
       MARKS: MARKS,
       WORK_CODES: WORK_CODES,
       OFF_CODES: OFF_CODES,
@@ -2354,6 +2773,10 @@
       employeeCellHtml: employeeCellHtml,
       tableHtml: tableHtml,
       calendarHtml: calendarHtml,
+      dayStateButtonsHtml: dayStateButtonsHtml,
+      dayModalChipHtml: dayModalChipHtml,
+      dayModalHtml: dayModalHtml,
+      empManageModalHtml: empManageModalHtml,
       overtimeLockedHtml: overtimeLockedHtml,
       overtimeFormHtml: overtimeFormHtml,
       overtimeHtml: overtimeHtml,
