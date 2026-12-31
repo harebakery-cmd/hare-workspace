@@ -290,6 +290,7 @@
   /* ---------- export ---------- */
   WS.store = {
     /* 저수준 */
+    db: db, auth: auth, ref: r,
     r: r, get: get, set: set, update: update, remove: remove, push: push,
     onValue: onValue, toKeyedList: toKeyedList,
     /* 공지 · 일정 · 전달사항 */
