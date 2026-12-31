@@ -30,6 +30,8 @@
   --warning-soft: #fdf3e3;
   --info: #31689c;
   --info-soft: #edf3fa;
+  --leave: #5b4bb7;
+  --leave-soft: #efecfb;
   --sun: #c25b5b;
   --sat: #4a78a8;
   --cal-today-bg: #191f28;
@@ -69,6 +71,8 @@ html[data-theme="dark"] {
   --warning-soft: #2e261b;
   --info: #7aa7d8;
   --info-soft: #1e2834;
+  --leave: #b3a6f0;
+  --leave-soft: #262244;
   --sun: #e07a70;
   --sat: #7aa7d8;
   --cal-today-bg: #f2f4f6;
@@ -104,6 +108,8 @@ html[data-theme="dark"] {
     --warning-soft: #2e261b;
     --info: #7aa7d8;
     --info-soft: #1e2834;
+    --leave: #b3a6f0;
+    --leave-soft: #262244;
     --cal-today-bg: #f2f4f6;
     --cal-today-ink: #191f28;
     color-scheme: dark;
@@ -3293,9 +3299,10 @@ html[data-theme="dark"] .editor-surface span[style*="background-color"] { color:
 }
 
 /* =====================================================================
- * 스케줄 (schedule.js) — 점포·공장 월간 근무/휴무표 · 라이트/다크 · 반응형
+ * 스케줄 (schedule.js) — 점포·공장 월간 근무조/휴무표 · 월간 캘린더 · 연차 관리 · 라이트/다크 · 반응형
  *   1) #/schedule 점포 선택 허브 (월 이동 · 카드)
- *   2) #/schedule?store=..&month=YYYY-MM 월간 표 (빠른 작성 · CSV · 인쇄 · 제출)
+ *   2) #/schedule?store=..&month=YYYY-MM[&tab=matrix|calendar|leave]
+ *        매트릭스 입력 | 월간 캘린더 | 연차 관리
  * ===================================================================== */
 .sched-page-head { align-items: flex-end; }
 .sched-page-actions { flex-wrap: wrap; }
@@ -3346,23 +3353,40 @@ html[data-theme="dark"] .editor-surface span[style*="background-color"] { color:
 .sched-submitted-banner { margin-bottom: 12px; }
 .sched-submitted-banner .banner-actions { flex: none; }
 
+/* ---- 점포별 근무조 설정 토글 ---- */
+.sched-settings { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; }
+.sched-toggle { display: inline-flex; align-items: center; gap: 5px; min-height: 30px; padding: 3px 9px 3px 6px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface-2); color: var(--ink-soft); font-size: 12px; font-weight: 650; cursor: pointer; white-space: nowrap; }
+.sched-toggle input { width: 15px; height: 15px; margin: 0; accent-color: var(--accent); cursor: pointer; }
+.sched-toggle input:disabled { cursor: not-allowed; }
+.sched-toggle:has(input:disabled) { opacity: .55; }
+
+/* ---- 탭: 매트릭스 입력 | 월간 캘린더 | 연차 관리 ---- */
+.sched-tabs { margin: 0 0 12px; width: fit-content; max-width: 100%; }
+.sched-tab { flex: 0 0 auto; }
+.sched-tab.is-active { box-shadow: var(--shadow), inset 0 0 0 1px var(--line); }
+
 /* ---- 입력 상태 팔레트 + 직원 추가 ---- */
 .sched-palette-card { padding: 14px 16px; margin-bottom: 12px; }
 .sched-palette-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; margin-bottom: 9px; }
 .sched-palette-title { color: var(--ink-soft); font-size: 12.5px; font-weight: 750; }
 .sched-palette-hint { color: var(--muted); font-size: 11.5px; line-height: 1.45; }
-.sched-palette { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.sched-palette { display: flex; flex-direction: column; gap: 7px; }
+.sched-palette-group { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.sched-palette-glabel { flex: none; min-width: 58px; color: var(--muted); font-size: 11px; font-weight: 700; letter-spacing: .02em; }
 .sched-brush { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 5px 10px 5px 6px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--ink-soft); font-size: 12px; font-weight: 650; cursor: pointer; white-space: nowrap; transition: border-color .12s, background .12s, color .12s; }
 .sched-brush:hover { border-color: var(--line-strong); background: var(--surface-2); color: var(--ink); }
 .sched-brush.is-active { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-strong); font-weight: 750; box-shadow: inset 0 0 0 1px var(--accent); }
 .sched-brush:disabled { opacity: .45; cursor: not-allowed; }
 .sched-sym { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 24px; height: 24px; border: 1px solid var(--line); border-radius: 7px; background: var(--surface-2); color: var(--muted); font-size: 12px; font-weight: 800; line-height: 1; }
 .sched-sym-cycle { border-color: transparent; background: var(--accent-soft); color: var(--accent-strong); font-size: 14px; }
-.sched-sym-blank { border-style: dashed; background: var(--surface); }
-.sched-sym-off { border-color: transparent; background: var(--accent-soft); color: var(--accent-strong); }
-.sched-sym-annual, .sched-sym-half { border-color: transparent; background: var(--info-soft); color: var(--info); }
+.sched-sym-blank { border-style: dashed; background: var(--surface); font-size: 11px; }
+.sched-sym-open { border-color: transparent; background: var(--ok-soft); color: var(--ok); }
+.sched-sym-middle { border-color: transparent; background: var(--info-soft); color: var(--info); }
+.sched-sym-close { border-color: transparent; background: var(--accent-soft); color: var(--accent-strong); }
+.sched-sym-pos { border-color: transparent; background: var(--warning-soft); color: var(--warning); }
+.sched-sym-off { border-color: transparent; background: var(--surface-3); color: var(--ink); box-shadow: inset 0 0 0 1px var(--line-strong); }
+.sched-sym-annual, .sched-sym-half { border-color: transparent; background: var(--leave-soft); color: var(--leave); }
 .sched-sym-absent { border-color: transparent; background: var(--danger-soft); color: var(--danger); }
-.sched-sym-special { border-color: transparent; background: var(--ok-soft); color: var(--ok); }
 
 .sched-add-form { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 8px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
 .sched-add-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1 1 130px; color: var(--ink-soft); font-size: 11.5px; font-weight: 650; }
@@ -3370,6 +3394,7 @@ html[data-theme="dark"] .editor-surface span[style*="background-color"] { color:
 .sched-add-field input { width: 100%; min-height: 36px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); color: var(--ink); font-size: 13px; }
 .sched-add-field input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 .sched-add-field input:disabled { opacity: .55; }
+.sched-add-alias { flex: 0.9 1 110px; }
 .sched-add-memo { flex: 1.4 1 170px; }
 .sched-add-btn { min-height: 36px; flex: none; }
 
@@ -3386,6 +3411,7 @@ html[data-theme="dark"] .editor-surface span[style*="background-color"] { color:
 .sched-emp-cell { z-index: 3; padding: 6px 8px 6px 14px; }
 .sched-row:hover .sched-emp-cell { background: var(--surface-2); }
 .sched-emp-foot { z-index: 5; padding: 9px 14px; background: var(--surface-2); color: var(--ink-soft); font-size: 11.5px; font-weight: 700; white-space: nowrap; }
+.sched-emp-foot small { margin-left: 4px; color: var(--muted); font-size: 9.5px; font-weight: 600; }
 
 .sched-day-th { width: 28px; }
 .sched-day-num { display: block; color: var(--ink-soft); font-size: 12px; font-weight: 750; line-height: 1.2; font-variant-numeric: tabular-nums; }
@@ -3400,11 +3426,14 @@ html[data-theme="dark"] .editor-surface span[style*="background-color"] { color:
 .sched-cell { display: flex; align-items: center; justify-content: center; width: 100%; height: 36px; margin: 0; padding: 0; border: 0; background: transparent; color: var(--ink); font-size: 12.5px; font-weight: 800; line-height: 1; cursor: pointer; transition: background .1s; }
 .sched-cell:hover { background: var(--surface-2); }
 .sched-cell:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-.sched-cell.is-off { background: var(--accent-soft); color: var(--accent-strong); }
-.sched-cell.is-annual { background: var(--info-soft); color: var(--info); }
-.sched-cell.is-half { background: var(--info-soft); color: var(--info); font-size: 11px; }
+.sched-cell.is-open { background: var(--ok-soft); color: var(--ok); }
+.sched-cell.is-middle { background: var(--info-soft); color: var(--info); }
+.sched-cell.is-close { background: var(--accent-soft); color: var(--accent-strong); }
+.sched-cell.is-pos { background: var(--warning-soft); color: var(--warning); }
+.sched-cell.is-off { background: var(--surface-3); color: var(--ink); box-shadow: inset 0 0 0 1px var(--line-strong); }
+.sched-cell.is-annual { background: var(--leave-soft); color: var(--leave); }
+.sched-cell.is-half { background: var(--leave-soft); color: var(--leave); font-size: 11px; }
 .sched-cell.is-absent { background: var(--danger-soft); color: var(--danger); }
-.sched-cell.is-special { background: var(--ok-soft); color: var(--ok); }
 .sched-cell.is-blank { color: transparent; }
 .sched-cell.is-blank:hover::after { content: '+'; color: var(--line-strong); font-size: 13px; font-weight: 600; }
 .sched-cell.is-locked, .sched-cell:disabled { cursor: default; }
@@ -3425,13 +3454,26 @@ html[data-theme="dark"] .editor-surface span[style*="background-color"] { color:
 .sched-foot-row .sched-day-cell { height: 34px; }
 .sched-daily { display: inline-flex; align-items: center; justify-content: center; min-width: 22px; height: 22px; padding: 0 3px; border-radius: 6px; font-size: 11.5px; font-weight: 750; font-variant-numeric: tabular-nums; }
 .sched-daily.is-zero { color: var(--muted); font-weight: 500; }
-.sched-daily.is-busy { background: var(--accent-soft); color: var(--accent-strong); }
+.sched-daily.is-busy { background: var(--surface-3); color: var(--ink); box-shadow: inset 0 0 0 1px var(--line-strong); }
 .sched-day-foot.is-sat .sched-daily.is-busy { background: var(--info-soft); color: var(--sat); }
 .sched-day-foot.is-sun .sched-daily.is-busy { background: var(--danger-soft); color: var(--sun); }
 .sched-day-foot.is-today { box-shadow: inset 2px 0 0 var(--accent), inset -2px 0 0 var(--accent); }
 .sched-foot-total { font-size: 12px; font-weight: 800; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .sched-empty-cell { padding: 26px 14px !important; color: var(--muted); font-size: 12.5px; text-align: center; }
 .sched-legend { margin: 0; padding: 11px 14px 13px; border-top: 1px solid var(--line); font-size: 11.5px; }
+
+/* ---- 일별 근무조 요약 행 (오·미·마·포) ---- */
+.sched-foot-shift-row th, .sched-foot-shift-row td { border-top: 1px solid var(--line); border-bottom: 0; }
+.sched-foot-shift-row .sched-day-cell { height: 42px; }
+.sched-shiftmin { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 1px 2px; line-height: 1.15; font-size: 8.5px; font-weight: 750; font-variant-numeric: tabular-nums; }
+.sched-shiftmin.is-empty { color: var(--line-strong); font-size: 11px; }
+.sched-shiftmin .sh { display: inline-block; padding: 0 1px; border-radius: 3px; white-space: nowrap; }
+.sched-shiftmin .sh-open { color: var(--ok); }
+.sched-shiftmin .sh-middle { color: var(--info); }
+.sched-shiftmin .sh-close { color: var(--accent-strong); }
+.sched-shiftmin .sh-pos { color: var(--warning); }
+.sched-shiftmin.is-short { border-radius: 5px; box-shadow: inset 0 0 0 1px var(--warning); background: var(--warning-soft); }
+.sched-day-shift.is-short { background: var(--warning-soft); }
 
 /* ---- 직원 행 (이름 고정 열 · 수정/삭제) ---- */
 .sched-emp-wrap { display: flex; align-items: center; gap: 4px; width: 100%; min-width: 0; }
@@ -3448,7 +3490,120 @@ html[data-theme="dark"] .editor-surface span[style*="background-color"] { color:
 .sched-emp-edit-actions { display: flex; gap: 4px; }
 .sched-emp-edit-actions .btn { min-height: 28px; padding: 3px 9px; font-size: 11.5px; }
 
-/* ---- 모바일 (≤760px): 카드 1~2열 · 표 가로 스크롤(직원명 고정) · 탭하기 편한 셀 ---- */
+/* ---- 월간 캘린더 (일~토 7열 · 엑셀 양식) ---- */
+.sched-cal-card { padding: 0; overflow: hidden; }
+.sched-cal-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 8px 12px; padding: 12px 16px 10px; border-bottom: 1px solid var(--line); }
+.sched-cal-head-left { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; min-width: 0; }
+.sched-cal-store { font-size: 17px; font-weight: 800; letter-spacing: -.02em; color: var(--ink); overflow-wrap: anywhere; }
+.sched-cal-sub { color: var(--ink-soft); font-size: 12.5px; font-weight: 700; }
+.sched-cal-target { color: var(--muted); font-size: 11.5px; font-weight: 600; }
+.sched-cal-ym { flex: none; color: var(--ink); font-size: clamp(22px, 3vw, 32px); font-weight: 850; letter-spacing: -.02em; line-height: 1; font-variant-numeric: tabular-nums; }
+
+.sched-cal-noteedit { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 9px 12px; border-bottom: 1px solid var(--line); background: var(--surface-2); }
+.sched-cal-noteedit strong { color: var(--ink-soft); font-size: 12.5px; font-weight: 750; white-space: nowrap; }
+.sched-cal-noteinput { flex: 1 1 200px; min-width: 0; min-height: 34px; padding: 6px 10px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); color: var(--ink); font-size: 13px; }
+.sched-cal-noteinput:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+
+.sched-cal-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.sched-cal { width: 100%; min-width: 860px; table-layout: fixed; border-collapse: collapse; font-size: 11.5px; color: var(--ink); }
+.sched-cal th, .sched-cal td { border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 0; vertical-align: top; background: var(--surface); }
+.sched-cal tr > :last-child { border-right: 0; }
+.sched-cal thead th { height: 28px; padding: 4px 0; background: var(--surface-2); border-bottom: 1px solid var(--line-strong); color: var(--ink-soft); font-size: 12px; font-weight: 800; text-align: center; }
+.sched-cal thead th.is-sun { color: var(--sun); }
+.sched-cal thead th.is-sat { color: var(--sat); }
+.sched-cal-td { height: 122px; }
+.sched-cal-td.sched-cal-empty { background: var(--surface-2); }
+.sched-cal-day { display: flex; flex-direction: column; gap: 2px; min-height: 120px; height: 100%; padding: 4px 5px 5px; }
+.sched-cal-day.is-sun { background: linear-gradient(0deg, transparent, transparent); }
+.sched-cal-day.is-today { box-shadow: inset 0 0 0 2px var(--accent); border-radius: 2px; }
+.sched-cal-top { display: flex; align-items: flex-start; flex-wrap: wrap; gap: 2px 4px; min-height: 20px; }
+.sched-cal-date { display: inline-flex; align-items: baseline; flex-wrap: wrap; gap: 3px; min-width: 0; max-width: 100%; margin: 0; padding: 0 2px 1px 0; border: 0; border-radius: 5px; background: transparent; color: inherit; text-align: left; cursor: pointer; }
+.sched-cal-date:hover { background: var(--surface-2); }
+.sched-cal-date:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.sched-cal-date:disabled { cursor: default; }
+.sched-cal-num { flex: none; color: var(--ink); font-size: 13px; font-weight: 800; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.sched-cal-day.is-sun .sched-cal-num { color: var(--sun); }
+.sched-cal-day.is-sat .sched-cal-num { color: var(--sat); }
+.sched-cal-note { color: var(--danger); font-size: 11px; font-weight: 700; line-height: 1.2; word-break: keep-all; overflow-wrap: anywhere; }
+.sched-cal-short { flex: none; margin-left: auto; padding: 0 4px; border: 1px dashed var(--warning); border-radius: 4px; background: var(--warning-soft); color: var(--warning); font-size: 9px; font-weight: 750; line-height: 1.5; white-space: nowrap; }
+.sched-cal-lines { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.sched-cal-line { display: flex; align-items: flex-start; gap: 3px; min-width: 0; font-size: 11.5px; line-height: 1.35; }
+.sched-cal-tag { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 14px; height: 14px; margin-top: 1px; border-radius: 3px; font-size: 9px; font-weight: 800; line-height: 1; }
+.sched-cal-tag-open { background: var(--ok-soft); color: var(--ok); }
+.sched-cal-tag-middle { background: var(--info-soft); color: var(--info); }
+.sched-cal-tag-close { background: var(--accent-soft); color: var(--accent-strong); }
+.sched-cal-tag-pos { background: var(--warning-soft); color: var(--warning); }
+.sched-cal-names { min-width: 0; color: var(--ink); font-weight: 600; word-break: keep-all; overflow-wrap: anywhere; }
+.sched-cal-off { margin-top: 2px; padding-top: 3px; border-top: 1px dashed var(--line-strong); }
+.sched-cal-offnames { display: flex; flex-wrap: wrap; gap: 1px 5px; min-width: 0; }
+.sched-cal-offname { color: var(--ink); font-size: 11.5px; font-weight: 850; line-height: 1.35; white-space: nowrap; }
+.sched-cal-offname sup { margin-left: 1px; color: var(--accent-strong); font-size: 8.5px; font-weight: 800; line-height: 0; vertical-align: super; }
+.sched-cal-offname.is-over { color: var(--danger); }
+.sched-cal-offname.is-over sup { color: var(--danger); }
+.sched-cal-offname.is-over::after { content: '!'; margin-left: 1px; font-size: 9px; font-weight: 800; }
+.sched-cal-kind { margin-left: 1px; padding: 0 2px; border-radius: 3px; font-size: 8.5px; font-weight: 800; line-height: 1.4; }
+.sched-cal-kind.is-annual, .sched-cal-kind.is-half { background: var(--leave-soft); color: var(--leave); }
+.sched-cal-kind.is-absent { background: var(--danger-soft); color: var(--danger); }
+
+.sched-cal-totals { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; padding: 9px 14px; border-top: 1px solid var(--line-strong); background: var(--surface-2); font-size: 11.5px; }
+.sched-cal-totals-label { color: var(--muted); font-size: 10.5px; font-weight: 700; }
+.sched-cal-total { display: inline-flex; align-items: baseline; gap: 3px; color: var(--ink-soft); white-space: nowrap; }
+.sched-cal-total b { color: var(--ink); font-weight: 800; font-variant-numeric: tabular-nums; }
+.sched-cal-total.is-over, .sched-cal-total.is-over b { color: var(--danger); }
+
+.sched-cal-memo { padding: 10px 14px 12px; border-top: 1px solid var(--line); }
+.sched-cal-memo-label { display: block; margin-bottom: 5px; color: var(--ink-soft); font-size: 12px; font-weight: 750; }
+.sched-cal-memo-input { width: 100%; min-height: 68px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); color: var(--ink); font-family: inherit; font-size: 12.5px; line-height: 1.55; resize: vertical; }
+.sched-cal-memo-input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.sched-cal-memo-print { display: none; white-space: pre-wrap; color: var(--ink); font-size: 12px; line-height: 1.55; overflow-wrap: anywhere; }
+.sched-cal-hint { margin: 0; padding: 9px 14px 12px; border-top: 1px solid var(--line); font-size: 11.5px; }
+
+/* ---- 연차 관리 탭 ---- */
+.sched-leave-card { padding: 0; overflow: hidden; }
+.sched-leave-lock { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 44px 18px; text-align: center; }
+.sched-leave-lock-title { color: var(--ink); font-size: 17px; font-weight: 800; }
+.sched-leave-lock-msg { margin: 0; color: var(--ink-soft); font-size: 13px; line-height: 1.6; word-break: keep-all; }
+.sched-leave-head { display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: 6px 12px; padding: 13px 16px 11px; border-bottom: 1px solid var(--line); }
+.sched-leave-head-left { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; min-width: 0; }
+.sched-leave-title { color: var(--ink); font-size: 16px; font-weight: 800; letter-spacing: -.02em; }
+.sched-leave-sub { color: var(--muted); font-size: 11.5px; font-weight: 600; }
+.sched-leave-summary { color: var(--ink-soft); font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+.sched-leave-summary strong { color: var(--accent-strong); font-weight: 800; font-variant-numeric: tabular-nums; }
+
+.sched-leave-form { display: flex; flex-direction: column; gap: 8px; padding: 12px 16px; border-bottom: 1px solid var(--line); background: var(--surface-2); }
+.sched-leave-form-row { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 8px; }
+.sched-leave-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1 1 150px; color: var(--ink-soft); font-size: 11.5px; font-weight: 650; }
+.sched-leave-field small { color: var(--muted); font-weight: 500; }
+.sched-leave-field input, .sched-leave-field select { width: 100%; min-height: 36px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); color: var(--ink); font-size: 13px; }
+.sched-leave-field input:focus, .sched-leave-field select:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.sched-leave-field-date { flex: 0.8 1 140px; }
+.sched-leave-field-hours { flex: 0.6 1 100px; }
+.sched-leave-field-reason { flex: 2 1 260px; }
+.sched-leave-save { min-height: 36px; flex: none; }
+
+.sched-leave-list-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px 10px; padding: 10px 16px 8px; }
+.sched-leave-list-title { color: var(--ink-soft); font-size: 12.5px; font-weight: 750; }
+.sched-leave-list-title small { margin-left: 4px; color: var(--muted); font-size: 10.5px; font-weight: 600; }
+.sched-leave-table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; padding: 0 16px 4px; }
+.sched-leave-table { width: 100%; min-width: 720px; border-collapse: collapse; font-size: 12px; color: var(--ink); }
+.sched-leave-table th, .sched-leave-table td { padding: 8px 8px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: middle; }
+.sched-leave-table thead th { background: var(--surface-2); border-top: 1px solid var(--line-strong); color: var(--muted); font-size: 11px; font-weight: 700; white-space: nowrap; }
+.sched-leave-table tbody tr:hover { background: var(--surface-2); }
+.sched-leave-row.is-editing { background: var(--accent-soft); }
+.sched-leave-date strong { font-weight: 750; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sched-leave-date small { color: var(--muted); font-weight: 600; }
+.sched-leave-emp { font-weight: 700; white-space: nowrap; }
+.sched-leave-time small { color: var(--muted); font-size: 11px; }
+.sched-leave-hours strong { font-weight: 800; font-variant-numeric: tabular-nums; }
+.sched-leave-reason { min-width: 160px; max-width: 340px; line-height: 1.45; overflow-wrap: anywhere; word-break: keep-all; }
+.sched-leave-meta { color: var(--muted); font-size: 10.5px; line-height: 1.4; white-space: nowrap; }
+.sched-leave-actions { white-space: nowrap; text-align: right; }
+.sched-leave-actions .btn { min-height: 28px; padding: 3px 8px; font-size: 11.5px; }
+.sched-leave-del:hover { border-color: var(--danger); background: var(--danger-soft); color: var(--danger); }
+.sched-leave-empty { padding: 24px 12px; color: var(--muted); font-size: 12.5px; text-align: center; }
+.sched-leave-hint { margin: 0; padding: 9px 16px 13px; font-size: 11.5px; }
+
+/* ---- 모바일 (≤760px): 카드 1~2열 · 표/달력 가로 스크롤 · 탭하기 편한 셀 ---- */
 @media (max-width: 760px) {
   .sched-store-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 9px; }
   .sched-store-card { padding: 12px 12px 10px; gap: 6px; }
@@ -3466,8 +3621,13 @@ html[data-theme="dark"] .editor-surface span[style*="background-color"] { color:
   .sched-store-head-bar .sched-actions { margin-left: 0; }
   .sched-store-head-bar .sched-actions .btn { flex: 1 1 auto; min-height: 38px; }
   .sched-target-group { justify-content: space-between; }
+  .sched-settings { width: 100%; }
+  .sched-toggle { min-height: 36px; flex: 1 1 auto; justify-content: center; }
+  .sched-tabs { width: 100%; }
+  .sched-tab { flex: 1 1 0; padding: 9px 6px; font-size: 12.5px; }
   .sched-palette-card { padding: 12px; }
-  .sched-palette { gap: 5px; }
+  .sched-palette-group { gap: 5px; }
+  .sched-palette-glabel { min-width: 100%; }
   .sched-brush { min-height: 40px; padding: 5px 8px 5px 5px; font-size: 11.5px; }
   .sched-add-field { flex: 1 1 100%; }
   .sched-add-field input { min-height: 40px; font-size: 16px; }
@@ -3488,16 +3648,29 @@ html[data-theme="dark"] .editor-surface span[style*="background-color"] { color:
   .sched-emp-btn { width: 30px; height: 30px; font-size: 13px; }
   .sched-emp-input { min-height: 34px; font-size: 14px; }
   .sched-legend { font-size: 11px; }
+  .sched-cal-head { padding: 10px 12px; }
+  .sched-cal-ym { font-size: 24px; }
+  .sched-cal { min-width: 780px; }
+  .sched-cal-td { height: 112px; }
+  .sched-cal-day { min-height: 110px; }
+  .sched-cal-noteinput { flex: 1 1 100%; min-height: 40px; font-size: 16px; }
+  .sched-cal-memo-input { font-size: 16px; }
+  .sched-leave-form-row .sched-leave-field { flex: 1 1 100%; }
+  .sched-leave-field input, .sched-leave-field select { min-height: 40px; font-size: 16px; }
+  .sched-leave-save { width: 100%; min-height: 40px; }
 }
 
-/* ---- 인쇄: 상단 바·팔레트·버튼 숨기고 월간 표만 가로(landscape)로 출력 ---- */
+/* ---- 인쇄: 상단 바·탭·팔레트·버튼 숨기고 A4 가로 1장으로 출력 ---- */
 @media print {
+  @page { size: A4 landscape; margin: 8mm; }
   .sidebar, .topbar, .skip-link, .toast, .mobile-scrim, .sched-no-print { display: none !important; }
   .app { display: block !important; }
   .main { margin: 0 !important; padding: 0 !important; }
   .content { padding: 0 !important; max-width: none !important; }
   body.sched-print-mode { background: #ffffff !important; }
   body.sched-print-mode .view { padding: 0 !important; }
+
+  /* 매트릭스 표 인쇄 */
   body.sched-print-mode .sched-table-card { border: 0 !important; border-radius: 0 !important; box-shadow: none !important; background: #ffffff !important; }
   body.sched-print-mode .sched-print-head { display: block; margin: 0 0 8px; color: #191f28; font-size: 15px; font-weight: 800; }
   body.sched-print-mode .sched-print-head span { margin-left: 8px; color: #4e5968; font-size: 11px; font-weight: 600; }
@@ -3510,16 +3683,62 @@ html[data-theme="dark"] .editor-surface span[style*="background-color"] { color:
   body.sched-print-mode .sched-emp-th, body.sched-print-mode .sched-emp-cell, body.sched-print-mode .sched-emp-foot { position: static !important; width: 92px !important; min-width: 92px !important; max-width: 92px !important; box-shadow: none !important; }
   body.sched-print-mode .sched-day-th, body.sched-print-mode .sched-sum-th, body.sched-print-mode .sched-sum-cell { width: auto !important; }
   body.sched-print-mode .sched-day-cell, body.sched-print-mode .sched-cell { height: 20px !important; }
-  body.sched-print-mode .sched-cell.is-off { background: #f4efea !important; color: #63452e !important; }
-  body.sched-print-mode .sched-cell.is-annual, body.sched-print-mode .sched-cell.is-half { background: #edf3fa !important; color: #31689c !important; }
+  body.sched-print-mode .sched-cell.is-open { background: #eaf6ef !important; color: #1b7f53 !important; }
+  body.sched-print-mode .sched-cell.is-middle { background: #edf3fa !important; color: #31689c !important; }
+  body.sched-print-mode .sched-cell.is-close { background: #f4efea !important; color: #63452e !important; }
+  body.sched-print-mode .sched-cell.is-pos { background: #fdf3e3 !important; color: #9a6418 !important; }
+  body.sched-print-mode .sched-cell.is-off { background: #f2f4f6 !important; color: #191f28 !important; box-shadow: inset 0 0 0 1px #d1d6db !important; }
+  body.sched-print-mode .sched-cell.is-annual, body.sched-print-mode .sched-cell.is-half { background: #efecfb !important; color: #5b4bb7 !important; }
   body.sched-print-mode .sched-cell.is-absent { background: #fbeceb !important; color: #c4463a !important; }
-  body.sched-print-mode .sched-cell.is-special { background: #eaf6ef !important; color: #1b7f53 !important; }
-  body.sched-print-mode .sched-daily.is-busy { background: #f4efea !important; color: #63452e !important; }
+  body.sched-print-mode .sched-daily.is-busy { background: #f2f4f6 !important; color: #191f28 !important; box-shadow: inset 0 0 0 1px #d1d6db !important; }
   body.sched-print-mode .sched-emp-actions, body.sched-print-mode .sched-emp-btn { display: none !important; }
   body.sched-print-mode .sched-day-th.is-today { background: #191f28 !important; }
   body.sched-print-mode .sched-day-th.is-today .sched-day-num, body.sched-print-mode .sched-day-th.is-today .sched-day-wk { color: #ffffff !important; }
   body.sched-print-mode .sched-day-cell.is-today { box-shadow: none !important; }
-  @page { size: landscape; margin: 10mm; }
+  body.sched-print-mode .sched-foot-shift-row { display: none !important; }
+  body.sched-print-mode .sched-day-shift.is-short { background: #ffffff !important; }
+
+  /* 월간 캘린더 인쇄 — A4 가로 1장 */
+  body.sched-print-mode .sched-cal-card { border: 0 !important; border-radius: 0 !important; box-shadow: none !important; background: #ffffff !important; overflow: visible !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body.sched-print-mode .sched-cal-head { padding: 0 0 2mm !important; border-bottom: 0 !important; }
+  body.sched-print-mode .sched-cal-store { font-size: 13pt !important; }
+  body.sched-print-mode .sched-cal-sub { font-size: 9pt !important; }
+  body.sched-print-mode .sched-cal-target { font-size: 8pt !important; }
+  body.sched-print-mode .sched-cal-ym { font-size: 22pt !important; color: #191f28 !important; }
+  body.sched-print-mode .sched-cal-scroll { overflow: visible !important; }
+  body.sched-print-mode .sched-cal { min-width: 0 !important; width: 100% !important; font-size: 8pt !important; border: 1px solid #191f28 !important; }
+  body.sched-print-mode .sched-cal th, body.sched-print-mode .sched-cal td { border-color: #9aa3ad !important; background: #ffffff !important; color: #191f28 !important; }
+  body.sched-print-mode .sched-cal thead th { height: 6mm !important; padding: 1mm 0 !important; background: #f2f4f6 !important; font-size: 8.5pt !important; color: #191f28 !important; }
+  body.sched-print-mode .sched-cal thead th.is-sun { color: #c25b5b !important; }
+  body.sched-print-mode .sched-cal thead th.is-sat { color: #4a78a8 !important; }
+  body.sched-print-mode .sched-cal-td { height: 24mm !important; }
+  body.sched-print-mode .sched-cal-td.sched-cal-empty { background: #f7f8fa !important; }
+  body.sched-print-mode .sched-cal-day { min-height: 0 !important; height: auto !important; padding: 1.2mm 1.2mm 1mm !important; gap: 0.4mm !important; }
+  body.sched-print-mode .sched-cal-day.is-today { box-shadow: none !important; }
+  body.sched-print-mode .sched-cal-num { font-size: 8.5pt !important; color: #191f28 !important; }
+  body.sched-print-mode .sched-cal-note { font-size: 7.5pt !important; color: #c4463a !important; }
+  body.sched-print-mode .sched-cal-short { display: none !important; }
+  body.sched-print-mode .sched-cal-line { font-size: 7.6pt !important; line-height: 1.32 !important; gap: 0.8mm !important; }
+  body.sched-print-mode .sched-cal-tag { width: 3.6mm !important; height: 3.6mm !important; font-size: 6pt !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body.sched-print-mode .sched-cal-tag-open { background: #eaf6ef !important; color: #1b7f53 !important; }
+  body.sched-print-mode .sched-cal-tag-middle { background: #edf3fa !important; color: #31689c !important; }
+  body.sched-print-mode .sched-cal-tag-close { background: #f4efea !important; color: #63452e !important; }
+  body.sched-print-mode .sched-cal-tag-pos { background: #fdf3e3 !important; color: #9a6418 !important; }
+  body.sched-print-mode .sched-cal-names { color: #191f28 !important; }
+  body.sched-print-mode .sched-cal-off { border-top: 0.4mm dashed #9aa3ad !important; }
+  body.sched-print-mode .sched-cal-offname { font-size: 7.8pt !important; color: #191f28 !important; }
+  body.sched-print-mode .sched-cal-offname sup { font-size: 6pt !important; color: #63452e !important; }
+  body.sched-print-mode .sched-cal-offname.is-over, body.sched-print-mode .sched-cal-offname.is-over sup { color: #c4463a !important; }
+  body.sched-print-mode .sched-cal-kind.is-annual, body.sched-print-mode .sched-cal-kind.is-half { background: #efecfb !important; color: #5b4bb7 !important; }
+  body.sched-print-mode .sched-cal-kind.is-absent { background: #fbeceb !important; color: #c4463a !important; }
+  body.sched-print-mode .sched-cal-totals { padding: 1.5mm 0 !important; border-top: 1px solid #9aa3ad !important; background: #ffffff !important; font-size: 7.5pt !important; gap: 1mm 3mm !important; }
+  body.sched-print-mode .sched-cal-total b { color: #191f28 !important; }
+  body.sched-print-mode .sched-cal-total.is-over, body.sched-print-mode .sched-cal-total.is-over b { color: #c4463a !important; }
+  body.sched-print-mode .sched-cal-memo { padding: 2mm 0 0 !important; border-top: 0 !important; }
+  body.sched-print-mode .sched-cal-memo-input { display: none !important; }
+  body.sched-print-mode .sched-cal-memo-print { display: block !important; font-size: 8.5pt !important; color: #191f28 !important; }
+  body.sched-print-mode .sched-cal-hint { display: none !important; }
+  body.sched-print-mode .sched-leave-card { border: 0 !important; box-shadow: none !important; }
 }
 
 /* 스케줄 카드의 긴 제출 시각 배지가 좁은 카드에서도 넘치지 않게 줄바꿈 허용 */
