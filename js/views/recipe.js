@@ -282,6 +282,36 @@
     });
   }
 
+  /* 저장 전 초안을 내보내기 할 때 main 스키마 모양의 제품 객체로 감쌉니다. */
+  function draftExportProduct(product, rows, settings) {
+    var p = product || {};
+    var clean = (Array.isArray(rows) ? rows : []).map(function (r) {
+      var unit = String(r && r.unit || 'g');
+      return {
+        name: String(r && r.name || '').trim(),
+        qty: Math.max(0, toNum(r && r.qty, 0)),
+        unit: UNITS.indexOf(unit) >= 0 ? unit : 'g',
+        unitPrice: Math.max(0, toNum(r && r.unitPrice, 0))
+      };
+    }).filter(function (r) { return r.name; }).map(function (r) {
+      return { name: r.name, qty: r.qty, unit: r.unit, unitPrice: r.unitPrice, cost: Math.round(calcRowCost(r)) };
+    });
+    return {
+      id: p.id || '',
+      name: p.name || '',
+      labelName: p.labelName || p.name || '',
+      category: p.category || '',
+      price: toNum(p.price, 0),
+      allergens: p.allergens || '',
+      origins: Array.isArray(p.origins) ? p.origins.slice() : [],
+      orderName: p.orderName || '',
+      productionName: p.productionName || '',
+      '배합표': clean,
+      '배합표설정': clampSettings(settings),
+      recipeUpdatedAt: ''
+    };
+  }
+
   /* 저장/계산용 요약 데이터 */
   function recipeSummaryFor(product) {
     return computeSummary(recipeRowsOf(product), recipeSettingsOf(product));
@@ -1236,26 +1266,30 @@
         return;
       }
       if (action === 'export-json-one' || action === 'export-csv-one') {
-        var isDraftMode = state.mode === 'edit';
-        var oneRows, oneProduct, oneSettings, oneUpdated, stampOne = util.todayKST().replace(/-/g, '');
+        var stampOne = util.todayKST().replace(/-/g, '');
         try {
-          if (isDraftMode) {
-            var draftOne = validateDraftForExport();
-            oneProduct = findProduct(state.productId) || { id: state.productId, name: '' };
-            var exportProduct = {
-              id: oneProduct.id, name: oneProduct.name, labelName: oneProduct.labelName, category: oneProduct.category,
-              price: oneProduct.price, allergens: oneProduct.allergens, origins: oneProduct.origins,
-              orderName: oneProduct.orderName, productionName: oneProduct.productionName,
-              배합표: draftOne.rows, 배합표설정: draftOne.settings, recipeUpdatedAt: ''
-            };
+          var pvData = state.previewData || {};
+          var isDraftExport = state.mode === 'edit' || (state.mode === 'preview' && pvData.isDraft);
+          var exportProduct, oneProduct;
+          if (isDraftExport) {
+            if (state.mode === 'edit') {
+              var draftOne = validateDraftForExport();
+              var srcProduct = findProduct(state.productId) || { id: state.productId, name: '' };
+              exportProduct = draftExportProduct(srcProduct, draftOne.rows, draftOne.settings);
+            } else {
+              var pvProduct = pvData.product || { id: state.productId, name: '' };
+              exportProduct = draftExportProduct(pvProduct, pvData.rows, pvData.settings);
+            }
+            if (!exportProduct['배합표'].length) throw new Error('내보낼 배합표가 없습니다. 제품 구분명을 한 개 이상 입력해주세요.');
+            oneProduct = exportProduct;
             if (action === 'export-json-one') {
               downloadText('hare-recipe-' + (oneProduct.id || 'draft') + '-' + stampOne + '.json', JSON.stringify(buildRecipeExport([exportProduct], { productId: oneProduct.id }), null, 2), 'application/json;charset=utf-8');
             } else {
               downloadText('hare-recipe-' + (oneProduct.id || 'draft') + '-' + stampOne + '.csv', '\ufeff' + buildRecipeCsv([exportProduct], { productId: oneProduct.id }), 'text/csv;charset=utf-8');
             }
-            util.toast('현재 입력 중인 배합표를 내보냈습니다. (저장 전 초안)');
+            util.toast('입력 중인 배합표를 내보냈습니다. (저장 전 초안)');
           } else {
-            oneProduct = state.previewData && state.previewData.product;
+            oneProduct = pvData.product;
             if (!oneProduct || !oneProduct.id) throw new Error('내보낼 배합표가 없습니다.');
             if (action === 'export-json-one') {
               downloadText('hare-recipe-' + oneProduct.id + '-' + stampOne + '.json', JSON.stringify(buildRecipeExport(state.rawProducts, { productId: oneProduct.id }), null, 2), 'application/json;charset=utf-8');
@@ -1464,6 +1498,7 @@
       pickerResults: pickerResults,
       filterRecipes: filterRecipes,
       abbrLabelsOf: abbrLabelsOf,
+      draftExportProduct: draftExportProduct,
       buildRecipeExport: buildRecipeExport,
       buildRecipeCsv: buildRecipeCsv,
       csvCell: csvCell,
