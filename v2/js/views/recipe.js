@@ -46,6 +46,13 @@
   var DEFAULT_SETTINGS = { 생산량: 12, 오버헤드: 15, 목표마진: 30 };
   var BOARD_PAGE_SIZE = 60;
 
+  /* 설정 항목 ? 도움말 팝오버 문구 (에디터의 오버헤드·목표 마진 라벨 옆 아이콘) */
+  var SETTING_HELP = {
+    '오버헤드': '재료비 외에 가스·전기·인건비·포장재 등 간접비를 더하는 비율이에요. 기본값 15% (예: 재료비 10,000원 × 15% = 1,500원 추가).',
+    '목표마진': '총 원가를 기준으로 판매가에 남기고 싶은 이익 비율이에요. 기본값 30% (권장 판매가 = 개당 원가 ÷ (1 − 마진율), 100원 단위 반올림).'
+  };
+  var SETTING_HELP_IDS = { '오버헤드': 'overhead', '목표마진': 'margin' };
+
   var rowSeq = 0;
   function nextRowId() { rowSeq += 1; return rowSeq; }
 
@@ -631,8 +638,43 @@
     '</section>';
   }
 
+  function helpIconHtml() {
+    return '<svg class="recipe-help-icon" viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" focusable="false">' +
+      '<circle cx="10" cy="10" r="8.2" fill="none" stroke="currentColor" stroke-width="1.6"/>' +
+      '<path d="M7.7 7.5a2.35 2.35 0 1 1 3.5 2.05c-.8.45-1.2.9-1.2 1.75" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>' +
+      '<circle cx="10" cy="14.15" r=".95" fill="currentColor"/>' +
+      '</svg>';
+  }
+
+  /* 설정 필드 1개: 라벨 + (도움말이 있으면) ? 아이콘 버튼 + 인라인 팝오버 + 입력 */
+  function settingFieldHtml(opts) {
+    var o = opts || {};
+    var key = o.key || '';
+    var helpText = SETTING_HELP[key] || '';
+    var helpId = 'recipe-help-' + (SETTING_HELP_IDS[key] || key);
+    var open = !!helpText && o.helpOpen === key;
+    var labelRow = '<div class="recipe-field-label"><label for="' + esc(o.id) + '">' + esc(o.label || '') + '</label>';
+    var popover = '';
+    if (helpText) {
+      labelRow += '<button type="button" class="recipe-help-btn" data-action="setting-help" data-help="' + esc(key) +
+        '" aria-label="' + esc((o.label || key) + ' 설명') + '" aria-expanded="' + (open ? 'true' : 'false') +
+        '" aria-controls="' + esc(helpId) + '">' + helpIconHtml() + '</button>';
+      popover = '<div class="recipe-help-pop" id="' + esc(helpId) + '" data-recipe-help-pop="' + esc(key) + '" role="note"' +
+        (open ? '' : ' hidden') + '>' + esc(helpText) + '</div>';
+    }
+    labelRow += '</div>';
+    return '<div class="field recipe-setting-field' + (helpText ? ' recipe-setting-field--help' : '') + (o.alignEnd ? ' recipe-setting-field--end' : '') + '">' +
+      labelRow +
+      '<input id="' + esc(o.id) + '" type="number" data-recipe-setting="' + esc(key) + '" value="' + esc(o.value) +
+      '" min="' + esc(o.min) + '"' + (o.max !== undefined && o.max !== null ? ' max="' + esc(o.max) + '"' : '') +
+      ' step="1" inputmode="numeric">' +
+      popover +
+      '</div>';
+  }
+
   function editorHtml(state) {
     var account = auth && auth.getAccount ? auth.getAccount() : null;
+    var helpOpen = state.helpOpen || '';
     var canEdit = canEditRecipe(account);
     var product = state.productId && state.rawProducts
       ? state.rawProducts.filter(function (p) { return p.id === state.productId; })[0] : null;
@@ -689,9 +731,9 @@
       '</section>' +
       '<section class="card recipe-settings-card">' +
         '<div class="recipe-settings-grid">' +
-          '<label class="field">생산량 (개)<input type="number" data-recipe-setting="생산량" value="' + esc(state.settings['생산량']) + '" min="1" step="1" inputmode="numeric"></label>' +
-          '<label class="field">오버헤드 (%)<input type="number" data-recipe-setting="오버헤드" value="' + esc(state.settings['오버헤드']) + '" min="0" max="100" step="1" inputmode="numeric"></label>' +
-          '<label class="field">목표 마진 (%)<input type="number" data-recipe-setting="목표마진" value="' + esc(state.settings['목표마진']) + '" min="0" max="95" step="1" inputmode="numeric"></label>' +
+          settingFieldHtml({ key: '생산량', id: 'recipe-setting-yield', label: '생산량 (개)', value: state.settings['생산량'], min: 1, helpOpen: helpOpen }) +
+          settingFieldHtml({ key: '오버헤드', id: 'recipe-setting-overhead', label: '오버헤드 (%)', value: state.settings['오버헤드'], min: 0, max: 100, helpOpen: helpOpen }) +
+          settingFieldHtml({ key: '목표마진', id: 'recipe-setting-margin', label: '목표 마진 (%)', value: state.settings['목표마진'], min: 0, max: 95, helpOpen: helpOpen, alignEnd: true }) +
         '</div>' +
         '<div class="recipe-scale-row">' +
           '<label class="recipe-scale-field">배율 환산 <span class="recipe-scale-hint">목표 생산량</span>' +
@@ -874,6 +916,7 @@
       saving: false,
       saveError: '',
       previewData: null,
+      helpOpen: '',
       pendingProductId: (params && params.product) || '',
       pendingMode: (params && params.mode) || ''
     };
@@ -1156,6 +1199,7 @@
     function handleAction(btn) {
       var action = btn.getAttribute('data-action');
       var id = btn.getAttribute('data-id');
+      if (action === 'setting-help') { toggleHelp(btn.getAttribute('data-help')); return; }
       if (action === 'open-register') { startRegister(); return; }
       if (action === 'open-edit') { startEdit(id); return; }
       if (action === 'open-preview') { startPreviewSaved(id); return; }
@@ -1308,7 +1352,54 @@
     function handleClick(e) {
       var btn = e.target && e.target.closest ? e.target.closest('[data-action]') : null;
       if (!btn || !container.contains(btn)) return;
+      var action = btn.getAttribute('data-action');
+      if (action !== 'setting-help' && state.helpOpen) closeHelp();
       handleAction(btn);
+    }
+
+    /* 설정 도움말 팝오버: 한 번에 하나만 열림 (DOM 속성 직접 갱신, 안되면 render 대체) */
+    function applyHelpDom() {
+      var btns = container.querySelectorAll('[data-action="setting-help"]');
+      var pops = container.querySelectorAll('[data-recipe-help-pop]');
+      if (!btns || !btns.length || !pops || !pops.length) return false;
+      for (var i = 0; i < btns.length; i++) {
+        var b = btns[i];
+        b.setAttribute('aria-expanded', b.getAttribute('data-help') === state.helpOpen ? 'true' : 'false');
+      }
+      for (var j = 0; j < pops.length; j++) {
+        var p = pops[j];
+        if (p.getAttribute('data-recipe-help-pop') === state.helpOpen) p.removeAttribute('hidden');
+        else p.setAttribute('hidden', '');
+      }
+      return true;
+    }
+
+    function toggleHelp(key) {
+      if (!key) return;
+      state.helpOpen = state.helpOpen === key ? '' : key;
+      if (!applyHelpDom()) { if (state.mode === 'edit') render(); }
+    }
+
+    function closeHelp() {
+      if (!state.helpOpen) return '';
+      var prev = state.helpOpen;
+      state.helpOpen = '';
+      if (!applyHelpDom()) { if (state.mode === 'edit') render(); }
+      return prev;
+    }
+
+    function onDocClick(e) {
+      if (!state.helpOpen) return;
+      var t = e && e.target;
+      if (t && t.closest && (t.closest('[data-action="setting-help"]') || t.closest('[data-recipe-help-pop]'))) return;
+      closeHelp();
+    }
+
+    function onDocKeydown(e) {
+      if (!e || e.key !== 'Escape' || !state.helpOpen) return;
+      var prev = closeHelp();
+      var btn = prev ? container.querySelector('[data-action="setting-help"][data-help="' + prev + '"]') : null;
+      if (btn && btn.focus) { try { btn.focus(); } catch (err) { /* ignore */ } }
     }
 
     function handleInput(e) {
@@ -1449,6 +1540,8 @@
     container.addEventListener('input', handleInput);
     container.addEventListener('change', handleChange);
     container.addEventListener('keydown', handleKeydown);
+    try { if (document && document.addEventListener) document.addEventListener('click', onDocClick); } catch (e) { /* ignore */ }
+    try { if (document && document.addEventListener) document.addEventListener('keydown', onDocKeydown); } catch (e) { /* ignore */ }
     render();
 
     return function cleanup() {
@@ -1458,6 +1551,12 @@
       container.removeEventListener('input', handleInput);
       container.removeEventListener('change', handleChange);
       container.removeEventListener('keydown', handleKeydown);
+      try {
+        if (document && document.removeEventListener) {
+          document.removeEventListener('click', onDocClick);
+          document.removeEventListener('keydown', onDocKeydown);
+        }
+      } catch (e) { /* ignore */ }
       try {
         if (document && document.body && document.body.classList) document.body.classList.remove('recipe-print-mode');
       } catch (e) { /* ignore */ }
@@ -1508,6 +1607,9 @@
       recipeRefHtml: recipeRefHtml,
       editorRowHtml: editorRowHtml,
       summaryHtml: summaryHtml,
+      SETTING_HELP: SETTING_HELP,
+      helpIconHtml: helpIconHtml,
+      settingFieldHtml: settingFieldHtml,
       rulesDetailsHtml: rulesDetailsHtml,
       boardHtml: boardHtml,
       editorHtml: editorHtml,
