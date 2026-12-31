@@ -554,12 +554,99 @@
     '</div>';
   }
 
+  /* ---------- 재료 · 원산지 라벨 라이브러리(WS.ingredients) 연동 ---------- */
+
+  function ingredientOf(name) {
+    var api = WS.ingredients;
+    if (!api || !api.findByIngredientName) return null;
+    try { return api.findByIngredientName(name); } catch (e) { return null; }
+  }
+
+  /* 해당 재료명과 일치하는 라이브러리 재료의 원산지 배지 + 라벨 사진 보기 버튼 */
+  function ingredientRowMetaHtml(row) {
+    var api = WS.ingredients;
+    var ing = ingredientOf(row && row.name);
+    if (!ing || !api) return '';
+    var label = api.formatOriginLabel(ing.origin);
+    var title = api.displayTitle(ing);
+    var subParts = [];
+    if (ing.productName) subParts.push(ing.productName);
+    if (ing.weight) subParts.push(ing.weight);
+    return '<span class="ing-row-ing" title="' + esc(title + (subParts.length ? ' · ' + subParts.join(' · ') : '')) + '">' +
+        '<span class="badge badge-accent ing-origin-badge">' + esc(label || '원산지') + '</span>' +
+        (ing.labelImageDataUrl
+          ? '<button type="button" class="btn btn-sm ing-mini-btn" data-action="ing-view" data-ing-id="' + esc(ing.id) + '" aria-label="' + esc(title + ' 라벨 사진 보기') + '">라벨 사진</button>'
+          : '') +
+      '</span>';
+  }
+
+  function ingredientRowToolsHtml(row) {
+    var rowId = row && row._rowId;
+    return '<div class="recipe-name-tools">' +
+        '<button type="button" class="btn btn-sm ing-pick-btn" data-action="pick-ingredient" data-row-id="' + esc(rowId) + '" title="재료·라벨 라이브러리에서 재료명 · 원산지 불러오기">라벨 불러오기</button>' +
+        '<span class="ing-row-meta" data-ing-meta="' + esc(rowId) + '">' + ingredientRowMetaHtml(row) + '</span>' +
+      '</div>';
+  }
+
+  function ingredientPickerItemsHtml(rowId, search) {
+    var api = WS.ingredients;
+    if (!api) return '';
+    var list = api.getList();
+    if (!list.length) {
+      return '<div class="empty ing-picker-empty">등록된 재료·라벨이 없습니다.<br><a class="btn btn-sm ing-link-to-origin" href="#/origin?tab=library">원라벨 화면에서 재료·라벨 등록하기 →</a></div>';
+    }
+    var q = String(search || '').trim().toLowerCase();
+    var shown = !q ? list : list.filter(function (ing) {
+      var hay = [ing.ingredientName, ing.productName, ing.origin, api.formatOriginLabel(ing.origin), ing.weight,
+        ing.ingredients, (ing.allergens || []).join(' '), ing.importer].join(' ').toLowerCase();
+      return hay.indexOf(q) >= 0;
+    });
+    if (!shown.length) return '<div class="empty ing-picker-empty">검색어에 맞는 재료·라벨이 없습니다.</div>';
+    return shown.map(function (ing) {
+      return api.pickItemHtml(ing, 'data-action="ing-choose" data-row-id="' + esc(rowId) + '"');
+    }).join('');
+  }
+
+  function ingPickerHtml(state) {
+    if (!state || !state.ingPickerRowId) return '';
+    var api = WS.ingredients;
+    var list = (api && api.getList) ? api.getList() : [];
+    var rowId = state.ingPickerRowId;
+    var row = null;
+    (state.rows || []).some(function (r) {
+      if (String(r._rowId) === String(rowId)) { row = r; return true; }
+      return false;
+    });
+    var body;
+    if (!list.length) {
+      body = '<div class="empty ing-picker-empty">등록된 재료·라벨이 없습니다.<br><a class="btn btn-sm ing-link-to-origin" href="#/origin?tab=library">원라벨 화면에서 재료·라벨 등록하기 →</a></div>';
+    } else {
+      body = '<input type="search" class="ing-picker-search" data-ing-picker-search value="' + esc(state.ingPickerSearch || '') + '" placeholder="재료명 · 제품명 · 원산지 검색" aria-label="재료·라벨 검색" autocomplete="off">' +
+        '<div class="ing-picker-list" id="recipe-ing-picker-list">' + ingredientPickerItemsHtml(rowId, state.ingPickerSearch) + '</div>';
+    }
+    return '<div class="ing-picker-backdrop" data-ing-picker-backdrop="1">' +
+        '<div class="ing-picker-card" role="dialog" aria-modal="true" aria-label="재료·라벨 라이브러리에서 불러오기">' +
+          '<div class="ing-picker-head">' +
+            '<div><strong>재료 · 라벨 라이브러리</strong>' +
+              '<span class="hint">' + esc((row && row.name) ? ('"' + row.name + '" 행에 재료명 · 원산지를 불러옵니다.') : '재료명과 원산지를 골라 불러옵니다.') + '</span></div>' +
+            '<button type="button" class="btn btn-sm btn-ghost" data-action="ing-picker-close">닫기</button>' +
+          '</div>' +
+          body +
+        '</div>' +
+      '</div>';
+  }
+
   function editorRowHtml(row, index) {
     var r = row || {};
     var id = r._rowId;
     var unit = UNITS.indexOf(r.unit) >= 0 ? r.unit : 'g';
     return '<tr class="recipe-row" data-recipe-row="' + esc(id) + '">' +
-      '<td data-label="제품 구분명"><input type="text" data-recipe-field="name" value="' + esc(r.name || '') + '" list="recipe-ingredient-options" placeholder="제품 구분명 / 재료명" aria-label="제품 구분명" maxlength="80" autocomplete="off"></td>' +
+      '<td data-label="제품 구분명">' +
+        '<div class="recipe-name-field">' +
+          '<input type="text" data-recipe-field="name" value="' + esc(r.name || '') + '" list="recipe-ingredient-options" placeholder="제품 구분명 / 재료명" aria-label="제품 구분명" maxlength="80" autocomplete="off">' +
+          ingredientRowToolsHtml(r) +
+        '</div>' +
+      '</td>' +
       '<td data-label="사용량"><input type="number" data-recipe-field="qty" value="' + esc(r.qty === 0 || r.qty === undefined || r.qty === null ? '' : r.qty) + '" min="0" step="any" inputmode="decimal" placeholder="0" aria-label="사용량"></td>' +
       '<td data-label="단위"><select data-recipe-field="unit" aria-label="단위">' + optionListHtml(unit) + '</select></td>' +
       '<td data-label="단가 (원/kg·L·개)"><input type="number" data-recipe-field="unitPrice" value="' + esc(r.unitPrice === 0 || r.unitPrice === undefined || r.unitPrice === null ? '' : r.unitPrice) + '" min="0" step="1" inputmode="numeric" placeholder="0" aria-label="단가 (원/kg·L·개)"></td>' +
@@ -744,6 +831,10 @@
     var rowsHtml = state.rows.length
       ? state.rows.map(editorRowHtml).join('')
       : '<tr class="recipe-row is-empty"><td colspan="6" class="empty">재료가 없습니다. <strong>+ 재료 추가</strong>를 눌러 시작하세요.</td></tr>';
+    var ingCount = (WS.ingredients && WS.ingredients.getList) ? WS.ingredients.getList().length : 0;
+    var ingEmptyLink = ingCount === 0
+      ? '<div class="ing-empty-link" data-ing-empty-link>등록된 재료·라벨이 아직 없습니다. <a href="#/origin?tab=library">원라벨 화면에서 재료·라벨 등록하기 →</a></div>'
+      : '';
 
     return '<div class="recipe-editor-head">' +
         '<button type="button" class="btn btn-ghost btn-sm" data-action="back-to-board">← 목록으로</button>' +
@@ -775,7 +866,7 @@
         '</div>' +
       '</section>' +
       '<section class="card recipe-rows-card">' +
-        '<div class="card-head recipe-rows-head"><h3>배합 재료</h3><span class="hint">단가는 1 kg · L · 개 기준 금액입니다.</span></div>' +
+        '<div class="card-head recipe-rows-head"><h3>배합 재료</h3><span class="hint">단가는 1 kg · L · 개 기준 금액입니다. 재료명 옆 <strong>라벨 불러오기</strong>로 재료·라벨 라이브러리의 재료명 · 원산지를 채웁니다.</span></div>' +
         '<div class="recipe-table-wrap">' +
           '<table class="data-table recipe-table">' +
             '<thead><tr><th class="col-name">제품 구분명</th><th>사용량</th><th>단위</th><th>단가 (원/kg·L·개)</th><th>금액</th><th><span class="sr-only">삭제</span></th></tr></thead>' +
@@ -787,6 +878,7 @@
           '<button type="button" class="btn btn-sm" data-action="add-row">＋ 재료 추가</button>' +
           '<span class="recipe-raw-total">재료비 합계 <strong id="recipe-raw-total">' + esc(formatWon(sum.rawTotal)) + '</strong></span>' +
         '</div>' +
+        ingEmptyLink +
       '</section>' +
       summaryHtml(sum) +
       '<div class="recipe-editor-actions recipe-no-print">' +
@@ -796,7 +888,8 @@
         '<button type="button" class="btn btn-primary" data-action="save-recipe"' + (state.saving ? ' disabled' : '') + '>' + (state.saving ? '저장 중…' : '배합표 저장') + '</button>' +
         '<span id="recipe-dirty" class="hint">' + (state.dirty ? '저장 전 변경사항' : '') + '</span>' +
         '<p class="form-message is-error" id="recipe-save-error" role="alert">' + esc(state.saveError || '') + '</p>' +
-      '</div>';
+      '</div>' +
+      ingPickerHtml(state);
   }
 
   function pickerResultsHtml(index, query) {
@@ -947,6 +1040,8 @@
       saveError: '',
       previewData: null,
       helpOpen: '',
+      ingPickerRowId: '',
+      ingPickerSearch: '',
       pendingProductId: (params && params.product) || '',
       pendingMode: (params && params.mode) || ''
     };
@@ -1284,6 +1379,44 @@
         if (inputs.length) { try { inputs[inputs.length - 1].focus(); } catch (e) { /* ignore */ } }
         return;
       }
+      if (action === 'pick-ingredient') {
+        var pickRowId = btn.getAttribute('data-row-id');
+        if (!pickRowId) return;
+        state.ingPickerRowId = pickRowId;
+        state.ingPickerSearch = '';
+        render();
+        var ingSearch = container.querySelector('[data-ing-picker-search]');
+        if (ingSearch && ingSearch.focus) { try { ingSearch.focus(); } catch (e) { /* ignore */ } }
+        return;
+      }
+      if (action === 'ing-choose') {
+        var chooseIngId = btn.getAttribute('data-ing-id');
+        var chooseRowId = btn.getAttribute('data-row-id') || state.ingPickerRowId;
+        var pickRow = findRow(chooseRowId);
+        var pickIng = (WS.ingredients && WS.ingredients.getById) ? WS.ingredients.getById(chooseIngId) : null;
+        if (!pickRow || !pickIng) { util.toast('재료 정보를 찾을 수 없습니다.', 'error'); return; }
+        var pickName = pickIng.ingredientName || pickIng.productName || '';
+        if (pickName) pickRow.name = pickName;
+        state.ingPickerRowId = '';
+        state.ingPickerSearch = '';
+        markDirty();
+        render();
+        util.toast('재료·라벨에서 "' + (WS.ingredients.displayTitle ? WS.ingredients.displayTitle(pickIng) : pickName) + '" 불러왔습니다.');
+        return;
+      }
+      if (action === 'ing-picker-close') {
+        state.ingPickerRowId = '';
+        state.ingPickerSearch = '';
+        render();
+        return;
+      }
+      if (action === 'ing-view') {
+        var viewIng = (WS.ingredients && WS.ingredients.getById) ? WS.ingredients.getById(btn.getAttribute('data-ing-id')) : null;
+        if (viewIng && viewIng.labelImageDataUrl && WS.ingredients.openLightbox) {
+          WS.ingredients.openLightbox(viewIng.labelImageDataUrl, WS.ingredients.displayTitle(viewIng) + (viewIng.productName ? ' · ' + viewIng.productName : ''));
+        }
+        return;
+      }
       if (action === 'remove-row') {
         var rowId = btn.getAttribute('data-row-id');
         state.rows = state.rows.filter(function (r) { return String(r._rowId) !== String(rowId); });
@@ -1391,6 +1524,13 @@
     }
 
     function handleClick(e) {
+      var backdrop = e.target && e.target.closest ? e.target.closest('[data-ing-picker-backdrop]') : null;
+      if (backdrop && e.target === backdrop) {
+        state.ingPickerRowId = '';
+        state.ingPickerSearch = '';
+        render();
+        return;
+      }
       var btn = e.target && e.target.closest ? e.target.closest('[data-action]') : null;
       if (!btn || !container.contains(btn)) return;
       var action = btn.getAttribute('data-action');
@@ -1456,6 +1596,12 @@
         state.productQuery = t.value || '';
         state.pickerOpen = true;
         refreshPickerDom();
+        return;
+      }
+      if (t.matches('[data-ing-picker-search]')) {
+        state.ingPickerSearch = t.value || '';
+        var ingHost = container.querySelector('#recipe-ing-picker-list');
+        if (ingHost) ingHost.innerHTML = ingredientPickerItemsHtml(state.ingPickerRowId, state.ingPickerSearch);
         return;
       }
       if (t.matches('[data-recipe-field]')) {
@@ -1579,6 +1725,31 @@
       if (state.mode === 'edit' || state.mode === 'board') render();
     }) : function () {};
 
+    /* 재료·라벨 라이브러리 실시간 변경 → 편집 중인 행의 원산지 배지/사진 버튼만 갱신 (입력값 유지) */
+    function refreshIngredientBadges() {
+      if (state.mode !== 'edit') return;
+      state.rows.forEach(function (row) {
+        var host = container.querySelector('[data-ing-meta="' + String(row._rowId) + '"]');
+        if (host) host.innerHTML = ingredientRowMetaHtml(row);
+      });
+      var emptyLink = container.querySelector('[data-ing-empty-link]');
+      if (emptyLink) {
+        var count = (WS.ingredients && WS.ingredients.getList) ? WS.ingredients.getList().length : 0;
+        if (count > 0) emptyLink.parentNode.removeChild(emptyLink);
+      }
+      if (state.ingPickerRowId) {
+        var pickerHost = container.querySelector('#recipe-ing-picker-list');
+        if (pickerHost) pickerHost.innerHTML = ingredientPickerItemsHtml(state.ingPickerRowId, state.ingPickerSearch);
+      }
+    }
+    var offIngredients = (WS.ingredients && WS.ingredients.subscribe)
+      ? WS.ingredients.subscribe(function () {
+          if (state.loading || state.saving) return;
+          if (state.mode === 'edit') refreshIngredientBadges();
+          else if (state.mode === 'board') render();
+        })
+      : null;
+
     container.addEventListener('click', handleClick);
     container.addEventListener('input', handleInput);
     container.addEventListener('change', handleChange);
@@ -1590,6 +1761,7 @@
     return function cleanup() {
       if (offCatalog) { try { offCatalog(); } catch (e) { /* ignore */ } }
       if (offAuth) { try { offAuth(); } catch (e) { /* ignore */ } }
+      if (offIngredients) { try { offIngredients(); } catch (e) { /* ignore */ } }
       container.removeEventListener('click', handleClick);
       container.removeEventListener('input', handleInput);
       container.removeEventListener('change', handleChange);
@@ -1648,6 +1820,10 @@
       boardRowHtml: boardRowHtml,
       emptyStateHtml: emptyStateHtml,
       recipeRefHtml: recipeRefHtml,
+      ingredientRowMetaHtml: ingredientRowMetaHtml,
+      ingredientRowToolsHtml: ingredientRowToolsHtml,
+      ingredientPickerItemsHtml: ingredientPickerItemsHtml,
+      ingPickerHtml: ingPickerHtml,
       editorRowHtml: editorRowHtml,
       summaryHtml: summaryHtml,
       SETTING_HELP: SETTING_HELP,

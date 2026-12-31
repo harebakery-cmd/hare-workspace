@@ -9,6 +9,9 @@
  *    쇼카드 및 POP 스튜디오(showcard.js)와 전 기기에서 즉시 공유됩니다. (관리자만 저장 · 비관리자 읽기 전용)
  *    DB가 비어 있으면 기본 원산지만 표시하고 자동 write는 0건입니다.
  *  - 테스트/오프라인(WS.store.db 없음)에서는 기존 localStorage('hare-ws-origin-selection') 미리보기로 동작합니다.
+ *  - 재료 · 라벨 라이브러리 탭(WS.ingredients.mountLibrary): 라벨 사진 자동 압축 업로드 · AI 자동 판독 ·
+ *    재료/원산지 레코드를 shared/catalog/ingredients 에 실시간 저장하고 배합표 · 원라벨 · 쇼카드가 함께 씁니다.
+ *    (#/origin?tab=library 로 바로 열 수 있습니다.)
  */
 (function () {
   'use strict';
@@ -430,9 +433,11 @@
 
   /* ---------------- 뷰 ---------------- */
 
-  function mount(container) {
+  function mount(container, item, params) {
+    var initialTab = (params && (params.tab === 'library' || params.tab === 'all')) ? params.tab : 'multi';
     var state = {
-      tab: 'multi',
+      tab: initialTab,
+      libHandle: null,
       index: null,
       loading: true,
       error: '',
@@ -458,12 +463,14 @@
       '<div class="tabs" role="tablist" aria-label="원산지 관리 탭">' +
         '<button type="button" class="auth-tab is-active" role="tab" data-origin-tab="multi" id="origin-tab-multi" aria-selected="true" aria-controls="origin-panel">다중 원산지 선택 <span class="origin-tab-count" id="origin-tab-count-multi">(…)</span></button>' +
         '<button type="button" class="auth-tab" role="tab" data-origin-tab="all" id="origin-tab-all" aria-selected="false" aria-controls="origin-panel">전체 제품 원산지 <span class="origin-tab-count" id="origin-tab-count-all">(…)</span></button>' +
+        '<button type="button" class="auth-tab' + (initialTab === 'library' ? ' is-active' : '') + '" role="tab" data-origin-tab="library" id="origin-tab-library" aria-selected="' + (initialTab === 'library' ? 'true' : 'false') + '" aria-controls="origin-panel">재료 · 라벨 라이브러리 <span class="origin-tab-count" id="origin-tab-count-library">(…)</span></button>' +
       '</div>' +
       '<div id="origin-panel" role="tabpanel" aria-live="polite"></div>';
 
     var panel = container.querySelector('#origin-panel');
     var countMulti = container.querySelector('#origin-tab-count-multi');
     var countAll = container.querySelector('#origin-tab-count-all');
+    var countLibrary = container.querySelector('#origin-tab-count-library');
 
     function renderTabs() {
       var tabs = container.querySelectorAll('[data-origin-tab]');
@@ -477,6 +484,28 @@
         if (countMulti) countMulti.textContent = '(' + ((state.index.originGroups || []).length) + ')';
         if (countAll) countAll.textContent = '(' + ((state.index.canonicalProducts || []).length) + ')';
       }
+      if (countLibrary) {
+        countLibrary.textContent = '(' + (WS.ingredients && WS.ingredients.getList ? WS.ingredients.getList().length : 0) + ')';
+      }
+    }
+
+    /* 재료 · 라벨 라이브러리 탭 — WS.ingredients.mountLibrary 가 자체 DOM/구독을 관리 */
+    function renderLibraryTab(rt) {
+      if (state.libHandle) {
+        state.libHandle.update({ canManage: rt.canManage, realtime: rt.realtime, syncError: rt.syncError });
+        return;
+      }
+      if (!WS.ingredients || !WS.ingredients.mountLibrary) {
+        panel.innerHTML = '<div class="card empty">재료·라벨 라이브러리를 불러오지 못했습니다.</div>';
+        return;
+      }
+      state.libHandle = WS.ingredients.mountLibrary(panel, { canManage: rt.canManage, realtime: rt.realtime, syncError: rt.syncError });
+    }
+
+    function dropLibraryTab() {
+      if (!state.libHandle) return;
+      try { state.libHandle.cleanup(); } catch (e) { /* ignore */ }
+      state.libHandle = null;
     }
 
     function realtimeOpts() {
@@ -492,6 +521,11 @@
       if (!panel) return;
       renderTabs();
       var rt = realtimeOpts();
+      if (state.tab === 'library') {
+        renderLibraryTab(rt);
+        return;
+      }
+      dropLibraryTab();
       if (state.tab === 'all') {
         panel.innerHTML = fullTabHtml({
           index: state.index,
@@ -613,7 +647,9 @@
     function handleClick(e) {
       var tabBtn = e.target.closest ? e.target.closest('[data-origin-tab]') : null;
       if (tabBtn && container.contains(tabBtn)) {
-        state.tab = tabBtn.getAttribute('data-origin-tab') || 'multi';
+        var nextTab = tabBtn.getAttribute('data-origin-tab') || 'multi';
+        if (nextTab === state.tab) return;
+        state.tab = nextTab;
         render();
         return;
       }
@@ -668,6 +704,10 @@
       : null;
     /* 로그인/권한 변경 시 읽기 전용 안내 갱신 */
     var offAuth = (WS.auth && WS.auth.subscribe) ? WS.auth.subscribe(function () { render(); }) : null;
+    /* 재료·라벨 라이브러리 탭 개수 실시간 갱신 */
+    var offIngredients = (WS.ingredients && WS.ingredients.subscribe)
+      ? WS.ingredients.subscribe(function () { if (countLibrary) countLibrary.textContent = '(' + WS.ingredients.getList().length + ')'; })
+      : null;
 
     container.addEventListener('click', handleClick);
     container.addEventListener('input', handleInput);
@@ -679,6 +719,8 @@
       if (offCatalog) { try { offCatalog(); } catch (e) { /* ignore */ } }
       if (offOriginSync) { try { offOriginSync(); } catch (e) { /* ignore */ } }
       if (offAuth) { try { offAuth(); } catch (e) { /* ignore */ } }
+      if (offIngredients) { try { offIngredients(); } catch (e) { /* ignore */ } }
+      dropLibraryTab();
       container.removeEventListener('click', handleClick);
       container.removeEventListener('input', handleInput);
       window.removeEventListener('storage', onStorage);
