@@ -1,7 +1,7 @@
 /*
  * HARE,HARE 업무 포털 — 정식(v2) 루트 서비스 워커
  * ------------------------------------------------------------
- * · 캐시 이름을 hare-ws-v2-root-v5 로 새로 시작합니다(2026-12-31 스케줄 입사일 연차 자동 계산·보정 + 문구 개선 + 배합표 제품 검색 아코디언 빌드).
+ * · 캐시 이름을 hare-ws-v2-root-v6 로 새로 시작합니다(2026-12-31 스케줄 입사일 연차 자동 계산·보정 + 문구 개선 + 배합표 제품 검색 아코디언 + 매장·공장 관리 아코디언 + 월별 법정공휴일·공지 빌드).
  *   activate 시 기존 v1(구 포털) 캐시(hare-ws-v1)와 미리보기 캐시(hare-ws-v2-preview-*)를 자동 삭제합니다.
  *   (같은 도메인 harebakery-cmd.github.io 의 다른 앱 캐시는 건드리지 않도록 'hare-ws' 접두어만 정리)
  * · 범위: /hare-workspace/ 하위 정적 자산 (index.html, css, js, icons, manifest)
@@ -9,7 +9,7 @@
  *   페이지 이동(navigate)이며 캐시에도 없으면 index.html 셸로 폴백합니다.
  * · /hare-workspace/v2/ 는 리다이렉트 페이지만 두므로 가로채지 않습니다.
  */
-const CACHE_NAME = 'hare-ws-v2-root-v5';
+const CACHE_NAME = 'hare-ws-v2-root-v6';
 const SCOPE_URL = new URL('./', self.location.href);
 const SCOPE_PATH = SCOPE_URL.pathname; /* '/hare-workspace/' */
 

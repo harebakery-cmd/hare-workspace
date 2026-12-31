@@ -695,3 +695,15 @@ python3 -m http.server 8080
 - `sw.js` 캐시 `hare-ws-v2-root-v5`.
 - 관련 테스트: `smoke_schedule_v2.py` 293 checks(신규 24건), `smoke_recipe_v2.py` 108 checks(신규 4건), `smoke_views.py` 311 checks(신규 3건), `smoke_firebase_sync_v2.py` 63 checks(문구·캐시 갱신), 기존 회귀 전부 통과.
 
+### 10-9. 매장·공장 관리 기본 접힘 아코디언 + 월별 법정공휴일·공지 (root-v6 · 2026-12-31)
+- **`매장 · 공장 관리` 모달 아코디언 (`js/views/schedule.js` · `css/theme.css`)**:
+  - `매장 · 6곳` 섹션 · `공장 · 4곳` 섹션 · 각 공장 카드 안의 `도안 · 3파트` 파트 목록을 기본 접힘 아코디언(`data-action="sm-toggle"` · `data-sm-toggle="stores|factories|parts:<공장id>"` · `aria-expanded` · `data-sm-panel` hidden · `펼치기 ▾`/`접기 ▴`)으로 정리. 열림 상태는 `state.smOpen`(기본 `{}` = 모두 접힘). 행·입력칸은 DOM에 유지되어 저장 후에도 상태 보존.
+- **월별 법정공휴일 수 + 고정 공지 메모 (`data.notices[YYYY-MM]`)**:
+  - `normalizeMonthNotice({ holidays, memo })` — 공휴일 0~31 정수, memo 공백·줄바꿈 정리 최대 200자, 둘 다 비면 null(삭제).
+  - **저장 경로(실시간)**: `hareharePortal/shared/schedules/{YYYY-MM}/_notice` (전 점포·공장 공통 키). 기존 게시된 `schedules/$month/$store` 규칙 검증(`target` 1~31 숫자 · `status` draft|submitted)을 맞추기 위해 `target: 1, status: 'submitted', holidays, memo, updatedAt, updatedBy` 를 저장하고, `buildData`는 `_` 로 시작하는 키를 스케줄 레코드에서 제외합니다. 쓰기 권한은 게시된 규칙과 동일(최고관리자 hare01 또는 active admin — `canManageMonthNotice`). DB가 비어 있어도 자동 write 0건.
+  - **오프라인/테스트**: `localStorage('hare-ws-schedule-v2').notices` fallback.
+  - **표시**: 점포·공장 스케줄 화면 상단 배너 (`data-sched-month-notice` · `2026년 12월 · 법정공휴일 3일 · 1/1 신정 · 1/11 시무식`) — `sched-no-print`를 붙이지 않아 **A4 인쇄 헤더에도 그대로 출력**(인쇄 전용 축소 스타일 별도). 월간 캘린더·전체 표·어느 탭에서나 동일.
+  - **편집**: 점포 화면 툴바 `월별 공휴일·공지` 버튼(관리자만, `data-notice-open-top`) → 전용 모달(`data-notice-modal` · `data-notice-field="holidays|memo"` · 저장 → `notice-save`), 또는 `매장 · 공장 관리` 모달의 `월별 공휴일 · 공지` 섹션(`data-sm-notice-holidays` · `data-sm-notice-memo` · `sm-notice-save`). 0일·빈 메모로 저장하면 공지 삭제.
+- `sw.js` 캐시 `hare-ws-v2-root-v6` (루트 `main` 서비스워커 동일).
+- 관련 테스트: `smoke_schedule_v2.py` 306 checks(root-v6 신규 13건), `smoke_firebase_sync_v2.py` 66 checks(신규 3건: `_notice` 구독·저장·레코드 제외), 기존 회귀 전부 통과.
+
