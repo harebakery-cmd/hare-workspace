@@ -4600,6 +4600,7 @@ html[data-theme="dark"] .contacts-group-title.tone-green, html[data-theme="dark"
 
 .ing-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; }
 .ing-field-wide { grid-column: 1 / -1; }
+.ing-field-label { display: inline-flex; align-items: baseline; gap: 3px; }
 .ing-required { color: var(--danger); font-weight: 700; }
 .ing-form-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
 .ing-form-actions .hint { margin: 0; }

@@ -736,8 +736,9 @@
 
   function fieldHtml(label, key, value, opts) {
     var o = opts || {};
-    return '<label class="field' + (o.wide ? ' ing-field-wide' : '') + '">' + esc(label) +
+    return '<label class="field' + (o.wide ? ' ing-field-wide' : '') + '"><span class="ing-field-label">' + esc(label) +
       (o.required ? ' <span class="ing-required" aria-hidden="true">*</span>' : '') +
+      '</span>' +
       '<input type="text" data-ing-field="' + esc(key) + '" value="' + esc(value || '') + '"' +
       ' placeholder="' + esc(o.placeholder || '') + '"' +
       (o.maxlength ? ' maxlength="' + esc(o.maxlength) + '"' : '') +
