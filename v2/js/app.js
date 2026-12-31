@@ -272,6 +272,7 @@
     else if (view === 'showcard' && WS.views.showcard) currentCleanup = WS.views.showcard.mount(viewEl, item, params);
     else if (view === 'recipe' && WS.views.recipe) currentCleanup = WS.views.recipe.mount(viewEl, item, params);
     else if (view === 'new-product' && WS.views['new-product']) currentCleanup = WS.views['new-product'].mount(viewEl, item, params);
+    else if (view === 'schedule' && WS.views.schedule) currentCleanup = WS.views.schedule.mount(viewEl, item, params);
     else if (view === 'admin' && WS.views.admin) currentCleanup = WS.views.admin.mount(viewEl, item, params);
     else if (WS.views.placeholder) currentCleanup = WS.views.placeholder.mount(viewEl, item, params);
 
