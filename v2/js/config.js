@@ -58,6 +58,8 @@
     /* 스케줄·사업장 마스터(향후 Firebase 이관용 경로) — 현재 규칙에 없음(읽기 401). v2는 localStorage 미리보기 저장을 사용합니다. */
     schedules: 'hareharePortal/shared/schedules',
     sites: 'hareharePortal/shared/sites',
+    /* 직원 연락처 및 서류(점포별 사업자·통장·서류·담당자, 향후 Firebase 이관용 경로) — 현재 규칙에 없음(읽기 401). */
+    storeContacts: 'hareharePortal/shared/storeContacts',
     identity: 'hareharePortal/identity',
     identityRequests: 'hareharePortal/identity/requests',
     identityProfiles: 'hareharePortal/identity/profiles'
@@ -277,13 +279,8 @@
           description: '점포·공장별 월간 근무·휴무표를 작성하고 제출합니다.'
         },
         {
-          id: 'contacts', no: 10, label: '직원 연락처 및 서류', view: 'placeholder',
-          placeholder: {
-            status: 'planned',
-            description: '직원 연락처와 사내 서류를 확인합니다.',
-            body: '기존 포털에서도 안내 화면만 있던 메뉴입니다. 연락처 · 서류 보관 구조는 다음 단계에서 설계합니다.',
-            source: '이관 예정'
-          }
+          id: 'contacts', no: 10, label: '직원 연락처 및 서류', view: 'contacts',
+          description: '점포 6곳의 사업자 · 통장 · 서류와 담당자 연락처를 확인하고, 담당자를 눌러 전화 · 문자 · 번호 복사를 합니다.'
         }
       ]
     },
