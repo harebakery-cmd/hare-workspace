@@ -50,8 +50,8 @@
     return (index.byId && index.byId[canonId]) || entry;
   }
 
-  /* 선택 제품의 미리보기 모델 (원산지 버전 · 이름표 · 쇼카드 문구) */
-  function buildPreviewModel(entry) {
+  /* 선택 제품의 미리보기 모델 (원산지 버전 · 이름표 · 쇼카드 문구 + 재료·라벨 라이브러리 연결) */
+  function buildPreviewModel(entry, manualIngId) {
     if (!entry) return null;
     var active = productsLayer ? productsLayer.getActiveOrigin(entry) : null;
     var options = (active && active.options) || entry.originOptions || [];
@@ -69,6 +69,17 @@
     var labelText = active ? active.labelText : (productsLayer && productsLayer.buildOriginLabelText
       ? productsLayer.buildOriginLabelText(title, origins)
       : (title + '\n원산지: ' + originText));
+    var ingApi = WS.ingredients || null;
+    var linkedIngredients = [];
+    var allIngredients = [];
+    var manualIngredient = null;
+    if (ingApi) {
+      try { linkedIngredients = ingApi.matchForProduct ? ingApi.matchForProduct(entry) : []; } catch (e1) { linkedIngredients = []; }
+      try { allIngredients = ingApi.getList ? ingApi.getList() : []; } catch (e2) { allIngredients = []; }
+      if (manualIngId && ingApi.getById) {
+        try { manualIngredient = ingApi.getById(manualIngId); } catch (e3) { manualIngredient = null; }
+      }
+    }
     return {
       canonicalId: entry.canonicalId || entry.id || '',
       id: entry.id || '',
@@ -87,9 +98,76 @@
       originOptions: options,
       hasOptions: hasOptions,
       labelText: labelText,
+      linkedIngredients: linkedIngredients,
+      allIngredients: allIngredients,
+      manualIngredient: manualIngredient,
       storesText: (entry.stores && entry.stores.length) ? entry.stores.join(' · ') : '지정된 지점 없음',
       active: entry.active !== false
     };
+  }
+
+  /* ---------- 연결된 재료·라벨 (WS.ingredients) ---------- */
+
+  function showcardIngItemHtml(ing) {
+    var api = WS.ingredients || {};
+    var title = api.displayTitle ? api.displayTitle(ing) : (ing.ingredientName || ing.productName || '');
+    var sub = [];
+    if (ing.productName) sub.push('제품명 · ' + ing.productName);
+    if (ing.weight) sub.push('중량 · ' + ing.weight);
+    if (ing.ingredients) sub.push('원재료 · ' + ing.ingredients);
+    if (ing.allergens && ing.allergens.length) sub.push('알레르기 · ' + ing.allergens.join(', '));
+    if (ing.importer) sub.push('수입원 · ' + ing.importer);
+    var thumb = api.thumbHtml ? api.thumbHtml(ing, { viewable: true, action: 'showcard-ing-view' }) : '';
+    return '<div class="showcard-ing-item" data-ing-id="' + esc(ing.id) + '">' +
+        thumb +
+        '<div class="showcard-ing-info">' +
+          '<strong class="showcard-ing-title">' + esc(title) + '</strong>' +
+          (sub.length ? '<span class="hint showcard-ing-sub">' + esc(sub.join(' · ')) + '</span>' : '') +
+        '</div>' +
+        '<div class="showcard-ing-actions">' +
+          '<button type="button" class="btn btn-sm" data-action="copy-ing-origin" data-ing-id="' + esc(ing.id) + '">원산지 문구 복사</button>' +
+          (ing.labelImageDataUrl ? '<button type="button" class="btn btn-sm btn-ghost" data-action="showcard-ing-view" data-ing-id="' + esc(ing.id) + '">라벨 사진 보기</button>' : '') +
+        '</div>' +
+      '</div>';
+  }
+
+  function showcardIngSectionHtml(pv) {
+    var api = WS.ingredients;
+    if (!api) return '';
+    var linked = (pv && pv.linkedIngredients) || [];
+    var all = (pv && pv.allIngredients) || [];
+    var manual = (pv && pv.manualIngredient) || null;
+    var linkedHtml = linked.length
+      ? '<div class="showcard-ing-list">' + linked.map(showcardIngItemHtml).join('') + '</div>'
+      : '<p class="hint showcard-ing-empty">이 제품의 원산지 · 배합표 재료명과 일치하는 등록 재료가 없습니다.' +
+          (all.length ? ' 아래에서 재료를 직접 선택해 원산지 문구와 증빙 라벨 사진을 확인할 수 있습니다.' : ' <a href="#/origin?tab=library">원라벨 화면에서 재료·라벨 등록하기 →</a>') + '</p>';
+    var selectHtml = all.length
+      ? '<label class="field showcard-ing-select-field">재료 직접 선택' +
+          '<select data-showcard-ing-select>' +
+            '<option value="">라이브러리에서 재료 선택…</option>' +
+            all.map(function (ing) {
+              var t = api.displayTitle ? api.displayTitle(ing) : ing.ingredientName;
+              return '<option value="' + esc(ing.id) + '"' + (manual && manual.id === ing.id ? ' selected' : '') + '>' + esc(t) + (ing.productName ? ' · ' + esc(ing.productName) : '') + '</option>';
+            }).join('') +
+          '</select>' +
+        '</label>'
+      : '<p class="hint showcard-ing-empty">등록된 재료·라벨이 없습니다. <a href="#/origin?tab=library">원라벨 화면에서 재료·라벨 등록하기 →</a></p>';
+    var manualHtml = manual && manual.id
+      ? '<div class="showcard-ing-manual" data-showcard-ing-manual>' +
+          '<span class="origin-preview-cap">직접 선택한 재료 · 원산지 문구와 증빙 라벨</span>' +
+          showcardIngItemHtml(manual) +
+          '<p class="showcard-ing-phrase">원산지 문구: <strong data-showcard-ing-phrase>' + esc(api.displayTitle ? api.displayTitle(manual) : manual.ingredientName) + '</strong></p>' +
+        '</div>'
+      : '';
+    return '<section class="showcard-ing-section" data-showcard-ing-section>' +
+        '<div class="origin-preview-head">' +
+          '<span class="origin-preview-cap">연결된 재료·라벨</span>' +
+          '<span class="hint">제품 원산지 · 배합표 재료명과 자동 연결 (사진 클릭 시 확대)</span>' +
+        '</div>' +
+        linkedHtml +
+        '<div class="showcard-ing-picker-row">' + selectHtml + '</div>' +
+        manualHtml +
+      '</section>';
   }
 
   /* 쇼카드용 텍스트: 제품명 · 가격 · 알레르기 · 원산지 */
@@ -225,7 +303,8 @@
           '</div>' +
           '<pre class="origin-label-text showcard-text-preview" data-showcard-text>' + esc(buildShowcardText(pv)) + '</pre>' +
         '</div>' +
-      '</div>';
+      '</div>' +
+      showcardIngSectionHtml(pv);
   }
 
   function copyToClipboard(text) {
@@ -268,7 +347,8 @@
       loading: true,
       error: '',
       search: '',
-      selectedId: readSelectedId()
+      selectedId: readSelectedId(),
+      manualIngId: ''
     };
 
     container.innerHTML =
@@ -325,7 +405,7 @@
       previewHost.innerHTML = previewHtml({
         loading: state.loading,
         error: state.error,
-        preview: entry ? buildPreviewModel(entry) : null
+        preview: entry ? buildPreviewModel(entry, state.manualIngId) : null
       });
     }
 
@@ -342,6 +422,7 @@
     }
 
     function pickProduct(cid) {
+      if (cid !== state.selectedId) state.manualIngId = '';
       state.selectedId = cid || '';
       writeSelectedId(state.selectedId);
       renderResults();
@@ -363,6 +444,24 @@
       }
       if (action === 'clear-pick') {
         pickProduct('');
+        return;
+      }
+      if (action === 'showcard-ing-view' || action === 'copy-ing-origin') {
+        var ingId = actionBtn.getAttribute('data-ing-id');
+        var ing = (WS.ingredients && WS.ingredients.getById) ? WS.ingredients.getById(ingId) : null;
+        if (!ing) return;
+        if (action === 'showcard-ing-view') {
+          if (ing.labelImageDataUrl && WS.ingredients.openLightbox) {
+            WS.ingredients.openLightbox(ing.labelImageDataUrl, WS.ingredients.displayTitle(ing) + (ing.productName ? ' · ' + ing.productName : ''));
+          }
+          return;
+        }
+        var phrase = WS.ingredients.displayTitle ? WS.ingredients.displayTitle(ing) : (ing.ingredientName || '');
+        copyToClipboard(phrase).then(function () {
+          util.toast('원산지 문구를 복사했습니다. ' + phrase);
+        }).catch(function () {
+          util.toast('원산지 문구를 복사하지 못했습니다.', 'error');
+        });
         return;
       }
       if (action === 'select-origin') {
@@ -413,6 +512,13 @@
       renderResults();
     }
 
+    function handleChange(e) {
+      var t = e.target;
+      if (!t || !t.matches || !t.matches('[data-showcard-ing-select]')) return;
+      state.manualIngId = t.value || '';
+      renderPreview();
+    }
+
     function onStorage(e) {
       if (e && e.key && e.key !== (productsLayer && productsLayer.ORIGIN_SELECTION_KEY)) return;
       if (state.loading || state.error) return;
@@ -441,10 +547,15 @@
     var offOriginSync = (productsLayer && productsLayer.subscribeOriginSelection)
       ? productsLayer.subscribeOriginSelection(function () { if (!state.loading && !state.error) renderAll(); })
       : null;
+    /* 재료·라벨 라이브러리 실시간 변경 → 미리보기(연결된 재료·라벨)만 갱신 */
+    var offIngredients = (WS.ingredients && WS.ingredients.subscribe)
+      ? WS.ingredients.subscribe(function () { if (!state.loading && !state.error) renderPreview(); })
+      : null;
     var offAuth = (WS.auth && WS.auth.subscribe) ? WS.auth.subscribe(function () { if (!state.loading && !state.error) renderAll(); }) : null;
 
     container.addEventListener('click', handleClick);
     container.addEventListener('input', handleInput);
+    container.addEventListener('change', handleChange);
     window.addEventListener('storage', onStorage);
     window.addEventListener('hare-ws-origin-change', onOriginChange);
     renderAll();
@@ -452,9 +563,11 @@
     return function cleanup() {
       if (offCatalog) { try { offCatalog(); } catch (e) { /* ignore */ } }
       if (offOriginSync) { try { offOriginSync(); } catch (e) { /* ignore */ } }
+      if (offIngredients) { try { offIngredients(); } catch (e) { /* ignore */ } }
       if (offAuth) { try { offAuth(); } catch (e) { /* ignore */ } }
       container.removeEventListener('click', handleClick);
       container.removeEventListener('input', handleInput);
+      container.removeEventListener('change', handleChange);
       window.removeEventListener('storage', onStorage);
       window.removeEventListener('hare-ws-origin-change', onOriginChange);
     };
@@ -467,6 +580,8 @@
       SHOWCARD_URL: SHOWCARD_URL,
       buildPreviewModel: buildPreviewModel,
       buildShowcardText: buildShowcardText,
+      showcardIngItemHtml: showcardIngItemHtml,
+      showcardIngSectionHtml: showcardIngSectionHtml,
       searchResultsHtml: searchResultsHtml,
       previewHtml: previewHtml
     }

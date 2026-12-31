@@ -4561,3 +4561,176 @@ html[data-theme="dark"] .contacts-group-title.tone-green, html[data-theme="dark"
   .contacts-modal-body .field select { font-size: 16px; }
   .contacts-action-manage .btn { min-height: 40px; }
 }
+
+/* ============================================================
+   재료 · 원산지 라벨 라이브러리 (shared/catalog/ingredients) — root-v7
+   ============================================================ */
+.ing-library-root { display: flex; flex-direction: column; gap: 12px; }
+.ing-toolbar-card { padding: 14px 16px; }
+.ing-toolbar-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.ing-toolbar-title { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.ing-toolbar-title h3 { margin: 0; font-size: 16px; font-weight: 700; letter-spacing: -.01em; }
+.ing-toolbar-title .count { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.ing-toolbar-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.ing-toolbar-card .hint { margin: 8px 0 0; }
+.ing-ai-badge { flex: none; }
+.ing-readonly { color: var(--warning); font-weight: 600; }
+
+.ing-form-card, .ing-settings-card { padding: 16px; }
+.ing-form-card .card-head, .ing-settings-card .card-head { align-items: flex-start; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+.ing-form-card .card-head h3, .ing-settings-card .card-head h3 { margin: 0; font-size: 15px; }
+.ing-form-card .card-head .hint { margin: 0; }
+.ing-settings-card .field { max-width: 560px; }
+.ing-settings-card .hint code, .ing-toolbar-card .hint code { padding: 1px 5px; border-radius: 5px; background: var(--surface-3); border: 1px solid var(--line); font-size: 11.5px; }
+
+.ing-photo-row { display: flex; flex-wrap: wrap; gap: 14px; align-items: flex-start; margin-bottom: 14px; }
+.ing-photo-preview {
+  flex: 0 0 200px; width: 200px; min-height: 132px; display: flex; align-items: center; justify-content: center;
+  border: 1px dashed var(--line-strong); border-radius: var(--radius-sm); background: var(--surface-2); overflow: hidden;
+}
+.ing-photo-preview img { display: block; width: 100%; height: auto; max-height: 220px; object-fit: contain; }
+.ing-photo-empty { padding: 16px; text-align: center; color: var(--muted); font-size: 12px; line-height: 1.5; }
+.ing-photo-empty small { font-size: 11px; opacity: .85; }
+.ing-photo-side { flex: 1 1 220px; min-width: 200px; display: flex; flex-wrap: wrap; align-items: flex-start; gap: 6px; }
+.ing-photo-side .hint { flex: 1 1 100%; margin: 2px 0 0; }
+.ing-file-input { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; clip: rect(0 0 0 0); }
+.ing-file-label { display: inline-flex; align-items: center; cursor: pointer; }
+.ing-ocr-error { color: var(--danger); font-weight: 600; }
+.ing-ocr-notes { color: var(--info); }
+
+.ing-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; }
+.ing-field-wide { grid-column: 1 / -1; }
+.ing-required { color: var(--danger); font-weight: 700; }
+.ing-form-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
+.ing-form-actions .hint { margin: 0; }
+
+.ing-list-card { padding: 14px 16px; }
+.ing-list-toolbar { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 8px 12px; margin-bottom: 10px; }
+.ing-search-field { flex: 1 1 240px; min-width: 180px; }
+.ing-list-toolbar .count { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ing-list-host, .ing-list { display: flex; flex-direction: column; gap: 10px; }
+.ing-list-host .empty { margin: 0; }
+.ing-empty strong { color: var(--ink); }
+
+.ing-card {
+  display: flex; align-items: flex-start; gap: 12px; padding: 12px;
+  border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); box-shadow: var(--shadow);
+}
+.ing-thumb-btn {
+  flex: none; padding: 0; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2);
+  cursor: zoom-in; overflow: hidden; display: inline-flex; align-items: center; justify-content: center;
+  width: 92px; height: 92px;
+}
+.ing-thumb-btn:hover { border-color: var(--accent); }
+.ing-thumb-wrap { flex: none; display: inline-flex; width: 72px; height: 72px; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--surface-2); align-items: center; justify-content: center; }
+.ing-thumb { display: block; width: 100%; height: 100%; object-fit: cover; }
+.ing-thumb-empty { width: 92px; height: 92px; color: var(--muted); font-size: 11px; line-height: 1.35; text-align: center; border-style: dashed; background: var(--surface-2); border-radius: 10px; }
+.ing-card-body { flex: 1 1 auto; min-width: 0; }
+.ing-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.ing-title { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: -.01em; overflow-wrap: anywhere; }
+.ing-actions { display: flex; flex-wrap: wrap; gap: 4px; flex: none; }
+.ing-meta { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 6px; color: var(--ink-soft); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
+.ing-meta b { color: var(--muted); font-weight: 600; margin-right: 3px; }
+.ing-updated { margin: 6px 0 0; color: var(--muted); font-size: 11px; }
+
+/* 라벨 사진 확대 라이트박스 */
+.ing-lightbox[hidden] { display: none !important; }
+.ing-lightbox {
+  position: fixed; inset: 0; z-index: 1200; display: flex; align-items: center; justify-content: center;
+  padding: 20px; background: rgba(9, 11, 15, .82); cursor: zoom-out;
+}
+.ing-lightbox-figure { margin: 0; max-width: min(100%, 920px); max-height: 92dvh; display: flex; flex-direction: column; gap: 8px; cursor: default; }
+.ing-lightbox-figure img { display: block; max-width: 100%; max-height: 80dvh; object-fit: contain; border-radius: 10px; background: #fff; box-shadow: 0 18px 50px rgba(0, 0, 0, .45); }
+.ing-lightbox-figure figcaption { color: #fff; font-size: 13px; font-weight: 600; text-align: center; text-shadow: 0 1px 3px rgba(0, 0, 0, .6); }
+.ing-lightbox-close {
+  position: absolute; top: 14px; right: 14px; width: 40px; height: 40px; border: 0; border-radius: 999px;
+  background: rgba(255, 255, 255, .16); color: #fff; font-size: 20px; line-height: 1; cursor: pointer;
+}
+.ing-lightbox-close:hover { background: rgba(255, 255, 255, .28); }
+
+/* 배합표 재료 행 — 라벨 불러오기 버튼 · 원산지 배지 · 라벨 사진 보기 */
+.recipe-name-field { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.recipe-name-field input { width: 100%; }
+.recipe-name-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
+.ing-pick-btn { min-height: 26px; padding: 3px 8px; font-size: 11.5px; border-style: dashed; }
+.ing-row-meta { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.ing-row-ing { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.ing-origin-badge { font-size: 11px; padding: 2px 7px; }
+.ing-mini-btn { min-height: 26px; padding: 3px 8px; font-size: 11.5px; }
+.ing-empty-link { margin-top: 8px; padding: 8px 10px; border: 1px dashed var(--line-strong); border-radius: 8px; background: var(--surface-2); color: var(--ink-soft); font-size: 12px; line-height: 1.5; }
+.ing-empty-link a { color: var(--accent-strong); font-weight: 700; text-decoration: none; }
+.ing-empty-link a:hover { text-decoration: underline; }
+
+/* 재료·라벨 선택 모달 (배합표) */
+.ing-picker-backdrop {
+  position: fixed; inset: 0; z-index: 1100; display: flex; align-items: center; justify-content: center;
+  padding: 18px; background: rgba(17, 20, 26, .48);
+}
+.ing-picker-card {
+  width: min(100%, 560px); max-height: 86dvh; display: flex; flex-direction: column; gap: 10px;
+  padding: 16px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow-pop);
+}
+.ing-picker-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.ing-picker-head strong { display: block; font-size: 15px; }
+.ing-picker-head .hint { margin: 2px 0 0; }
+.ing-picker-search {
+  width: 100%; min-height: 38px; padding: 8px 11px; border: 1px solid var(--line-strong); border-radius: 9px;
+  background: var(--surface); color: var(--ink); font: inherit; font-size: 14px;
+}
+.ing-picker-search:focus { outline: 2px solid var(--accent); outline-offset: 1px; border-color: var(--accent); }
+.ing-picker-list { display: flex; flex-direction: column; gap: 6px; overflow-y: auto; padding-right: 2px; }
+.ing-picker-item {
+  display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; text-align: left;
+  border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--ink); font: inherit; cursor: pointer;
+}
+.ing-picker-item:hover { background: var(--surface-3); border-color: var(--accent); }
+.ing-picker-item .ing-thumb-btn, .ing-picker-item .ing-thumb-empty { width: 52px; height: 52px; border-radius: 8px; }
+.ing-picker-item .ing-thumb-wrap { width: 52px; height: 52px; border-radius: 8px; }
+.ing-picker-meta { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ing-picker-title { font-size: 13.5px; font-weight: 700; }
+.ing-picker-sub { color: var(--muted); font-size: 11.5px; overflow-wrap: anywhere; }
+.ing-picker-empty { padding: 18px 12px; text-align: center; line-height: 1.7; }
+.ing-link-to-origin { margin-top: 8px; }
+
+/* 쇼카드 · POP — 연결된 재료·라벨 */
+.showcard-ing-section {
+  display: flex; flex-direction: column; gap: 8px; margin-top: 4px; padding: 12px;
+  border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface-2);
+}
+.showcard-ing-section .origin-preview-head { margin-bottom: 0; align-items: flex-start; gap: 4px 10px; flex-wrap: wrap; }
+.showcard-ing-list { display: flex; flex-direction: column; gap: 6px; }
+.showcard-ing-item {
+  display: flex; align-items: center; gap: 10px; padding: 8px 10px;
+  border: 1px solid var(--line); border-radius: 10px; background: var(--surface);
+}
+.showcard-ing-item .ing-thumb-btn, .showcard-ing-item .ing-thumb-empty { width: 56px; height: 56px; border-radius: 8px; }
+.showcard-ing-item .ing-thumb-wrap { width: 56px; height: 56px; border-radius: 8px; }
+.showcard-ing-info { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.showcard-ing-title { font-size: 13.5px; font-weight: 700; }
+.showcard-ing-sub { margin: 0; overflow-wrap: anywhere; }
+.showcard-ing-actions { display: flex; flex-wrap: wrap; gap: 4px; justify-content: flex-end; }
+.showcard-ing-empty { margin: 0; line-height: 1.6; }
+.showcard-ing-empty a { color: var(--accent-strong); font-weight: 700; text-decoration: none; }
+.showcard-ing-picker-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; }
+.showcard-ing-select-field { flex: 1 1 220px; min-width: 180px; }
+.showcard-ing-manual { display: flex; flex-direction: column; gap: 6px; padding-top: 8px; border-top: 1px dashed var(--line-strong); }
+.showcard-ing-phrase { margin: 0; font-size: 12.5px; color: var(--ink-soft); }
+.showcard-ing-phrase strong { color: var(--ink); }
+
+@media (max-width: 760px) {
+  .ing-form-grid { grid-template-columns: 1fr; }
+  .ing-photo-preview { flex: 1 1 100%; width: 100%; min-height: 110px; }
+  .ing-photo-preview img { max-height: 180px; }
+  .ing-toolbar-actions { width: 100%; }
+  .ing-toolbar-actions .btn { flex: 1 1 auto; min-height: 36px; }
+  .ing-card { padding: 10px; gap: 10px; }
+  .ing-thumb-btn, .ing-thumb-empty { width: 76px; height: 76px; }
+  .ing-card-head { flex-direction: column; }
+  .ing-actions { width: 100%; }
+  .ing-actions .btn { min-height: 32px; }
+  .showcard-ing-item { flex-wrap: wrap; }
+  .showcard-ing-actions { width: 100%; justify-content: flex-start; }
+  .ing-picker-backdrop { padding: 0; align-items: flex-end; }
+  .ing-picker-card { width: 100%; max-width: none; max-height: 90dvh; border-radius: 18px 18px 0 0; border-bottom: 0; }
+  .ing-picker-search, .ing-form-grid .field input, .ing-settings-card .field input, .showcard-ing-select-field select { font-size: 16px; }
+}

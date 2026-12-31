@@ -51,6 +51,10 @@
     catalog: 'hareharePortal/shared/catalog',
     /* 원산지 선택값 실시간 동기화 — shared/catalog 공개 읽기/관리자 쓰기 규칙 아래 자식 노드 */
     catalogOriginSelection: 'hareharePortal/shared/catalog/originSelection',
+    /* 재료·원산지 라벨 통합 저장소 — shared/catalog 아래 자식 노드 (규칙 재게시 불필요) */
+    catalogIngredients: 'hareharePortal/shared/catalog/ingredients',
+    /* AI 자동 판독 Worker URL 메타 — 관리자만 수정 (자동 write 0건) */
+    catalogIngredientsMeta: 'hareharePortal/shared/catalog/ingredientsMeta',
     orders: 'hareharePortal/shared/orders',
     production: 'hareharePortal/shared/production',
     productionDiary: 'hareharePortal/shared/productionDiary',

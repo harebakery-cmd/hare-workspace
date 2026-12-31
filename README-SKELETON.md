@@ -707,3 +707,17 @@ python3 -m http.server 8080
 - `sw.js` 캐시 `hare-ws-v2-root-v6` (루트 `main` 서비스워커 동일).
 - 관련 테스트: `smoke_schedule_v2.py` 306 checks(root-v6 신규 13건), `smoke_firebase_sync_v2.py` 66 checks(신규 3건: `_notice` 구독·저장·레코드 제외), 기존 회귀 전부 통과.
 
+### 10-10. 재료·원산지 통합 저장소 + AI 라벨 판독 + 원라벨·배합표·쇼카드 3곳 실시간 연동 (root-v7 · 2026-12-31)
+- **데이터 모델 — `hareharePortal/shared/catalog/ingredients/{id}`** (이미 게시된 `shared/catalog` 공개 읽기 · 관리자 쓰기 규칙 아래 자식 노드, 규칙 재게시 불필요):
+  - `{ id: 'ing-…', ingredientName, productName, origin, weight, ingredients, allergens[], importer, labelImageDataUrl, updatedAt, updatedBy }`
+  - 기존 `products` · `stores` · `categories` · `orderCatalogVersion` · `originSelection` 노드는 건드리지 않습니다. 로드·구독은 읽기만 하며 자동 write 0건, 저장·삭제는 관리자(최고관리자 hare01 또는 active admin)가 버튼을 누를 때만 실행합니다. 오프라인/테스트(`WS.store.db` 없음)는 `localStorage('hare-ws-ingredients-preview')` 미리보기.
+- **`js/ingredients.js` 신규 모듈 (`WS.ingredients`)**:
+  - 정규화(`normalizeIngredient` · `normalizeAllergens`), 원산지 포맷(`formatOriginLabel` — '미국' → '미국산', 복수 원산지 지원), 표시 제목(`displayTitle` — `호두(미국산)`), 매칭(`findByIngredientName` · `matchForProduct` — 제품 `origins` · `배합표` 재료명과 라이브러리 재료명 자동 연결).
+  - **라벨 사진 자동 압축**: `<input type="file" accept="image/*">`(모바일 촬영 · 사진 보관함 모두 가능) → canvas로 최대 900px(800~1000px 범위) · JPEG quality 0.68 · 120KB 이하가 될 때까지 품질/크기 조절 → `data:image/jpeg;base64,…` 저장.
+  - **AI 자동 판독**: Worker URL을 `shared/catalog/ingredientsMeta/ocrWorkerUrl`에 저장(관리자만 수정 · 자동 write 0건), 오프라인/테스트는 `localStorage('hare-ws-ocr-worker-url')` fallback. 요청 `POST { imageBase64, mimeType }` → 응답 `{ ok: true, result: { ingredientName, productName, origin, weight, ingredients, allergens, importer, rawNotes } }` → 등록/편집 폼 칸 자동 채움. Worker 미설정 시 `AI 판독 설정에 Cloudflare Worker 주소를 먼저 연결해 주세요.` 안내 후 수동 입력·사진 압축 저장·3곳 연동은 그대로 동작.
+  - 공통 UI: 라이브러리 탭 HTML(`libraryTabHtml` — 툴바 · AI 설정 모달 · 등록/편집 폼 · 카드 목록 · 검색), 재료 선택 항목(`pickItemHtml`), 라벨 확대 라이트박스(`openLightbox`), 전체화면 마운트(`mountLibrary`).
+- **원산지(원라벨 관리) `js/views/origin.js`**: `재료 · 라벨 라이브러리` 탭 추가(`data-origin-tab="library"`, `#/origin?tab=library` 딥링크). 툴바 `＋ 재료·라벨 등록` · `AI 판독 설정` · Worker 연결 배지, 사진 미리보기/압축 정보 · `AI 자동 판독` 실행 버튼, `재료명(원산지)` 카드 · 썸네일 클릭 확대 · 편집/삭제, 비관리자 읽기 전용 안내.
+- **배합표 `js/views/recipe.js`**: 각 재료 행 이름 입력칸 옆 `라벨 불러오기` 버튼 → 라이브러리 선택 모달(검색) → `재료명` 자동 채움 + 행 옆 원산지 배지(`미국산`)와 `라벨 사진` 보기 버튼. 등록된 재료가 없으면 `#/origin?tab=library` 원라벨 화면으로 이동하는 안내 링크. 라이브러리 실시간 변경 시 편집 중 입력값을 유지한 채 배지만 갱신.
+- **쇼카드 및 POP 스튜디오 `js/views/showcard.js`**: 미리보기 하단 `연결된 재료·라벨` 섹션 — 제품 원산지 텍스트/배합표 재료명과 자동 매칭된 재료 카드(썸네일 확대 · `원산지 문구 복사` · `라벨 사진 보기`), `재료 직접 선택` 드롭다운으로 수동 선택한 재료의 원산지 문구 + 증빙 라벨 사진 확대.
+- **경로·캐시**: `js/config.js` `paths.catalogIngredients` · `catalogIngredientsMeta` 추가, `index.html`에 `./js/ingredients.js` 로드, `sw.js` 캐시 `hare-ws-v2-root-v7`(루트 `main` 서비스워커 PRECACHE에 `./js/ingredients.js` 포함).
+- 관련 테스트: `smoke_ingredients_v2.py` 83 checks(정규화·매칭 · Worker 미설정/성공/실패 mock · 실시간 쓰기 0건/경로 격리/관리자 가드 · 압축 규격 · 라이브러리/배합표/쇼카드 HTML), `smoke_views.py` 311, `smoke_firebase_sync_v2.py` 66(캐시 v7 갱신), 기존 회귀 포함 총 1,326 checks + `check_skeleton_v2.py VALIDATION OK`.
