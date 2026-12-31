@@ -3437,6 +3437,8 @@ html[data-theme="dark"] .editor-surface span[style*="background-color"] { color:
 .sched-cell.is-blank { color: transparent; }
 .sched-cell.is-blank:hover::after { content: '+'; color: var(--line-strong); font-size: 13px; font-weight: 600; }
 .sched-cell.is-locked, .sched-cell:disabled { cursor: default; }
+.sched-cell.has-pos { gap: 0; font-size: 10px; }
+.sched-cell-pos { margin-left: 0; font-size: 8.5px; font-weight: 750; letter-spacing: -.03em; }
 
 .sched-sum-th { width: 116px; padding: 3px 4px !important; }
 .sched-sum-th span { display: block; color: var(--ink-soft); font-size: 11px; font-weight: 750; line-height: 1.25; }
@@ -3532,6 +3534,9 @@ html[data-theme="dark"] .editor-surface span[style*="background-color"] { color:
 .sched-cal-offname sup { margin-left: 1px; color: var(--ink-soft); font-size: 8.5px; font-weight: 800; line-height: 0; vertical-align: super; }
 .sched-cal-offname.is-over, .sched-cal-offname.is-over sup { color: var(--danger); }
 .sched-cal-offname.is-over::after { content: '!'; margin-left: 1px; font-size: 9px; font-weight: 800; }
+.sched-cal-pos { margin-left: 1px; color: var(--accent-strong); font-size: .9em; font-weight: 750; letter-spacing: -.02em; white-space: nowrap; }
+.sched-cal-mp-names .sched-cal-pos { color: var(--accent-strong); }
+.sched-cal-legacy-note { margin: 0 14px 10px; }
 .sched-cal-kind { margin-left: 1px; color: var(--leave); font-size: 8.5px; font-weight: 800; line-height: 1.4; vertical-align: super; }
 .sched-cal-kind.is-absent { color: var(--danger); }
 
@@ -3590,6 +3595,19 @@ body.sched-modal-open { overflow: hidden; }
 .sched-dm-chip.is-set:disabled:hover { border-color: var(--accent); background: var(--accent-soft); }
 .sched-dm-empty { margin: 0; color: var(--muted); font-size: 12.5px; }
 .sched-dm-summary { padding: 9px 12px; border-radius: 10px; background: var(--surface-2); color: var(--ink-soft); font-size: 12.5px; font-weight: 700; line-height: 1.45; }
+.sched-dm-pos-section { padding-top: 10px; border-top: 1px dashed var(--line); }
+.sched-dm-pos-groups { display: flex; flex-direction: column; gap: 7px; }
+.sched-dm-pos-group { display: flex; align-items: flex-start; gap: 8px; }
+.sched-dm-pos-shift { flex: none; min-width: 32px; padding-top: 9px; color: var(--ink-soft); font-size: 12px; font-weight: 750; }
+.sched-dm-pos-chips { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.sched-dm-pos-chip { min-height: 38px; padding: 7px 12px; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--surface); color: var(--ink-soft); font-size: 13px; font-weight: 700; cursor: pointer; }
+.sched-dm-pos-chip:hover { border-color: var(--accent); }
+.sched-dm-pos-chip.is-on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-strong); font-weight: 800; }
+.sched-dm-pos-chip.is-on::before { content: '✓ '; font-weight: 800; }
+.sched-dm-pos-chip:disabled { cursor: default; opacity: .85; }
+.sched-dm-pos-on { margin-left: 1px; font-size: 11px; font-weight: 750; }
+.sched-dm-pos-empty { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.5; word-break: keep-all; }
+.sched-dm-chip.has-pos .sched-dm-chip-state { font-weight: 800; }
 .sched-dm-foot, .sched-em-foot { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex: none; padding: 10px 14px calc(10px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--surface); }
 .sched-dm-foot .btn, .sched-em-foot .btn { min-height: 38px; }
 
@@ -3720,6 +3738,7 @@ body.sched-modal-open { overflow: hidden; }
   .sched-dm-body, .sched-em-body { padding: 12px 12px 14px; }
   .sched-dm-note-input { min-height: 44px; font-size: 16px; }
   .sched-dm-state { min-height: 44px; padding: 8px 13px; font-size: 14px; }
+  .sched-dm-pos-chip { min-height: 44px; padding: 8px 13px; font-size: 14px; }
   .sched-dm-chips { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
   .sched-dm-chip { min-height: 58px; padding: 8px 9px; }
   .sched-dm-chip-name { font-size: 14.5px; }
@@ -3802,6 +3821,9 @@ body.sched-modal-open { overflow: hidden; }
   body.sched-print-mode .sched-cal-mp { display: flex !important; flex-wrap: wrap !important; gap: 0 1.5mm !important; font-size: 6.8pt !important; }
   body.sched-print-mode .sched-cal-mp-tag { font-size: 6.2pt !important; color: #6b7684 !important; }
   body.sched-print-mode .sched-cal-mp-names { color: #4e5968 !important; }
+  body.sched-print-mode .sched-cal-pos { color: #63452e !important; font-size: 6.2pt !important; }
+  body.sched-print-mode .sched-cell.has-pos { font-size: 8.4pt !important; }
+  body.sched-print-mode .sched-cell-pos { font-size: 6.4pt !important; }
   body.sched-print-mode .sched-cal-off { border-bottom: 0 !important; }
   body.sched-print-mode .sched-cal-offname { font-size: 7.8pt !important; color: #191f28 !important; }
   body.sched-print-mode .sched-cal-offname sup { font-size: 5.8pt !important; color: #4e5968 !important; }
