@@ -3951,3 +3951,416 @@ body.sched-modal-open { overflow: hidden; }
   body.sched-print-mode .sched-fcal-part-total-label { color: #191f28 !important; }
   body.sched-print-mode .sched-part-row .sched-part-head { background: #f2f4f6 !important; color: #191f28 !important; }
 }
+
+/* ======================================================================
+   v31 — 직원 연락처 및 서류 (점포 6곳 · 사업자/통장/서류 · 담당자 원클릭 연락)
+   ====================================================================== */
+.contacts-page { display: flex; flex-direction: column; gap: 0; }
+.contacts-head { margin-bottom: 10px; }
+.contacts-notice {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 2px 6px;
+  margin: 0 0 14px;
+  padding: 9px 12px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: var(--danger-soft);
+  color: var(--ink-soft);
+  font-size: 12px;
+  line-height: 1.55;
+  word-break: keep-all;
+}
+.contacts-notice strong { color: var(--danger); font-weight: 800; }
+
+/* ---- 점포 탭 + 검색 ---- */
+.contacts-toolbar { display: flex; flex-direction: column; gap: 10px; margin-bottom: 14px; }
+.contacts-store-tabs {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 8px;
+}
+.contacts-store-tab {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-height: 54px;
+  padding: 9px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+  transition: background .12s ease, border-color .12s ease;
+}
+.contacts-store-tab:hover { background: var(--surface-2); border-color: var(--line-strong); }
+.contacts-store-tab.is-active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.contacts-store-tab-name { font-size: 13.5px; font-weight: 800; letter-spacing: -.01em; }
+.contacts-store-tab-meta { color: var(--muted); font-size: 11px; font-weight: 600; }
+.contacts-store-tab.is-active .contacts-store-tab-name { color: var(--accent-strong); }
+.contacts-searchbar { display: flex; align-items: center; gap: 8px; }
+.contacts-search {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 1;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+.contacts-search:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.contacts-search-icon { flex: none; padding: 0 4px 0 11px; font-size: 13px; line-height: 1; opacity: .7; }
+.contacts-search input {
+  flex: 1;
+  min-width: 0;
+  min-height: 42px;
+  padding: 8px 12px 8px 2px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 500;
+}
+.contacts-search input:focus { outline: none; }
+.contacts-search input::placeholder { color: var(--muted); font-weight: 400; }
+.contacts-search-clear.is-hidden { display: none; }
+
+/* ---- 선택 점포 패널 ---- */
+.contacts-panel { display: flex; flex-direction: column; }
+.contacts-panel-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin-bottom: 12px;
+}
+.contacts-panel-title { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.contacts-panel-title h3 { margin: 0 4px 0 0; font-size: 18px; font-weight: 800; letter-spacing: -.02em; }
+.contacts-panel-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-left: auto; }
+.contacts-lock {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface-3);
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.contacts-sample-hint {
+  margin: 0 0 12px;
+  padding: 7px 11px;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+.contacts-info-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.contacts-info-grid > .card + .card { margin-top: 0; }
+.contacts-card { padding: 16px 18px; }
+.contacts-card + .card { margin-top: 12px; }
+.contacts-card-head { align-items: flex-start; margin-bottom: 10px; }
+.contacts-card-head h3 { display: flex; align-items: center; gap: 6px; font-size: 15px; }
+.contacts-card-sub { margin: 3px 0 0; color: var(--muted); font-size: 11.5px; line-height: 1.45; word-break: keep-all; }
+.contacts-fields { display: flex; flex-direction: column; }
+.contacts-field {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px 10px;
+  padding: 7px 0;
+  border-bottom: 1px dotted var(--line);
+}
+.contacts-field:last-of-type { border-bottom: 0; }
+.contacts-field-label { color: var(--muted); font-size: 11.5px; font-weight: 700; }
+.contacts-field-value {
+  min-width: 0;
+  color: var(--ink);
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.45;
+  word-break: break-all;
+  font-variant-numeric: tabular-nums;
+}
+.contacts-field.is-empty .contacts-field-value { color: var(--muted); font-weight: 500; }
+.contacts-field-actions { display: inline-flex; align-items: center; gap: 4px; flex: none; }
+.contacts-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  min-height: 26px;
+  padding: 2px 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink-soft);
+  font-size: 11px;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.contacts-chip:hover { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-strong); }
+.contacts-chip-call { border-color: var(--ok); color: var(--ok); }
+.contacts-chip-call:hover { background: var(--ok-soft); border-color: var(--ok); color: var(--ok); }
+.contacts-memo {
+  margin: 8px 0 0;
+  padding: 7px 9px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--ink-soft);
+  font-size: 11.5px;
+  line-height: 1.5;
+  word-break: keep-all;
+}
+.contacts-empty { margin: 0; padding: 16px 6px; color: var(--muted); font-size: 12.5px; line-height: 1.6; text-align: center; word-break: keep-all; }
+
+/* ---- 서류 ---- */
+.contacts-docs { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.contacts-doc {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  padding: 9px 11px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+.contacts-doc-main { display: flex; align-items: center; gap: 10px; flex: 1 1 220px; min-width: 0; }
+.contacts-doc-icon { flex: none; font-size: 17px; line-height: 1; }
+.contacts-doc-thumb {
+  flex: none;
+  width: 54px;
+  height: 54px;
+  object-fit: cover;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+}
+.contacts-doc-thumb.is-large { width: 100%; max-width: 220px; height: auto; margin-top: 6px; }
+.contacts-doc-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.contacts-doc-title { color: var(--ink); font-size: 13px; font-weight: 800; }
+.contacts-doc-memo { color: var(--muted); font-size: 11.5px; line-height: 1.45; word-break: keep-all; }
+.contacts-doc-actions { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 4px; margin-left: auto; }
+.contacts-doc-none { color: var(--muted); font-size: 11px; font-weight: 600; }
+.contacts-doc-upload {
+  display: flex;
+  align-items: flex-start;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 10px;
+  padding: 10px;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+.contacts-doc-upload-label { display: flex; flex-direction: column; gap: 6px; color: var(--ink-soft); font-size: 12px; font-weight: 700; }
+.contacts-doc-upload input[type="file"] { font-size: 12px; font-weight: 500; }
+
+/* ---- 담당자 표 / 카드 ---- */
+.contacts-staff-scroll { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.contacts-staff-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.contacts-staff-table thead th {
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--line-strong);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+  text-align: left;
+  white-space: nowrap;
+}
+.contacts-staff-table tbody td {
+  padding: 9px 10px;
+  border-bottom: 1px solid var(--line);
+  color: var(--ink-soft);
+  vertical-align: middle;
+}
+.contacts-staff-row { cursor: pointer; transition: background .12s ease; }
+.contacts-staff-row:hover { background: var(--surface-2); }
+.contacts-staff-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.contacts-staff-row:last-child td { border-bottom: 0; }
+.contacts-staff-rank { color: var(--ink-soft); font-size: 12px; font-weight: 700; white-space: nowrap; }
+.contacts-staff-name strong { color: var(--ink); font-size: 13.5px; font-weight: 800; }
+.contacts-staff-memo { display: none; }
+.contacts-staff-number { color: var(--ink); font-size: 13.5px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.contacts-staff-hint { margin-left: 6px; color: var(--accent-strong); font-size: 10.5px; font-weight: 700; white-space: nowrap; }
+.contacts-staff-memo-cell { color: var(--muted); font-size: 11.5px; line-height: 1.45; word-break: keep-all; }
+.contacts-staff-actions { white-space: nowrap; text-align: right; }
+.contacts-staff-actions .btn { min-width: 28px; padding: 3px 6px; }
+
+/* ---- 검색 결과 ---- */
+.contacts-search-results { display: flex; flex-direction: column; gap: 10px; }
+.contacts-results-head h3 { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 15.5px; font-weight: 800; }
+.contacts-hits { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.contacts-hit {
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1.4fr);
+  align-items: center;
+  gap: 6px 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  cursor: pointer;
+  text-align: left;
+}
+.contacts-hit:hover { border-color: var(--accent); background: var(--accent-soft); }
+.contacts-hit:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.contacts-hit-store { color: var(--muted); font-size: 11.5px; font-weight: 700; white-space: nowrap; }
+.contacts-hit-main { display: flex; align-items: baseline; gap: 5px; min-width: 0; }
+.contacts-hit-main strong { color: var(--ink); font-size: 13.5px; font-weight: 800; }
+.contacts-hit-main small { color: var(--muted); font-size: 11px; font-weight: 600; }
+.contacts-hit-phone { color: var(--ink); font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.contacts-hit-memo { color: var(--muted); font-size: 11.5px; line-height: 1.45; word-break: keep-all; }
+.contacts-hits-stores { margin-top: 2px; }
+.contacts-hit-store-row { background: var(--surface-2); }
+
+/* ---- 액션 팝업 · 수정 모달 ---- */
+.contacts-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 92;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(17, 24, 39, .45);
+  backdrop-filter: blur(2px);
+}
+.contacts-modal-card {
+  display: flex;
+  flex-direction: column;
+  width: min(660px, 100%);
+  max-height: min(88dvh, 820px);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow-pop);
+  overflow: hidden;
+}
+.contacts-action-card { width: min(380px, 100%); }
+.contacts-modal-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  flex: none;
+  padding: 14px 16px 10px;
+  border-bottom: 1px solid var(--line);
+}
+.contacts-modal-titles { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.contacts-modal-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 12px 16px 14px; }
+.contacts-modal-foot {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--line);
+}
+.contacts-modal-section { margin: 10px 0 6px; color: var(--ink); font-size: 12.5px; font-weight: 800; }
+.contacts-modal-section:first-child { margin-top: 0; }
+.contacts-action-store { color: var(--accent); font-size: 11px; font-weight: 800; letter-spacing: .02em; }
+.contacts-action-title { color: var(--ink); font-size: 17px; font-weight: 800; letter-spacing: -.02em; }
+.contacts-modal-title { color: var(--ink); font-size: 16px; font-weight: 800; letter-spacing: -.02em; }
+.contacts-action-number {
+  margin: 14px 0 2px;
+  color: var(--ink);
+  font-size: 26px;
+  font-weight: 800;
+  letter-spacing: -.01em;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  word-break: break-all;
+}
+.contacts-action-hint { margin: 0; color: var(--muted); font-size: 12px; text-align: center; }
+.contacts-action-memo {
+  margin: 10px 0 0;
+  padding: 7px 9px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--ink-soft);
+  font-size: 11.5px;
+  line-height: 1.5;
+  text-align: center;
+  word-break: keep-all;
+}
+.contacts-action-buttons { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
+.contacts-action-btn { width: 100%; min-height: 46px; font-size: 14.5px; font-weight: 700; }
+.contacts-action-foot { margin: 10px 0 0; color: var(--muted); font-size: 11px; text-align: center; line-height: 1.5; }
+
+@media (max-width: 1100px) {
+  .contacts-store-tabs { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 900px) {
+  .contacts-info-grid { grid-template-columns: 1fr; }
+}
+@media (max-width: 760px) {
+  .contacts-store-tabs { display: flex; overflow-x: auto; gap: 6px; padding-bottom: 2px; }
+  .contacts-store-tab { flex: none; min-width: 104px; min-height: 50px; }
+  .contacts-search input { font-size: 16px; }
+  .contacts-panel-actions { margin-left: 0; width: 100%; }
+  .contacts-panel-actions .btn { flex: 1 1 auto; min-height: 36px; }
+  .contacts-lock { white-space: normal; }
+  .contacts-field { grid-template-columns: 82px minmax(0, 1fr); row-gap: 4px; }
+  .contacts-field-actions { grid-column: 1 / -1; justify-content: flex-start; }
+  .contacts-chip { min-height: 30px; font-size: 11.5px; }
+  .contacts-doc { align-items: flex-start; }
+  .contacts-doc-actions { margin-left: 0; width: 100%; }
+  /* 담당자 표 → 카드 리스트 */
+  .contacts-staff-scroll { overflow: visible; }
+  .contacts-staff-table, .contacts-staff-table tbody, .contacts-staff-table tr, .contacts-staff-table td { display: block; width: 100%; }
+  .contacts-staff-table thead { display: none; }
+  .contacts-staff-row {
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 2px 8px;
+    margin-bottom: 8px;
+    padding: 11px 12px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    background: var(--surface);
+  }
+  .contacts-staff-row:hover { background: var(--surface-2); }
+  .contacts-staff-table tbody td { padding: 0; border-bottom: 0; }
+  .contacts-staff-rank { grid-column: 1; color: var(--muted); font-size: 11px; }
+  .contacts-staff-name { grid-column: 1 / -1; display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+  .contacts-staff-memo { display: inline; color: var(--muted); font-size: 11px; font-weight: 600; }
+  .contacts-staff-phone { grid-column: 1 / -1; margin-top: 3px; }
+  .contacts-staff-number { font-size: 16px; letter-spacing: -.01em; }
+  .contacts-staff-hint { font-size: 11px; }
+  .contacts-staff-memo-cell { display: none; }
+  .contacts-staff-actions { position: absolute; top: 8px; right: 8px; }
+  .contacts-hit { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'store store' 'main phone' 'memo memo'; }
+  .contacts-hit-store { grid-area: store; }
+  .contacts-hit-main { grid-area: main; }
+  .contacts-hit-phone { grid-area: phone; text-align: right; }
+  .contacts-hit-memo { grid-area: memo; }
+  .contacts-modal-backdrop { align-items: flex-end; padding: 0; }
+  .contacts-modal-card { width: 100%; max-width: none; max-height: 92dvh; border-radius: 18px 18px 0 0; border-bottom: 0; }
+  .contacts-action-number { font-size: 24px; }
+  .contacts-modal-body .field input, .contacts-modal-body .field textarea { font-size: 16px; }
+}

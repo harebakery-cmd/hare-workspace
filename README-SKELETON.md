@@ -30,6 +30,7 @@ hare-workspace/  (branch: clean-skeleton)
 │       ├── recipe.js          배합표 — 제품별 재료·단가·단위 환산·오버헤드·목표 마진 원가 계산 (shared/catalog 제품 레코드)
 │       ├── new-product.js     신제품 등록 — 공개 등록 요청 → 최고관리자 확인·확정/반려 · 최근 3일 신제품 · 3칸 약칭 제품 수정 (shared/catalog + shared/productSubmissions)
 │       ├── schedule.js        스케줄 — 점포·공장 선택 허브 → 월간 캘린더(기본 · 초심플 엑셀 스타일 · 날짜 칸 클릭 = 그날 스케줄 입력 모달 · 누적 휴무 윗첨자) | 전체 표(매트릭스 입력 오/미/마/포 · 휴/연/반/결) | 연장근무 관리(매장·공장 관리자 전용) · CSV/인쇄/제출 (localStorage 미리보기, Firebase 이관 어댑터 분리)
+│       ├── contacts.js        직원 연락처 및 서류 — 점포 6곳 사업자/통장/서류 · 담당자 원클릭 연락(전화·문자·복사) (localStorage 미리보기, 관리자 전용 편집)
 │       └── placeholder.js     아직 이관 전인 메뉴의 깔끔한 준비 화면 + 기존 외부 앱 연결
 ├── data/
 │   └── product-name-audit.md  발주표 ↔ 생산일지 제품명 불일치 점검 리포트 (읽기 전용 분석 결과)
@@ -75,7 +76,7 @@ hare-workspace/  (branch: clean-skeleton)
 | 11 | 제품 · 레시피 | 쇼카드 및 POP 스튜디오 | `showcard` | 새 화면 (제품 검색 · 원산지 전환 · 이름표/쇼카드 문구 미리보기·복사 · 쇼카드 앱 열기) |
 | 12 | 제품 · 레시피 | 케이크 메뉴판 | `cake` | 준비 화면 (이관 예정) |
 | 9 | 인사 · 운영 | 스케줄 | `schedule` | 새 화면 (실제 동작 · 점포·공장 선택 허브 → 월간 캘린더(기본) | 전체 표 | 연장근무 관리 · 날짜 칸 클릭 그날 스케줄 입력 모달 · 근무조(오/미/마/포) · 월 기준 휴무 · CSV/인쇄/제출 · `localStorage` 미리보기 저장) |
-| 10 | 인사 · 운영 | 직원 연락처 및 서류 | `contacts` | 준비 화면 (이관 예정) |
+| 10 | 인사 · 운영 | 직원 연락처 및 서류 | `contacts` | 새 화면 (실제 동작 · 점포 6곳 탭 → 사업자/통장/서류 + 담당자 연락처 · 담당자 클릭 → 전화/문자/번호 복사 팝업 · 전체 검색 · 관리자 전용 편집·CSV · `localStorage` 미리보기) |
 | 13-1 | 외부링크 | 하레하레 멤버십 관리자용 | — | 새 탭 열기 |
 | 13-2 | 외부링크 | 알레르기 유발물질 | — | 새 탭 열기 |
 | 13-3 | 외부링크 | 빵 추가 - 매장 | — | 새 탭 열기 |
@@ -201,12 +202,13 @@ hare01            → harebakery@gmail.com     (기존 adminEmail 매핑 그대�
 - ✅ **배합표** — `js/views/recipe.js` (운영 `main` 배합표 규칙 이관 · 등록 데이터 0건 빈 상태 · 제품 마스터 검색 연동 · 미리보기/인쇄 · JSON/CSV)
 - ✅ **신제품 등록** — `js/views/new-product.js` (main `legacy-master.js` 규칙 이관 · 공개 등록 요청 → 최고관리자 확인·확정/반려 · 72시간 최근 신제품 · 3칸 약칭 · 제품 수정 이력 · 이미지 로컬 미리보기)
 - ✅ **스케줄** — `js/views/schedule.js` (점포·공장 선택 허브 → 월간 캘린더(기본·달력 중심·초심플 엑셀 스타일) | 전체 표 | 연장근무 관리 · 날짜 칸 클릭 그날 스케줄 입력 모달(상태 선택 → 직원 이름 톡톡 · 날짜 메모 · 이전/다음날) · 직원 관리 모달 · 근무조 오픈/미들/마감/포스 · 누적 휴무 윗첨자 자동 계산 · 월간 메모 · A4 가로 캘린더 인쇄 · 매장·공장 관리자 전용 연장근무 기록 · CSV/제출 · localStorage 미리보기)
+- ✅ **직원 연락처 및 서류** — `js/views/contacts.js` (점포 6곳(공통 사업장 마스터 연동) 사업자·통장·서류·담당자 · 담당자 클릭 → tel:/sms:/번호 복사 액션 팝업 · 전체 검색 · 관리자(최고관리자·관리자·매니저·매장 관리자) 전용 편집·CSV · 예시 샘플 시딩 · localStorage 미리보기)
 - ✅ **단일 제품 마스터 조회 레이어** — `js/products.js` (`resolveProduct` / `searchProducts` / `buildProductIndex` / `getPreview`)
 - ✅ **제품명 불일치 점검 리포트** — `data/product-name-audit.md` (읽기 전용 분석, 운영 DB 미변경)
 
 **다음 단계**
 1. **원산지(원라벨) 운영 DB 연동** — `PRODUCT_IDENTITY.md`의 `originProfiles`/`ingredients` 이력 구조로 이관, 알레르기 `hare-allergen1` 원본과 `sourceRefs.allergen` 연결 (현재 선택값은 이 기기 localStorage 미리보기)
-2. 그 외: 케이크 메뉴판 · 직원 연락처/서류
+2. 그 외: 케이크 메뉴판
 3. 게시판/메뉴 편집 화면(현재 `게시판 설정` 탭은 안내 화면) — `shared/menuConfig` 규칙 활용
 4. 제품명 통일 데이터 정리(운영 DB 반영은 사용자 확인 후) — `data/product-name-audit.md` 참고
 
@@ -219,7 +221,7 @@ python3 -m http.server 8080
 ```
 
 - `clean-skeleton` 브랜치는 push만으로 GitHub Pages에 배포되지 않습니다(운영 배포는 `main` 기준). 운영 사이트를 바꾸지 않고 확인할 수 있습니다.
-- `main`과 병합하기 전에는 위 표의 미이관 메뉴(케이크 메뉴판·직원 연락처 등)가 준비 화면/외부 링크로 대체된다는 점을 꼭 확인하세요. 기존 1.28MB 포털은 `main`과 git 히스토리에 그대로 남아 있습니다.
+- `main`과 병합하기 전에는 위 표의 미이관 메뉴(케이크 메뉴판 등)가 준비 화면/외부 링크로 대체된다는 점을 꼭 확인하세요. 기존 1.28MB 포털은 `main`과 git 히스토리에 그대로 남아 있습니다.
 
 ## 7. 이관된 발주표 · 생산일지 상세 (2026-12-30)
 
@@ -581,3 +583,58 @@ python3 -m http.server 8080
 ```
   (`sites`는 공개 읽기 / **최고관리자 Firebase UID(`hare01` = `2gGRDUrXlyNwMpw1xpLA3iH35Fd2`)만 쓰기** — 매장·공장·파트 추가/수정/숨김은 앱에서도 `account.isRoot === true`만 허용합니다. `category`는 생산일지 분류 키 `공장명(파트명)`이며, 운영 DB의 `productionDiary/data/catData` 원본과는 별개로 유지됩니다. 이관 시 `productionDiary` 쓰기 규칙도 관리자 전용으로 잠가야 합니다.)
 - 관련 테스트: `smoke_schedule_v2.py`, `check_skeleton_v2.py`.
+
+### 10-4. 직원 연락처 및 서류 (v31 · 2026-12-31)
+
+**기존 main / DB 조사 결과**
+- 운영 `main`의 `view-docs`(직원 연락처 및 서류)는 "사내 문서함 및 주소록 데이터베이스가 연동됩니다." 안내 문구만 있는 **빈 화면**이었습니다(실제 연락처·사업자·서류 데이터 0건).
+- `hareharePortal/shared/contacts` · `shared/documents` · `shared/stores` · `shared/storeContacts` · `shared/employees` 등 후보 경로는 `FIREBASE-IDENTITY-RULES.md`의 규칙에 없고, 2026-12-31 읽기 전용 GET 결과 모두 **HTTP 401 (Permission denied)**였습니다. → v2는 운영 DB에 쓰지 않고 브라우저 `localStorage('hare-ws-contacts-v2')` 미리보기 저장만 사용합니다(**운영 DB 쓰기 0건**).
+
+**v2 화면 (`js/views/contacts.js`)** — `#/contacts` (`?store=<id>` 로 점포 바로 진입, `?q=<검색어>` 로 검색 결과 진입)
+- **점포 6곳 구분 (공통 마스터 연동)**: 점포 목록은 `js/sites.js`의 `listTargets()` 중 `kind === 'store'`를 그대로 읽습니다(`둔산 · 갤러리아 · 도안 · 유성 · 건양대병원 · 둔곡`). 최고관리자가 스케줄의 `매장 · 공장 관리`에서 매장을 추가하면 이 화면의 점포 탭에도 **자동으로** 나타나고, 숨긴 매장은 탭에서 빠집니다(저장된 연락처 데이터는 보존).
+- **전체 검색**: 상단 검색창 하나로 이름 · 직급 · 연락처(표시/숫자) · 사업자등록번호 · 은행 · 계좌 · 주소 · 점포명 · 서류 제목을 모든 점포에서 찾습니다. 결과는 담당자 목록과 점포 정보 카드로 나뉘고, 담당자를 누르면 바로 액션 팝업이 열립니다.
+- **사업자 정보 카드**: 상호 · 대표자 · 사업자등록번호(`복사`) · 개업일 · 업태·종목 · 사업장 주소(`복사`) · 매장 전화(`연결`/`복사`) · 메모. **통장/계좌 카드**: 은행 · 계좌번호(`복사`) · 예금주 · 정산/용도 메모. PC 2열 / 모바일(≤760px) 1열.
+- **서류 · 참고 자료**: 제목 + 메모 + 외부 링크(열기·다운로드) + **선택적 이미지 미리보기**. PDF·문서 파일은 업로드하지 않고 Drive 같은 링크로 등록합니다. 이미지는 브라우저에서 최대 480px JPEG(품질 0.72)로 줄여 `data:image/...` 형태로 **이 기기에만** 저장하며, 320KB 를 넘으면 거부합니다(운영 DB·외부 업로드 0건). 링크는 `http(s)`만 허용하고 `javascript:` 같은 스킴은 차단합니다.
+- **담당자 연락처 (직급 · 이름 · 연락처 · 메모)**: PC는 표, 모바일(≤760px)은 카드 리스트. **행/카드/번호를 누르면** 작은 액션 팝업이 열립니다 — 제목 `<직급> <이름>`, 번호 크게 표시, 안내 `이 번호로 연결하거나 복사할 수 있어요.`, 버튼 3개: **📞 전화 걸기**(`tel:<숫자만>`) · **💬 문자 보내기**(`sms:<숫자만>`) · **📋 번호 복사**(클립보드 + `복사했어요!` 토스트, `execCommand` 폴백). Esc · 배경 클릭으로 닫힙니다.
+- **전화번호 표기**: `01012345678` → `010-1234-5678`, `0421234567` → `042-123-4567`, `0212345678` → `02-1234-5678`, `15881234` → `1588-1234`, `+82 10 1234 5678` → `+82-10-1234-5678`. `tel:`/`sms:` 에는 숫자와 맨 앞 `+`만 남겨 넣으므로 스킴 주입(`javascript:` 등)이 불가능하고, 숫자가 3자리 미만/20자리 초과면 링크를 만들지 않습니다.
+- **권한**: 조회·검색·연락·복사는 미리보기 열람 포함 누구나. **사업자/통장 수정 · 서류 추가/수정/삭제 · 담당자 추가/수정/삭제 · CSV 내보내기**는 `canManageContacts(account, storeId)` = `active === true` 이고 (`isRoot` | `role ∈ super/admin/manager/store_manager` | `managedStores` 포함)일 때만. 비관리자 화면은 편집 버튼을 렌더하지 않고 `🔒 정보·연락처 수정은 관리자만 가능` 만 보이며, **핸들러에서도 `canManageContacts` 를 재검사**해 토스트로 차단합니다.
+- **민감 정보 안내**: 화면 상단에 `민감 정보` 배지 + `사업자등록번호 · 계좌번호 · 개인 연락처가 들어 있는 화면입니다…` 안내, 그리고 항상 `미리보기 · 이 기기 저장` 배지를 표시합니다.
+- **첫 진입 예시 데이터**: `localStorage` 키가 **아예 없을 때만** 점포 6곳에 `(예시)` 가상 값(상호 `둔산점(예시)`, 사업자등록번호 `000-00-00000`, 매장 전화 `042-000-0000`, 은행 `예시은행`, 계좌 `000-00-00000`, 담당자 `(예시)김하레` / `010-0000-0101`, 서류 `사업자등록증(예시)` 등)을 넣어 화면 구성을 바로 볼 수 있게 합니다. **실제 개인정보·실제 계좌번호는 넣지 않았고**, 이미 저장된 값(빈 점포 포함)은 절대 덮어쓰지 않습니다.
+- **CSV**: `↓ 현재 점포 CSV` · `↓ 전체 점포 CSV` (관리자만). UTF-8 BOM · CRLF · RFC4180 인용, `= + - @ 탭 CR` 로 시작하는 셀에 `'` 접두어(수식 인젝션 방어). 첫 블록은 점포별 사업자·통장 정보, 두 번째 블록은 담당자 연락처(점포 · 직급 · 이름 · 표시 연락처 · 메모). 파일명 `연락처_<점포>.csv` · `연락처_전체.csv`(금지 문자 치환).
+- 관련 테스트: `smoke_contacts_v2.py`(점포 6곳 연동·검색·포맷/스킴 방어·권한·CRUD·샘플 시딩/보존·CSV·XSS·DB 쓰기 0건), `check_skeleton_v2.py`.
+
+**저장 구조 — localStorage 미리보기 ↔ 향후 Firebase 이관**
+- `localStorage('hare-ws-contacts-v2')` 한 덩어리:
+  `{ version: 1, updatedAt, sample, stores: { [storeId]: { sample, biz: { name, owner, bizNo, openDate, bizType, address, phone, memo }, bank: { bank, account, holder, memo }, docs: [{ id, title, memo, url, image }], staff: [{ id, rank, name, phone, memo }] } } }`
+- 저장값이 깨져 있으면 원본을 `hare-ws-contacts-v2-backup` 에 보관하고 예시 데이터로 안전 복구합니다(크래시 없음). `normalizeData` 가 모든 필드를 trim·길이 제한·스킴 검증 후 정규화합니다.
+- **향후 Firebase 이관 시 경로**: `hareharePortal/shared/storeContacts/{storeId}` (점포별 문서 하나 = 위 `{ biz, bank, docs, staff }`). `createFirebaseAdapter()` 는 이관용 자리만 잡아 둔 미사용 어댑터입니다.
+- **필요한 Realtime Database 규칙 초안** (아직 적용하지 않음 — 운영 규칙 변경 0건):
+```json
+"storeContacts": {
+  "$storeId": {
+    ".read": "auth !== null && (auth.uid === '2gGRDUrXlyNwMpw1xpLA3iH35Fd2' || root.child('hareharePortal/identity/profiles/'+auth.uid+'/active').val() === true)",
+    ".write": "auth !== null && (auth.uid === '2gGRDUrXlyNwMpw1xpLA3iH35Fd2' || (root.child('hareharePortal/identity/profiles/'+auth.uid+'/active').val() === true && (root.child('hareharePortal/identity/profiles/'+auth.uid+'/role').val() === 'admin' || root.child('hareharePortal/identity/profiles/'+auth.uid+'/role').val() === 'manager' || root.child('hareharePortal/identity/profiles/'+auth.uid+'/role').val() === 'store_manager')))",
+    ".validate": "newData.hasChildren(['biz','bank','docs','staff']) && newData.child('biz').hasChildren(['name','bizNo']) && newData.child('docs').isArray() && newData.child('staff').isArray()",
+    "biz": {
+      "bizNo": { ".validate": "newData.isString() && newData.val().length <= 40" },
+      "phone": { ".validate": "newData.isString() && newData.val().length <= 40" },
+      "$other": { ".validate": true }
+    },
+    "bank": {
+      "account": { ".validate": "newData.isString() && newData.val().length <= 60" },
+      "$other": { ".validate": true }
+    },
+    "staff": {
+      "$staffId": {
+        ".validate": "newData.hasChildren(['name','phone']) && newData.child('name').isString() && newData.child('name').val().length >= 1 && newData.child('name').val().length <= 40 && newData.child('phone').isString() && newData.child('phone').val().length <= 40"
+      }
+    },
+    "docs": {
+      "$docId": {
+        ".validate": "newData.hasChildren(['title']) && newData.child('title').isString() && newData.child('title').val().length >= 1 && newData.child('title').val().length <= 120"
+      }
+    }
+  }
+}
+```
+  (**읽기: 승인된 활성 직원 이상 / 쓰기: 최고관리자 또는 관리자 계열 역할만.** 사업자·계좌·개인 연락처가 들어 있으므로 `shared` 아래 다른 노드처럼 `.read: true` 공개 읽기는 절대 쓰지 않습니다. 점포별 담당 관리자 제한은 프로필에 `managedStores` 필드를 추가한 뒤 `$storeId` 조건에 반영해야 합니다.)
