@@ -1,10 +1,16 @@
 /*
- * 쇼카드 및 POP 스튜디오 (root-v12 · 4탭)
+ * 쇼카드 및 POP 스튜디오 (root-v13 · 4탭)
  * ------------------------------------------------------------
- * 1) 점포 신청 (기본 진입)
- *    - 점포 선택(둔산·갤러리아·도안·유성·건양대·둔곡 + 전체) → 제품 검색(고객 판매명·약칭·카테고리)
- *    - 사이즈 3종(표준 90×60mm · 작은 85×48mm · 쿠키 60×60mm) + 옵션(원산지 표시 ON/OFF · 디자인 기본/시즌1/시즌2)
- *    - 수량 1~20 → 실시간 쇼카드 미리보기 → [신청하기]
+ * 1) 점포 신청 (기본 진입) — root-v13 · 영수증형 장바구니 일괄 신청
+ *    - 왼쪽 입력(순서 고정): 점포 선택(둔산·갤러리아·도안·유성·건양대·둔곡 + 전체) → 제품 검색(고객 판매명·약칭·카테고리)
+ *      → 사이즈 3종(표준 90×60mm · 작은 85×48mm · 쿠키 60×60mm) → 디자인(기본/시즌1/시즌2)
+ *      → 원산지 표시 ON/OFF · 수량 1~20 → [+ 추가하기]
+ *    - [+ 추가하기]는 바로 DB/A4 출력함으로 보내지 않고 오른쪽 영수증 신청서에 항목을 담습니다.
+ *      같은 점포+제품+사이즈+디자인+원산지 유무 조합은 새 줄을 만들지 않고 수량만 합산합니다.
+ *    - 오른쪽 영수증 신청서(HARE,HARE 쇼카드 신청서): 줄마다 수량 −/+, × 삭제 · 합계 총 N종 · M장 · A4 장수 예상
+ *      · [비우기] · [신청하기 (A4 출력함으로 보내기)] — 한 번에 모든 항목을 신청함으로 일괄 전송합니다.
+ *      (관리자 실시간 모드는 store.update(REQUESTS_PATH, patch) 1회 batch, 비로그인/직원은 localStorage)
+ *    - 영수증 초안은 localStorage('hare-ws-showcard-draft-receipt')에 자동 보존됩니다. (운영 DB 자동 write 0건)
  *    - 점포별 별도 금액(storePrices / 점포별금액)이 카탈로그에 있으면 기본 금액보다 우선 적용
  * 2) A4 출력함
  *    - 대기/완료 필터 · 점포 필터 · 사이즈별 묶음 탭
@@ -12,6 +18,7 @@
  *        표준  90×60mm → 2열 × 4행 = 8장/페이지
  *        작은  85×48mm → 2열 × 5행 = 10장/페이지
  *        쿠키  60×60mm → 3열 × 4행 = 12장/페이지
+ *    - root-v13: A4 시트를 CSS grid(열 수 고정 · 가운데 정렬 블록)로 배치해 마지막 줄의 홀수 카드도 왼쪽부터 차례로 정렬
  *    - [A4 인쇄 / PDF] window.print() (@media print 에서 헤더·탭·버튼 숨기고 A4 시트만 출력)
  *    - [전체 완료 처리] · 개별 삭제/수정
  *    - 접이식 [임시 저장함] — 현재 선택 카드 / A4 출력함 묶음을 이름을 붙여 저장하고
@@ -19,8 +26,9 @@
  * 3) 미리보기 · 원산지
  *    - 기존 단일 제품 미리보기 + 다중 원산지 버전 전환(originSelection 실시간 공유)
  *    - root-v7 연결된 재료·라벨 섹션 그대로 유지
- * 4) 관리 (root-v12)
+ * 4) 관리 (root-v12 + root-v13)
  *    - 예전 원본 쇼카드 앱(https://harebakery-cmd.github.io/showcard/)의 디자인 · 폰트 · 좌표 · 프리셋 이식
+ *    - root-v13: 배경 디자인 이미지(PNG 8종) 변경 위치 안내 박스(GitHub hare-allergen images/showcard)
  *    - 기본 쇼카드 / 시즌 쇼카드 모드 · 카드 종류별 크기(mm) · 항목별 크기(pt)/줄간격/색상/정렬
  *    - 항목별 X/Y 좌표 미세조정(▲▼◀▶ + 초기화) · 스타일 프리셋 슬롯(stylePresets.list1/list2) · 실시간 미니 미리보기
  *    - 관리자(canManageCatalog)만 저장/초기화 — 일반/비로그인은 읽기 전용 미리보기 + 잠금 안내
@@ -57,6 +65,7 @@
   var REQUESTS_KEY = 'hare-ws-showcard-requests';
   var SETTINGS_KEY = 'hare-ws-showcard-settings';
   var SAVED_KEY = 'hare-ws-showcard-saved';
+  var RECEIPT_KEY = 'hare-ws-showcard-draft-receipt';
   var CATALOG_PATH = (cfg.paths && cfg.paths.catalog) || 'hareharePortal/shared/catalog';
   var REQUESTS_PATH = (cfg.paths && cfg.paths.catalogShowcardRequests)
     || (((cfg.paths && cfg.paths.catalog) || 'hareharePortal/shared/catalog') + '/showcardRequests');
@@ -117,6 +126,20 @@
   var CARD_TYPE_KEYS = CARD_TYPE_LIST.map(function (t) { return t.id; });
   var CARD_TYPE_BY_ID = {};
   CARD_TYPE_LIST.forEach(function (t) { CARD_TYPE_BY_ID[t.id] = t; });
+
+  /* root-v13 · 관리 탭 배경 디자인 이미지 변경 안내 (실제 DESIGN_BASE_URL · CARD_TYPE_LIST 와 1:1) */
+  var BG_GUIDE_URL = 'https://github.com/harebakery-cmd/hare-allergen/tree/main/images/showcard';
+  var BG_GUIDE_FILES = [
+    { file: 'standard.png',      label: '표준',       dims: '90×60' },
+    { file: 'small.png',         label: '작은',       dims: '85×48' },
+    { file: 'cookie.png',        label: '쿠키',       dims: '60×60' },
+    { file: 'no-origin.png',     label: '원산지 OFF', dims: '90×60' },
+    { file: 'season.png',        label: '시즌1',      dims: '90×60' },
+    { file: 'season-2.png',      label: '시즌2',      dims: '90×60' },
+    { file: 'season-small.png',  label: '시즌 작은',  dims: '85×48' },
+    { file: 'season-cookie.png', label: '시즌 쿠키',  dims: '60×60' }
+  ];
+  var BG_GUIDE_TIP = '같은 파일명과 권장 비율(mm)으로 덮어쓰기 업로드하면 배포 후 자동 반영됩니다. 바뀐 직후 안 보이면 새로고침(캐시 갱신)해 주세요.';
 
   /* 관리 탭에서 항목별로 편집하는 필드 (원본 필드 키 · pt 크기 키 · 한글 라벨) */
   var MANAGE_FIELDS = [
@@ -943,6 +966,200 @@
     return { bundles: bundles };
   }
 
+  /* ---------------- root-v13 · 영수증형 신청서 장바구니 ----------------
+   * 왼쪽에서 고른 항목을 오른쪽 영수증 신청서에 담아 두고 한 번에 신청합니다.
+   *  - 같은 점포+제품+사이즈+디자인+원산지 유무 조합은 한 줄로 합쳐 수량만 합산
+   *  - 초안은 이 기기 localStorage('hare-ws-showcard-draft-receipt')에만 자동 보존 (DB write 0건)
+   * ------------------------------------------------------------------------- */
+  function receiptLineKey(it) {
+    var x = it || {};
+    return [
+      String(x.storeId || ''),
+      String(x.productId || x.productName || ''),
+      SIZES[x.size] ? x.size : 'std',
+      SEASONS[x.season] ? x.season : 'basic',
+      x.showOrigin === false ? '0' : '1'
+    ].join('|');
+  }
+
+  function normalizeReceiptItem(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    var name = String(raw.productName || raw.name || '').trim();
+    if (!name) return null;
+    var priceText = raw.priceText === undefined || raw.priceText === null || raw.priceText === '' ? '—' : String(raw.priceText);
+    return {
+      productId: String(raw.productId || ''),
+      productName: name,
+      description: String(raw.description || ''),
+      priceText: priceText,
+      originText: String(raw.originText || ''),
+      allergensText: String(raw.allergensText || ''),
+      storeId: String(raw.storeId || ''),
+      size: SIZES[raw.size] ? raw.size : 'std',
+      season: SEASONS[raw.season] ? raw.season : 'basic',
+      showOrigin: raw.showOrigin !== false,
+      qty: clampQty(raw.qty === undefined ? 1 : raw.qty),
+      addedAt: String(raw.addedAt || raw.createdAt || '')
+    };
+  }
+
+  /* 배열(또는 { items: [...] }) → 정상 항목만 남기고 같은 옵션 줄은 수량 합산 */
+  function normalizeReceiptList(raw) {
+    var arr = Array.isArray(raw) ? raw : ((raw && Array.isArray(raw.items)) ? raw.items : []);
+    var out = [];
+    var atKey = {};
+    arr.forEach(function (r) {
+      var it = normalizeReceiptItem(r);
+      if (!it) return;
+      var k = receiptLineKey(it);
+      if (Object.prototype.hasOwnProperty.call(atKey, k)) {
+        var ex = out[atKey[k]];
+        ex.qty = clampQty(ex.qty + it.qty);
+        return;
+      }
+      atKey[k] = out.length;
+      out.push(it);
+    });
+    return out;
+  }
+
+  function readLocalReceipt() {
+    try {
+      if (typeof localStorage === 'undefined' || !localStorage) return [];
+      var raw = localStorage.getItem(RECEIPT_KEY);
+      if (!raw) return [];
+      return normalizeReceiptList(JSON.parse(raw));
+    } catch (e) { return []; }
+  }
+
+  function writeLocalReceipt(items) {
+    try {
+      if (typeof localStorage === 'undefined' || !localStorage) return;
+      var list = normalizeReceiptList(items || []);
+      if (list.length) localStorage.setItem(RECEIPT_KEY, JSON.stringify(list));
+      else localStorage.removeItem(RECEIPT_KEY);
+    } catch (e) { /* 저장할 수 없으면 이번 화면에서만 유지 */ }
+  }
+
+  /* 영수증 합계 — 총 N종 · M장 + 사이즈별 A4 장수 예상 */
+  function receiptTotals(items) {
+    var list = items || [];
+    var kinds = list.length;
+    var cards = 0;
+    var bySize = {};
+    list.forEach(function (it) {
+      var q = clampQty(it && it.qty === undefined ? 1 : it.qty);
+      cards += q;
+      var s = (it && SIZES[it.size]) ? it.size : 'std';
+      bySize[s] = (bySize[s] || 0) + q;
+    });
+    var pages = 0;
+    var sizes = [];
+    SIZE_KEYS.forEach(function (k) {
+      var n = bySize[k] || 0;
+      if (!n) return;
+      var meta = SIZES[k];
+      var p = Math.ceil(n / meta.perPage);
+      pages += p;
+      sizes.push({ size: k, label: meta.label, dims: meta.dims, cards: n, pages: p, perPage: meta.perPage });
+    });
+    return { kinds: kinds, cards: cards, bySize: bySize, a4Pages: pages, sizes: sizes };
+  }
+
+  /* 영수증 상단 점포 요약 — 한 곳이면 점포명, 여러 곳이면 "둔산점 외 1곳" */
+  function receiptStoreSummary(items) {
+    var names = [];
+    (items || []).forEach(function (it) {
+      var nm = storeLabel(it && it.storeId ? it.storeId : '');
+      if (names.indexOf(nm) < 0) names.push(nm);
+    });
+    if (!names.length) return '';
+    return names.length === 1 ? names[0] : (names[0] + ' 외 ' + (names.length - 1) + '곳');
+  }
+
+  /* 영수증 한 줄 — 제품명 · 옵션 요약 · 점포/금액 · 수량 − n + · × 삭제 */
+  function receiptLineHtml(it, idx) {
+    var size = SIZES[it.size] || SIZES.std;
+    var season = SEASONS[it.season] || SEASONS.basic;
+    var key = receiptLineKey(it);
+    var qty = clampQty(it.qty === undefined ? 1 : it.qty);
+    return '<li class="sc-receipt-line" data-receipt-line="' + esc(key) + '">' +
+        '<span class="sc-receipt-no">' + (idx + 1) + '</span>' +
+        '<div class="sc-receipt-body">' +
+          '<strong class="sc-receipt-name">' + esc(it.productName) + '</strong>' +
+          '<span class="sc-receipt-opts">' + esc(size.label + ' ' + String(size.dims).replace(/mm$/, '') + ' · ' + season.label + ' · 원산지 ' + (it.showOrigin === false ? 'X' : 'O')) + '</span>' +
+          '<span class="sc-receipt-sub">' + esc(storeLabel(it.storeId || '')) + ' · ' + esc(it.priceText || '—') + '</span>' +
+        '</div>' +
+        '<div class="sc-receipt-qty" role="group" aria-label="' + esc(it.productName) + ' 수량">' +
+          '<button type="button" class="sc-receipt-qty-btn" data-action="rcpt-dec" data-rcpt-key="' + esc(key) + '"' + (qty <= 1 ? ' disabled' : '') + ' aria-label="수량 줄이기">−</button>' +
+          '<span class="sc-receipt-qty-num" data-receipt-qty>' + qty + '</span>' +
+          '<button type="button" class="sc-receipt-qty-btn" data-action="rcpt-inc" data-rcpt-key="' + esc(key) + '"' + (qty >= MAX_QTY ? ' disabled' : '') + ' aria-label="수량 늘리기">+</button>' +
+        '</div>' +
+        '<button type="button" class="sc-receipt-x" data-action="rcpt-remove" data-rcpt-key="' + esc(key) + '" aria-label="' + esc(it.productName) + ' 삭제">×</button>' +
+      '</li>';
+  }
+
+  /* 영수증 신청서 전체 HTML (순수 함수 — 마운트/테스트 공용)
+   * opts: { notice, submitting, localNote } */
+  function receiptHtml(items, opts) {
+    var o = opts || {};
+    var list = items || [];
+    var totals = receiptTotals(list);
+    var notice = o.notice || null;
+    var submitting = !!o.submitting;
+    var html = '<header class="sc-receipt-head">' +
+        '<div class="sc-receipt-title">' +
+          '<span class="sc-receipt-brand">HARE,HARE</span>' +
+          '<h3>쇼카드 신청서</h3>' +
+        '</div>' +
+        '<span class="sc-receipt-count badge badge-muted" data-sc-receipt-count>' + totals.kinds + '종 · ' + totals.cards + '장</span>' +
+      '</header>';
+    var metaParts = [];
+    if (list.length) {
+      if (list[0].addedAt) metaParts.push('작성 ' + util.formatDateTime(list[0].addedAt));
+      metaParts.push('점포 ' + receiptStoreSummary(list));
+    } else {
+      metaParts.push('아직 담은 항목이 없습니다');
+    }
+    html += '<p class="sc-receipt-meta hint" data-sc-receipt-meta>' + esc(metaParts.join(' · ')) + '</p>';
+    if (notice) {
+      html += '<div class="sc-receipt-notice" data-sc-receipt-notice>' +
+          '<strong class="sc-receipt-notice-title">' + notice.kinds + '건(' + notice.cards + '장)을 A4 출력함으로 보냈어요!</strong>' +
+          '<span class="hint sc-receipt-notice-sub">' + esc((notice.a4Pages ? 'A4 ' + notice.a4Pages + '장 예상 · ' : '') + '같은 사이즈끼리 자동 배치됩니다.') + '</span>' +
+          '<button type="button" class="btn btn-sm btn-primary" data-action="rcpt-goto-a4">A4 출력함 보기</button>' +
+        '</div>';
+    }
+    html += '<div class="sc-receipt-rule" aria-hidden="true"></div>';
+    if (list.length) {
+      html += '<ol class="sc-receipt-lines">' + list.map(function (it, i) { return receiptLineHtml(it, i); }).join('') + '</ol>';
+    } else {
+      html += '<div class="sc-receipt-empty">' +
+          '<span class="sc-receipt-empty-mark" aria-hidden="true">🧾</span>' +
+          '<strong>아직 담은 쇼카드가 없습니다</strong>' +
+          '<p class="hint">왼쪽에서 <b>점포 → 제품 → 사이즈 → 원산지 표시 / 수량</b> 순서로 고르고 <b>+ 추가하기</b>를 누르면 여기에 영수증처럼 차례로 담깁니다.</p>' +
+        '</div>';
+    }
+    html += '<div class="sc-receipt-rule" aria-hidden="true"></div>';
+    var sizeSum = totals.sizes.map(function (p) {
+      return p.label + ' ' + p.cards + '장 → A4 ' + p.pages + '장';
+    }).join(' · ');
+    html += '<footer class="sc-receipt-foot">' +
+        '<div class="sc-receipt-total-row">' +
+          '<strong class="sc-receipt-total" data-sc-receipt-total>총 ' + totals.kinds + '종 · ' + totals.cards + '장</strong>' +
+          '<span class="sc-receipt-a4" data-sc-receipt-a4>' + (totals.a4Pages ? 'A4 ' + totals.a4Pages + '장 예상' : 'A4 0장') + '</span>' +
+        '</div>' +
+        '<p class="hint sc-receipt-sizes" data-sc-receipt-sizes>' + esc(sizeSum || '사이즈별로 A4 한 장에 자동 배치됩니다.') + '</p>' +
+        '<div class="sc-receipt-btns">' +
+          '<button type="button" class="btn btn-sm btn-ghost" data-action="rcpt-clear"' + ((list.length && !submitting) ? '' : ' disabled') + '>비우기</button>' +
+          '<button type="button" class="btn btn-primary sc-receipt-submit" data-action="rcpt-submit"' + ((list.length && !submitting) ? '' : ' disabled') + '>' +
+            (submitting ? '보내는 중…' : '신청하기 (A4 출력함으로 보내기) <span class="sc-receipt-submit-count">' + totals.kinds + '건</span>') +
+          '</button>' +
+        '</div>' +
+        '<p class="hint sc-receipt-local">' + esc(o.localNote || '영수증 초안은 이 기기에 자동 보관됩니다. [신청하기]를 누르면 담은 항목이 한 번에 A4 출력함으로 전송됩니다.') + '</p>' +
+      '</footer>';
+    return html;
+  }
+
   /* ---------------- 예전 미리보기 모델 (탭 3 · 원산지) ---------------- */
   function buildPreviewModel(entry, manualIngId) {
     if (!entry) return null;
@@ -1298,7 +1515,9 @@
         mode: 'basic', type: 'standard', presetStatus: ''
       },
       /* root-v12 · 임시 저장함 — shared/catalog/showcardSaved 실시간 읽기 + 관리자 실시간 쓰기 */
-      saved: { live: false, ready: false, error: '', remote: {}, local: readLocalSavedMap(), open: null, nameDraft: '', saveBusy: false }
+      saved: { live: false, ready: false, error: '', remote: {}, local: readLocalSavedMap(), open: null, nameDraft: '', saveBusy: false },
+      /* root-v13 · 영수증형 신청서 장바구니 (이 기기 초안 자동 보존 · 신청하기 시 일괄 전송) */
+      receipt: { items: readLocalReceipt(), submitting: false, notice: null }
     };
 
     var localSettingsInit = readLocalSettings();
@@ -1316,7 +1535,7 @@
         '<div>' +
           '<span class="eyebrow">SHOWCARD · POP</span>' +
           '<h2>쇼카드 및 POP 스튜디오</h2>' +
-          '<p>점포에서 제품 이름표(쇼카드)를 신청하면 같은 사이즈끼리 A4 한 장에 자동 배치되어 인쇄 · PDF로 출력됩니다. 원산지 표시와 시즌 디자인을 고르고 실시간 미리보기로 확인하세요.</p>' +
+          '<p>점포에서 제품 이름표(쇼카드)를 신청할 때 왼쪽에서 점포 · 제품 · 사이즈 · 원산지 표시 / 수량을 고르고 [+ 추가하기]로 오른쪽 영수증 신청서에 차곡차곡 담은 뒤, [신청하기]로 한 번에 A4 출력함에 보내면 같은 사이즈끼리 A4 한 장에 자동 배치되어 인쇄 · PDF로 출력됩니다.</p>' +
         '</div>' +
         '<div class="page-actions">' +
           '<a class="link-quiet" href="#/origin">원산지 관리 →</a>' +
@@ -1330,52 +1549,62 @@
         '<button type="button" class="auth-tab" role="tab" data-sc-tab="manage" aria-selected="false">관리</button>' +
       '</div>' +
 
-      /* ---------- 탭 1 · 점포 신청 ---------- */
+      /* ---------- 탭 1 · 점포 신청 (root-v13 · 왼쪽 입력 → 오른쪽 영수증 신청서 일괄 신청) ---------- */
       '<section class="sc-panel" data-sc-panel="request" role="tabpanel">' +
         '<div class="sc-request-layout">' +
-          '<section class="card sc-request-form">' +
-            '<div id="sc-req-editing"></div>' +
-            '<div class="sc-step">' +
-              '<div class="sc-step-head"><span class="sc-step-no">1</span><h3>점포 선택</h3><p class="hint">점포별 별도 금액이 있으면 자동 우선 적용됩니다.</p></div>' +
-              '<div id="sc-store-chips" class="sc-chip-row"></div>' +
-            '</div>' +
-            '<div class="sc-step">' +
-              '<div class="sc-step-head"><span class="sc-step-no">2</span><h3>제품 검색</h3><p class="hint">고객 판매명 · 약칭 · 카테고리로 찾습니다.</p></div>' +
-              '<label class="search-box showcard-search-box"><span class="sr-only">제품 검색</span>' +
-                '<input type="search" class="search-input" data-sc-req-search placeholder="예: 우유마들렌, 초코, 마들렌" autocomplete="off">' +
-              '</label>' +
-              '<div id="sc-req-results" class="sc-req-results"></div>' +
-              '<div id="sc-req-selected" class="sc-req-selected"></div>' +
-            '</div>' +
-            '<div class="sc-step">' +
-              '<div class="sc-step-head"><span class="sc-step-no">3</span><h3>사이즈 · 옵션 · 수량</h3></div>' +
-              '<div class="sc-opt-label">사이즈</div>' +
-              '<div id="sc-size-btns" class="sc-seg"></div>' +
-              '<div class="sc-opt-label">디자인</div>' +
-              '<div id="sc-season-btns" class="sc-seg"></div>' +
-              '<div class="sc-opt-row">' +
-                '<label class="sc-switch"><input type="checkbox" data-sc-origin-toggle checked><span>원산지 표시</span></label>' +
-                '<div class="sc-qty">' +
-                  '<span class="sc-opt-label sc-qty-label">수량</span>' +
-                  '<button type="button" class="sc-qty-btn" data-action="req-qty-down" aria-label="수량 줄이기">−</button>' +
-                  '<input type="number" class="sc-qty-input" min="1" max="' + MAX_QTY + '" step="1" data-sc-qty value="1" aria-label="수량">' +
-                  '<button type="button" class="sc-qty-btn" data-action="req-qty-up" aria-label="수량 늘리기">+</button>' +
-                  '<span class="hint">장 (1~' + MAX_QTY + ')</span>' +
+          '<div class="sc-request-left">' +
+            '<section class="card sc-request-form">' +
+              '<div id="sc-req-editing"></div>' +
+              '<div class="sc-step">' +
+                '<div class="sc-step-head"><span class="sc-step-no">1</span><h3>점포 선택</h3><p class="hint">점포별 별도 금액이 있으면 자동 우선 적용됩니다. 담은 항목은 담았을 때의 점포가 유지됩니다.</p></div>' +
+                '<div id="sc-store-chips" class="sc-chip-row"></div>' +
+              '</div>' +
+              '<div class="sc-step">' +
+                '<div class="sc-step-head"><span class="sc-step-no">2</span><h3>제품 검색</h3><p class="hint">고객 판매명 · 약칭 · 카테고리로 찾습니다.</p></div>' +
+                '<label class="search-box showcard-search-box"><span class="sr-only">제품 검색</span>' +
+                  '<input type="search" class="search-input" data-sc-req-search placeholder="예: 우유마들렌, 초코, 마들렌" autocomplete="off">' +
+                '</label>' +
+                '<div id="sc-req-results" class="sc-req-results"></div>' +
+                '<div id="sc-req-selected" class="sc-req-selected"></div>' +
+              '</div>' +
+              '<div class="sc-step">' +
+                '<div class="sc-step-head"><span class="sc-step-no">3</span><h3>사이즈</h3><p class="hint">같은 사이즈끼리 A4 한 장에 모여 출력됩니다.</p></div>' +
+                '<div id="sc-size-btns" class="sc-seg"></div>' +
+              '</div>' +
+              '<div class="sc-step">' +
+                '<div class="sc-step-head"><span class="sc-step-no">4</span><h3>디자인</h3><p class="hint">기본 · 시즌1 · 시즌2 배경을 고릅니다.</p></div>' +
+                '<div id="sc-season-btns" class="sc-seg"></div>' +
+              '</div>' +
+              '<div class="sc-step">' +
+                '<div class="sc-step-head"><span class="sc-step-no">5</span><h3>원산지 표시 유무 · 수량</h3><p class="hint">원산지 OFF는 원산지·알레르기 없이 크게 표시합니다.</p></div>' +
+                '<div class="sc-opt-row">' +
+                  '<label class="sc-switch"><input type="checkbox" data-sc-origin-toggle checked><span>원산지 표시</span></label>' +
+                  '<div class="sc-qty">' +
+                    '<span class="sc-opt-label sc-qty-label">수량</span>' +
+                    '<button type="button" class="sc-qty-btn" data-action="req-qty-down" aria-label="수량 줄이기">−</button>' +
+                    '<input type="number" class="sc-qty-input" min="1" max="' + MAX_QTY + '" step="1" data-sc-qty value="1" aria-label="수량">' +
+                    '<button type="button" class="sc-qty-btn" data-action="req-qty-up" aria-label="수량 늘리기">+</button>' +
+                    '<span class="hint">장 (1~' + MAX_QTY + ')</span>' +
+                  '</div>' +
                 '</div>' +
               '</div>' +
-            '</div>' +
-            '<div id="sc-req-submit" class="sc-req-submit"></div>' +
-          '</section>' +
-          '<section class="card sc-request-preview">' +
-            '<header class="card-head">' +
-              '<div>' +
-                '<span class="eyebrow">LIVE PREVIEW</span>' +
-                '<h3>실시간 쇼카드 미리보기</h3>' +
-                '<p class="hint" id="sc-req-preview-meta"></p>' +
-              '</div>' +
-            '</header>' +
-            '<div id="sc-req-card-preview" class="sc-card-stage"></div>' +
-            '<div id="sc-req-a4-info" class="sc-a4-info"></div>' +
+              '<div id="sc-req-submit" class="sc-req-submit"></div>' +
+            '</section>' +
+            '<section class="card sc-request-preview">' +
+              '<header class="card-head">' +
+                '<div>' +
+                  '<span class="eyebrow">LIVE PREVIEW</span>' +
+                  '<h3>선택 제품 미니 미리보기</h3>' +
+                  '<p class="hint" id="sc-req-preview-meta"></p>' +
+                '</div>' +
+                '<span class="badge badge-muted">실제 크기(mm)</span>' +
+              '</header>' +
+              '<div id="sc-req-card-preview" class="sc-card-stage"></div>' +
+              '<div id="sc-req-a4-info" class="sc-a4-info"></div>' +
+            '</section>' +
+          '</div>' +
+          '<section class="card sc-receipt-card" aria-label="쇼카드 신청서 영수증">' +
+            '<div id="sc-receipt" class="sc-receipt" data-sc-receipt></div>' +
           '</section>' +
         '</div>' +
       '</section>' +
@@ -1472,6 +1701,7 @@
     var reqA4InfoHost = container.querySelector('#sc-req-a4-info');
     var reqSubmitHost = container.querySelector('#sc-req-submit');
     var reqEditingHost = container.querySelector('#sc-req-editing');
+    var receiptHost = container.querySelector('#sc-receipt');
     var a4SizeTabsHost = container.querySelector('#sc-a4-size-tabs');
     var a4StatusHost = container.querySelector('#sc-a4-status-filter');
     var a4StoreSel = container.querySelector('#sc-a4-store');
@@ -2151,6 +2381,36 @@
       '</section>';
     }
 
+    /* root-v13 · 배경 디자인 이미지(PNG 8종) 변경 위치 안내 박스 (항상 펼침) */
+    function manageBgGuideHtml() {
+      var rows = BG_GUIDE_FILES.map(function (f) {
+        return '<li class="sc-bg-guide-file" data-bg-file="' + esc(f.file) + '">' +
+            '<code class="sc-bg-guide-fname">' + esc(f.file) + '</code>' +
+            '<span class="sc-bg-guide-flabel">' + esc(f.label) + ' ' + esc(f.dims) + '</span>' +
+          '</li>';
+      }).join('');
+      return '<section class="card sc-bg-guide" data-sc-bg-guide aria-label="배경 디자인 이미지 변경 안내">' +
+          '<header class="sc-bg-guide-head">' +
+            '<span class="sc-bg-guide-icon" aria-hidden="true">🖼️</span>' +
+            '<div>' +
+              '<span class="eyebrow">BACKGROUND DESIGN</span>' +
+              '<h3>배경 디자인 이미지(PNG 8종)는 어디서 바꾸나요?</h3>' +
+              '<p class="hint">쇼카드 배경 그림은 이 앱 안이 아니라 GitHub 저장소의 이미지 폴더에서 파일을 바꿔 끼우는 방식입니다. 최고관리자가 여기서 글자·좌표·크기를 바꾸고, 배경 그림은 아래 경로에서 교체하세요.</p>' +
+            '</div>' +
+          '</header>' +
+          '<div class="sc-bg-guide-where">' +
+            '<span class="origin-preview-cap">변경 위치</span>' +
+            '<p class="sc-bg-guide-path">GitHub 저장소 <code>harebakery-cmd/hare-allergen</code> → <code>images/showcard/</code> 폴더</p>' +
+            '<a class="btn btn-sm sc-bg-guide-link" href="' + esc(BG_GUIDE_URL) + '" target="_blank" rel="noopener noreferrer">GitHub에서 images/showcard 폴더 열기 ↗</a>' +
+          '</div>' +
+          '<div class="sc-bg-guide-files-wrap">' +
+            '<span class="origin-preview-cap">파일명 8종 (권장 크기 mm)</span>' +
+            '<ul class="sc-bg-guide-files">' + rows + '</ul>' +
+          '</div>' +
+          '<p class="sc-bg-guide-tip"><strong>교체 팁</strong> ' + esc(BG_GUIDE_TIP) + '</p>' +
+        '</section>';
+    }
+
     function renderManage() {
       if (!manageRoot) return;
       var st = state.settings;
@@ -2182,6 +2442,7 @@
             '</div>' +
           '</div>' +
         '</div>' +
+        manageBgGuideHtml() +
         '<div class="sc-manage-types-row"><span class="origin-preview-cap">편집 대상 카드</span><div class="sc-manage-types sc-seg">' + typesHtml + '</div></div>' +
         '<div class="sc-manage-layout">' +
           '<div class="sc-manage-controls">' +
@@ -2372,10 +2633,219 @@
       if (!reqSubmitHost) return;
       var entry = (state.loading || state.error) ? null : findCanonicalEntry(state.index, state.req.productId);
       var editing = !!state.editingId;
+      if (editing) {
+        reqSubmitHost.innerHTML =
+          '<button type="button" class="btn btn-primary sc-submit-btn" data-action="req-submit"' + (entry ? '' : ' disabled') + '>수정 저장</button>' +
+          '<button type="button" class="btn btn-ghost" data-action="req-cancel-edit">수정 취소</button>' +
+          '<p class="hint sc-submit-hint">' + (entry ? '수정 내용을 저장하면 [A4 출력함]의 해당 신청이 갱신됩니다.' : '제품을 선택하면 수정 내용을 저장할 수 있습니다.') + '</p>';
+        return;
+      }
       reqSubmitHost.innerHTML =
-        '<button type="button" class="btn btn-primary sc-submit-btn" data-action="req-submit"' + (entry ? '' : ' disabled') + '>' + (editing ? '수정 저장' : '신청하기') + '</button>' +
-        (editing ? '<button type="button" class="btn btn-ghost" data-action="req-cancel-edit">수정 취소</button>' : '') +
-        '<p class="hint sc-submit-hint">' + (entry ? '신청하면 [A4 출력함]에 추가되고 같은 사이즈끼리 A4 한 장에 자동 배치됩니다.' : '제품을 선택하면 신청할 수 있습니다.') + '</p>';
+        '<button type="button" class="btn btn-primary sc-submit-btn sc-add-btn" data-action="req-add"' + (entry ? '' : ' disabled') + '>+ 추가하기</button>' +
+        '<p class="hint sc-submit-hint">' + (entry ? '누르면 오른쪽 영수증 신청서에 담깁니다. (바로 신청되지 않습니다)' : '제품을 검색해 선택하면 영수증에 담을 수 있습니다.') + '</p>';
+    }
+
+    /* ---------------- root-v13 · 영수증 신청서 렌더 · 조작 ---------------- */
+    function receiptLocalNote() {
+      if (canWriteRealtime()) {
+        return '관리자 로그인: [신청하기]를 누르면 담은 항목이 한 번에 실시간 신청함(shared/catalog/showcardRequests)으로 전송됩니다.';
+      }
+      return '영수증 초안은 이 기기에 자동 보관됩니다. [신청하기]를 누르면 담은 항목이 한 번에 A4 출력함으로 전송됩니다.';
+    }
+
+    function renderReceipt() {
+      if (!receiptHost) return;
+      receiptHost.innerHTML = receiptHtml(state.receipt.items, {
+        notice: state.receipt.notice,
+        submitting: state.receipt.submitting,
+        localNote: receiptLocalNote()
+      });
+    }
+
+    function persistReceipt() {
+      writeLocalReceipt(state.receipt.items);
+    }
+
+    function receiptItemByKey(key) {
+      var list = state.receipt.items || [];
+      for (var i = 0; i < list.length; i++) if (receiptLineKey(list[i]) === key) return list[i];
+      return null;
+    }
+
+    function addCurrentToReceipt() {
+      if (state.loading || state.error) return;
+      if (state.editingId) { util.toast('수정 중에는 [수정 저장]을 눌러 주세요.', 'error'); return; }
+      var entry = findCanonicalEntry(state.index, state.req.productId);
+      if (!entry) { util.toast('먼저 제품을 검색해 선택해 주세요.', 'error'); return; }
+      var model = buildCardModel(entry, {
+        storeId: state.req.storeId,
+        size: state.req.size,
+        season: state.req.season,
+        showOrigin: state.req.showOrigin,
+        qty: state.req.qty
+      });
+      var item = {
+        productId: model.productId,
+        productName: model.productName,
+        description: model.description,
+        priceText: model.priceText,
+        originText: model.originText,
+        allergensText: model.allergensText,
+        storeId: model.storeId,
+        size: model.size,
+        season: model.season,
+        showOrigin: model.showOrigin,
+        qty: clampQty(model.qty),
+        addedAt: new Date().toISOString()
+      };
+      var key = receiptLineKey(item);
+      var next = state.receipt.items.map(function (it) { return assign({}, it); });
+      var merged = false;
+      var prevQty = 0;
+      for (var i = 0; i < next.length; i++) {
+        if (receiptLineKey(next[i]) === key) {
+          prevQty = clampQty(next[i].qty);
+          next[i].qty = clampQty(prevQty + item.qty);
+          merged = true;
+          break;
+        }
+      }
+      if (!merged) next.push(item);
+      state.receipt.items = next;
+      state.receipt.notice = null;
+      persistReceipt();
+      /* 연속 추가가 편하도록 제품 선택·검색어·수량만 초기화하고 점포/사이즈/디자인/원산지는 유지 */
+      state.req.productId = '';
+      state.req.search = '';
+      state.req.qty = 1;
+      if (reqSearchInput && reqSearchInput.value !== undefined) reqSearchInput.value = '';
+      renderRequestPanel();
+      if (reqSearchInput && typeof reqSearchInput.focus === 'function') {
+        try { reqSearchInput.focus(); } catch (e) { /* ignore */ }
+      }
+      var totals = receiptTotals(state.receipt.items);
+      var sizeMeta = SIZES[item.size] || SIZES.std;
+      var seasonMeta = SEASONS[item.season] || SEASONS.basic;
+      var label = item.productName + ' ' + sizeMeta.label + ' · ' + seasonMeta.label + ' · 원산지 ' + (item.showOrigin ? 'ON' : 'OFF');
+      if (merged) {
+        util.toast('같은 옵션이 이미 담겨 있어 수량을 합쳤어요. ' + label + ' (' + prevQty + '→' + clampQty(prevQty + item.qty) + '장 · 총 ' + totals.kinds + '종 ' + totals.cards + '장)');
+      } else {
+        util.toast('영수증에 담았어요. ' + label + ' ×' + item.qty + '장 (총 ' + totals.kinds + '종 ' + totals.cards + '장)');
+      }
+    }
+
+    function changeReceiptQty(key, delta) {
+      var item = receiptItemByKey(key);
+      if (!item) return;
+      var cur = clampQty(item.qty);
+      var nextQty = clampQty(cur + delta);
+      if (nextQty === cur) return;
+      item.qty = nextQty;
+      state.receipt.notice = null;
+      persistReceipt();
+      renderReceipt();
+    }
+
+    function removeReceiptItem(key) {
+      var before = state.receipt.items.length;
+      state.receipt.items = state.receipt.items.filter(function (it) { return receiptLineKey(it) !== key; });
+      if (state.receipt.items.length === before) return;
+      state.receipt.notice = null;
+      persistReceipt();
+      renderReceipt();
+      util.toast('영수증에서 삭제했습니다.');
+    }
+
+    function clearReceipt() {
+      if (!state.receipt.items.length) return;
+      state.receipt.items = [];
+      state.receipt.notice = null;
+      persistReceipt();
+      renderReceipt();
+      util.toast('영수증을 비웠습니다.');
+    }
+
+    function submitReceipt() {
+      if (state.receipt.submitting) return;
+      var items = state.receipt.items.slice();
+      if (!items.length) {
+        util.toast('영수증에 담긴 쇼카드가 없습니다. 먼저 [+ 추가하기]로 담아 주세요.', 'error');
+        return;
+      }
+      var totals = receiptTotals(items);
+      var acc = account();
+      var createdBy = acc ? (acc.id || acc.displayName || acc.name || acc.uid || '') : '비로그인';
+      var now = new Date().toISOString();
+      var recs = items.map(function (it) {
+        return {
+          id: newRequestId(),
+          storeId: it.storeId || '',
+          productId: it.productId || '',
+          productName: it.productName || '제품명',
+          priceText: it.priceText || '—',
+          originText: it.originText || '',
+          allergensText: it.allergensText || '',
+          description: it.description || '',
+          size: SIZES[it.size] ? it.size : 'std',
+          season: SEASONS[it.season] ? it.season : 'basic',
+          showOrigin: it.showOrigin !== false,
+          qty: clampQty(it.qty === undefined ? 1 : it.qty),
+          status: 'pending',
+          createdAt: now,
+          createdBy: createdBy
+        };
+      });
+      state.receipt.submitting = true;
+      renderReceipt();
+      var afterSuccess = function () {
+        state.receipt.submitting = false;
+        state.receipt.items = [];
+        state.receipt.notice = {
+          kinds: totals.kinds, cards: totals.cards, a4Pages: totals.a4Pages,
+          size: recs.length ? recs[0].size : 'std', at: new Date().toISOString()
+        };
+        persistReceipt();
+        state.req.qty = 1;
+        renderRequestPanel();
+        renderRequests();
+        util.toast(totals.kinds + '건(' + totals.cards + '장)을 A4 출력함으로 보냈어요!');
+      };
+      var onFail = function (err) {
+        state.receipt.submitting = false;
+        renderReceipt();
+        util.toast('신청을 저장하지 못했습니다. ' + (err && err.message ? err.message : '연결 상태를 확인해 주세요.'), 'error');
+      };
+      if (canWriteRealtime()) {
+        /* 관리자 실시간 모드: 신청함에 한 번의 batch update 로 일괄 추가 (기존 다른 신청 보존) */
+        var patch = {};
+        recs.forEach(function (r) { patch[r.id] = r; });
+        var job;
+        if (typeof WS.store.update === 'function') job = WS.store.update(REQUESTS_PATH, patch);
+        else job = Promise.all(recs.map(function (r) { return WS.store.set(REQUESTS_PATH + '/' + r.id, r); }));
+        Promise.resolve(job).then(function () {
+          recs.forEach(function (r) { state.requests.remote[r.id] = r; });
+          var local = readLocalRequestsMap();
+          var changed = false;
+          recs.forEach(function (r) { if (local[r.id]) { delete local[r.id]; changed = true; } });
+          if (changed) setLocalMap(local);
+          afterSuccess();
+        }).catch(onFail);
+        return;
+      }
+      /* 비로그인/직원: 이 기기(localStorage)에 한 번에 저장 */
+      var map = readLocalRequestsMap();
+      recs.forEach(function (r) { map[r.id] = r; });
+      setLocalMap(map);
+      afterSuccess();
+    }
+
+    function gotoA4FromReceipt() {
+      var notice = state.receipt.notice;
+      if (notice && notice.size && SIZES[notice.size]) state.a4.size = notice.size;
+      state.a4.status = 'pending';
+      state.a4.storeId = '';
+      setTab('a4');
+      renderRequests();
     }
 
     function renderRequestPanel() {
@@ -2385,6 +2855,7 @@
       renderReqOptions();
       renderReqPreview();
       renderReqEditing();
+      renderReceipt();
     }
 
     /* ---------------- 탭 2 · A4 출력함 ---------------- */
@@ -2554,6 +3025,11 @@
 
     /* ---------------- 신청 · 수정 · 완료 · 삭제 ---------------- */
     function submitRequest() {
+      /* root-v13: 새 신청은 오른쪽 영수증 장바구니의 [신청하기]로만 일괄 전송합니다. 이 함수는 A4 출력함의 [수정 저장] 전용입니다. */
+      if (!state.editingId) {
+        util.toast('제품을 영수증에 담은 뒤 [신청하기 (A4 출력함으로 보내기)]를 눌러 주세요.', 'error');
+        return;
+      }
       if (state.loading || state.error) return;
       var entry = findCanonicalEntry(state.index, state.req.productId);
       if (!entry) {
@@ -2828,8 +3304,33 @@
         renderReqPreview();
         return;
       }
+      if (action === 'req-add') {
+        addCurrentToReceipt();
+        return;
+      }
       if (action === 'req-submit') {
         submitRequest();
+        return;
+      }
+      /* root-v13 · 영수증 신청서 장바구니 */
+      if (action === 'rcpt-inc' || action === 'rcpt-dec') {
+        changeReceiptQty(actionBtn.getAttribute('data-rcpt-key') || '', action === 'rcpt-inc' ? 1 : -1);
+        return;
+      }
+      if (action === 'rcpt-remove') {
+        removeReceiptItem(actionBtn.getAttribute('data-rcpt-key') || '');
+        return;
+      }
+      if (action === 'rcpt-clear') {
+        clearReceipt();
+        return;
+      }
+      if (action === 'rcpt-submit') {
+        submitReceipt();
+        return;
+      }
+      if (action === 'rcpt-goto-a4') {
+        gotoA4FromReceipt();
         return;
       }
       if (action === 'req-cancel-edit') {
@@ -3090,7 +3591,13 @@
 
     function onStorage(e) {
       var key = e && e.key;
-      if (key && key !== (productsLayer && productsLayer.ORIGIN_SELECTION_KEY) && key !== REQUESTS_KEY && key !== SETTINGS_KEY && key !== SAVED_KEY) return;
+      if (key && key !== (productsLayer && productsLayer.ORIGIN_SELECTION_KEY) && key !== REQUESTS_KEY && key !== SETTINGS_KEY && key !== SAVED_KEY && key !== RECEIPT_KEY) return;
+      if (key === RECEIPT_KEY) {
+        state.receipt.items = readLocalReceipt();
+        if (!state.receipt.items.length) state.receipt.notice = null;
+        renderReceipt();
+        return;
+      }
       if (key === REQUESTS_KEY) {
         state.requests.local = readLocalRequestsMap();
         renderRequests();
@@ -3339,7 +3846,21 @@
       bundleTotalQty: bundleTotalQty,
       makeBundle: makeBundle,
       convertOldSavedCardToBundle: convertOldSavedCardToBundle,
-      parseSavedImport: parseSavedImport
+      parseSavedImport: parseSavedImport,
+      /* root-v13 · 영수증형 신청서 장바구니 · 배경 안내 */
+      RECEIPT_KEY: RECEIPT_KEY,
+      BG_GUIDE_URL: BG_GUIDE_URL,
+      BG_GUIDE_FILES: BG_GUIDE_FILES,
+      BG_GUIDE_TIP: BG_GUIDE_TIP,
+      receiptLineKey: receiptLineKey,
+      normalizeReceiptItem: normalizeReceiptItem,
+      normalizeReceiptList: normalizeReceiptList,
+      readLocalReceipt: readLocalReceipt,
+      writeLocalReceipt: writeLocalReceipt,
+      receiptTotals: receiptTotals,
+      receiptStoreSummary: receiptStoreSummary,
+      receiptLineHtml: receiptLineHtml,
+      receiptHtml: receiptHtml
     }
   };
 })();
