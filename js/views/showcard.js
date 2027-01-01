@@ -2195,10 +2195,10 @@
               '<p class="hint">좌표는 카드 폭/높이 대비 %(중심 앵커)입니다. ▲▼◀▶ 버튼으로 1%씩 미세 조정합니다.</p></div></header>' +
               '<div class="sc-mg-size-row">' +
                 '<label class="sc-mg-control">가로' +
-                  '<span class="sc-mg-num"><input type="number" inputmode="decimal" data-mg-size="width" value="' + numText(size.width) + '" step="1" min="20" max="220"' + dis + '><em>mm</em></span>' +
+                  '<span class="sc-mg-num"><input type="number" inputmode="decimal" data-mg-size="width" value="' + numText(size.width) + '" step="1" min="20" max="220"' + (dis ? ' disabled' : '') + '><em>mm</em></span>' +
                 '</label>' +
                 '<label class="sc-mg-control">세로' +
-                  '<span class="sc-mg-num"><input type="number" inputmode="decimal" data-mg-size="height" value="' + numText(size.height) + '" step="1" min="20" max="220"' + dis + '><em>mm</em></span>' +
+                  '<span class="sc-mg-num"><input type="number" inputmode="decimal" data-mg-size="height" value="' + numText(size.height) + '" step="1" min="20" max="220"' + (dis ? ' disabled' : '') + '><em>mm</em></span>' +
                 '</label>' +
               '</div>' +
               '<div class="sc-mg-pos-grid">' + positionsHtml + '</div>' +
