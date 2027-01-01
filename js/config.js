@@ -57,6 +57,10 @@
     catalogIngredientsMeta: 'hareharePortal/shared/catalog/ingredientsMeta',
     /* 쇼카드 점포 신청함 — shared/catalog 공개 읽기/관리자 쓰기 규칙 아래 자식 노드 (규칙 재게시 불필요 · 자동 write 0건) */
     catalogShowcardRequests: 'hareharePortal/shared/catalog/showcardRequests',
+    /* 쇼카드 디자인·위치·프리셋 설정 — shared/catalog 공개 읽기/관리자 쓰기 규칙 아래 자식 노드 (root-v12 · 규칙 재게시 불필요 · 자동 write 0건) */
+    catalogShowcardSettings: 'hareharePortal/shared/catalog/showcardSettings',
+    /* 쇼카드 임시 저장함(자주 뽑는 묶음) — shared/catalog 공개 읽기/관리자 쓰기 규칙 아래 자식 노드 (root-v12 · 자동 write 0건) */
+    catalogShowcardSaved: 'hareharePortal/shared/catalog/showcardSaved',
     /* 게시판별 열람 권한 — shared/catalog 공개 읽기/관리자 쓰기 규칙 아래 자식 노드 (규칙 재게시 불필요 · 자동 write 0건)
        구조: { [routeKey]: 'public' | 'staff' | 'manager' | 'admin' } */
     catalogBoardPermissions: 'hareharePortal/shared/catalog/boardPermissions',

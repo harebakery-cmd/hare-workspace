@@ -198,3 +198,16 @@ Firebase 콘솔 → Realtime Database → 규칙에서 **전체를 교체하여 
 - **최소 patch · 자동 write 0건**: 화면을 열거나 드래그·`▲▼`로 초안만 바꿀 때는 DB에 쓰지 않고, `품목 관리` 의 **[변경사항 저장]** → 확인 모달에서 저장을 눌렀을 때만 승인된 관리자 가드(`canManageCatalog`: 최고관리자 또는 활성 admin)를 거쳐 `categoryOrder` 한 필드(또는 바뀐 제품 필드와 함께)만 multi-path `update` 합니다.
 - 오프라인·테스트에서는 브라우저 `localStorage('hare-ws-category-order')` 를 fallback 으로 쓰며, 저장 성공 시 서버 값과 같은 순서를 이 키에도 미러링합니다(DB 쓰기 아님).
 - 이 순서는 `shared/catalog` 공개 읽기로 모든 기기에 실시간 동기화되어 **전지점 발주표 · 개별 점포 입력표 · 둔곡 발주표 · 품목 관리** 가 같은 카테고리 순서로 정렬됩니다. 서버 측 강제가 필요하면 `catalog` 규칙에 관리자 조건을 추가하면 됩니다(이번 작업에서는 규칙 변경 없음).
+
+## 변경 없음 확인 — 2027-01-01 쇼카드 원본 디자인 · 관리 · 임시 저장함 통합 (root-v12)
+
+쇼카드 `관리` 탭(디자인 설정)과 `임시 저장함`은 **위 규칙을 한 글자도 바꾸지 않고** 동작합니다.
+
+- **저장 경로**: 이미 게시된 `shared/catalog` 규칙(읽기 공개 · 최고관리자 또는 `active === true && role === 'admin'` 쓰기) 아래 자식 노드
+  - `hareharePortal/shared/catalog/showcardSettings` — 쇼카드 디자인 기본값·좌표·크기·글자 설정·프리셋(`stylePresets.list1/list2`)을 예전 원본 `showcard_settings.json` 과 호환되는 구조로 저장합니다.
+  - `hareharePortal/shared/catalog/showcardSaved/{id}` — 자주 뽑는 쇼카드 묶음(`{ id, name, cards: [...], createdAt, createdBy }`).
+  - 2027-01-01 배포 전 읽기 전용 GET 기준 `shared/catalog` shallow 키는 `boardPermissions, products, orderCatalogVersion, stores, categories` 뿐이며 `showcardSettings` · `showcardSaved` 는 아직 `null` 입니다(자동 write 0건).
+- **권한**: `관리` 탭의 저장·기본값 초기화는 관리자/최고관리자(`canManageCatalog`: `isRoot === true` 또는 `active === true && role === 'admin'`)만 가능하고, 일반 사용자·비로그인은 저장된 설정을 읽기 전용으로 미리 봅니다. 임시 저장함은 관리자 로그인 시 `showcardSaved` 에 실시간 저장되고, 그 외에는 `localStorage('hare-ws-showcard-saved')` 에 이 기기 저장합니다(신청함과 같은 방식).
+- **최소 patch · 자동 write 0건**: 화면을 열거나 값을 바꿔 미리보기만 할 때는 쓰지 않고, `관리` 탭 **[저장]** 을 눌렀을 때만 `store.update('hareharePortal/shared/catalog', { showcardSettings: ... })` 로 `showcardSettings` 키 1개만 patch 합니다. 임시 저장함 저장/삭제도 사용자가 버튼을 눌렀을 때만 `showcardSaved/{id}` 한 경로에 `set` 합니다.
+- 오프라인·테스트에서는 `localStorage('hare-ws-showcard-settings')` / `localStorage('hare-ws-showcard-saved')` 를 fallback 으로 씁니다. 예전 별도 DB(`hare-allergen1 … /showcard_settings.json`, `showcard_saved.json`)는 읽기 전용 참고만 했고 운영 DB로 자동 복사하지 않았습니다.
+- 배경 디자인 이미지(`https://harebakery-cmd.github.io/hare-allergen/images/showcard/{type}.png`)와 `Freesentation` 웹폰트(jsDelivr)는 같은 GitHub Pages·공개 CDN 정적 자산이라 Firebase 규칙과 무관합니다. 서버 측 강제가 필요하면 `catalog` 규칙에 관리자 조건을 추가하면 됩니다(이번 작업에서는 규칙 변경 없음).
