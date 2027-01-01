@@ -5515,7 +5515,7 @@ textarea.sc-df-input { resize: vertical; min-height: 60px; }
 .pop-stage-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; padding: 8px 12px; border-bottom: 1px solid var(--line); background: var(--surface-2); }
 .pop-canvas-well { display: grid; place-items: start center; min-height: 420px; padding: 30px 20px; overflow: auto; background: #ecece9; background-image: radial-gradient(#dcdcd7 .8px, transparent .8px); background-size: 14px 14px; }
 html[data-theme="dark"] .pop-canvas-well { background: #23262c; background-image: radial-gradient(#343943 .8px, transparent .8px); }
-.pop-canvas-scale { transform-origin: center center; transition: transform .2s ease; }
+.pop-canvas-scale { width: 100%; display: flex; justify-content: center; transform-origin: center center; transition: transform .2s ease; }
 .pop-stage-footer { display: flex; align-items: center; min-height: 40px; padding: 8px 14px; border-top: 1px solid var(--line); color: var(--muted); font-size: 11px; line-height: 1.5; }
 
 .pop-canvas { container-type: inline-size; position: relative; width: min(440px, 100%); aspect-ratio: 1 / 1.414; overflow: hidden; background: #fffdfa; color: #4b3427; isolation: isolate; box-shadow: 0 10px 26px rgba(17, 24, 39, .16); font-family: 'Pretendard', 'Freesentation', -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', sans-serif; color-scheme: light; }
