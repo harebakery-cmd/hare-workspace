@@ -175,3 +175,14 @@ Firebase 콘솔 → Realtime Database → 규칙에서 **전체를 교체하여 
 - 향후 이관 경로: `hareharePortal/shared/schedules/{YYYY-MM}/{storeId}` = 월별 점포 레코드 `{ target, settings, employees[], cells{}, dayNotes{}, monthMemo, overtimeRecords[], status, submittedAt, submittedBy, updatedAt }` (2026-12-31 `연차 관리` → `연장근무 관리` 교체로 `overtimeRecords` 필드 사용, 예전 `leaveRecords`는 무시).
 - **연장근무 기록(`overtimeRecords`: 시간·사유 포함)은 매장·공장 관리자·최고관리자만 읽기/쓰기** 하도록 분리 규칙이 필요합니다. RTDB는 상위 `.read`를 하위에서 막을 수 없으므로 이관 시 `overtimeRecords`를 공개 스케줄 노드가 아닌 `hareharePortal/shared/scheduleOvertime/{YYYY-MM}/{storeId}`(관리자·최고관리자 전용 read/write)로 저장하는 것을 권장합니다.
 - 이 경로를 열려면 Firebase 콘솔에서 위 규칙에 `schedules`·`scheduleOvertime` 블록을 추가해야 합니다(초안은 `README-SKELETON.md` 10-3 참고). 이번 작업에서는 규칙·운영 DB 변경 없음.
+
+## 변경 없음 확인 — 2027-01-01 승인 계정 권한 변경 · 게시판별 열람 설정 (root-v10)
+
+`게시판 관리` 화면(`js/views/admin.js`)의 **승인된 계정 권한 변경**과 **게시판별 열람 권한**은 **위 규칙을 한 글자도 바꾸지 않고** 동작합니다.
+
+- **권한 변경**: 최고관리자(hare01)만 `hareharePortal/identity/profiles/{uid}/role` 한 필드만 `set` 합니다(`staff` | `manager` | `admin`). `profiles/{uid}` 쓰기는 이미 최고관리자 UID 전용이라 추가 규칙이 필요 없습니다. 가입 승인(`approveRequest`)도 같은 3개 권한(`직원` · `매니저` · `관리자`)을 허용합니다.
+- **게시판별 열람 권한**: 이미 게시된 `shared/catalog` 규칙(읽기 공개 · 최고관리자 또는 `active === true && role === 'admin'` 쓰기) 아래 자식 노드 **`hareharePortal/shared/catalog/boardPermissions`** 를 씁니다.
+  - 구조: `{ [routeKey]: 'public' | 'staff' | 'manager' | 'admin' }` (예: `notice`, `order`, `schedule`, `contacts` … `admin-board` 제외 13개 메뉴).
+  - 비로그인도 읽을 수 있어 **실시간 동기화**되며, 저장(`설정 저장` 버튼)은 승인된 관리자만 할 수 있습니다. 화면을 열기만 해서는 자동 write 하지 않습니다(노드가 없으면 `null` → 기본값 사용).
+  - 기본값: 기존 운영과 동일하게 `schedule` · `contacts` 는 `staff`(비로그인 차단), `admin-board`(게시판 관리)는 **항상 `admin` 고정**, 나머지는 `public` 입니다.
+  - 이 값은 **사이드바 메뉴 숨김 · 주소 직접 진입 시 차단 안내**용이며, 클라이언트에서만 적용됩니다. 민감한 DB 경로의 실제 보안은 Firebase 보안 규칙이 담당합니다(예: `shared/schedules` 는 승인된 직원만 읽기, `identity/*` 는 최고관리자만 읽기). 서버 측 강제가 필요하면 각 경로 규칙에 프로필 `role` 조건을 추가해야 합니다.

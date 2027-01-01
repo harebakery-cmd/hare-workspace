@@ -1,7 +1,7 @@
 /*
  * HARE,HARE 업무 포털 — 정식(v2) 루트 서비스 워커
  * ------------------------------------------------------------
- * · 캐시 이름을 hare-ws-v2-root-v9 로 새로 시작합니다(2027-01-01 전지점 발주표 모바일 한 화면 맞춤(root-v9): ≤700px에서 품목+6개 점포+합계 8열 가로 스크롤 0 · 품목 열 sticky left 0 고정 · 모바일 헤더 2글자 약칭(둔산·갤러·도안·유성·건양·둔곡·합계) · 표 래퍼 overflow-x hidden/overscroll-behavior-x none으로 세로 스크롤 중 좌우 흔들림 차단 빌드).
+ * · 캐시 이름을 hare-ws-v2-root-v10 로 새로 시작합니다(2027-01-01 승인 계정 권한 변경 + 게시판별 열람 설정(root-v10): 게시판 관리 > 승인된 계정 권한 변경 드롭다운(직원·매니저·관리자) · 게시판 설정 탭 게시판별 열람 권한 표(전체 공개·직원 이상·매니저 이상·관리자 전용, 게시판 관리는 관리자 전용 고정) · shared/catalog/boardPermissions 실시간 동기화 · 권한 없는 메뉴 사이드바 숨김 + 주소 직접 진입 차단 안내 빌드).
  *   activate 시 기존 v1(구 포털) 캐시(hare-ws-v1)와 미리보기 캐시(hare-ws-v2-preview-*)를 자동 삭제합니다.
  *   (같은 도메인 harebakery-cmd.github.io 의 다른 앱 캐시는 건드리지 않도록 'hare-ws' 접두어만 정리)
  * · 범위: /hare-workspace/ 하위 정적 자산 (index.html, css, js, icons, manifest)
@@ -9,7 +9,7 @@
  *   페이지 이동(navigate)이며 캐시에도 없으면 index.html 셸로 폴백합니다.
  * · /hare-workspace/v2/ 는 리다이렉트 페이지만 두므로 가로채지 않습니다.
  */
-const CACHE_NAME = 'hare-ws-v2-root-v9';
+const CACHE_NAME = 'hare-ws-v2-root-v10';
 const SCOPE_URL = new URL('./', self.location.href);
 const SCOPE_PATH = SCOPE_URL.pathname; /* '/hare-workspace/' */
 

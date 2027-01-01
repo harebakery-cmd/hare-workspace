@@ -94,6 +94,181 @@
     return !!(item && item.authorId && item.authorId === current.id);
   }
 
+  /* ---------- 게시판별 열람 권한 ----------
+   * 데이터: hareharePortal/shared/catalog/boardPermissions = { [routeKey]: 'public' | 'staff' | 'manager' | 'admin' }
+   * - 값이 없거나(null) 잘못된 값이면 기본값(기존 운영 동작과 동일)을 씁니다.
+   * - 게시판 관리(admin-board)는 잠금 방지를 위해 항상 'admin' 고정입니다.
+   * - 실제 데이터 보안은 Firebase 보안 규칙이 담당하고, 이 값은 사이드바 숨김 · 열람 차단 안내에 쓰입니다.
+   */
+  var BOARD_VALUES = ['public', 'staff', 'manager', 'admin'];
+  var BOARD_LEVELS = { public: 0, staff: 1, manager: 2, admin: 3 };
+  var BOARD_LABELS = { public: '전체 공개', staff: '로그인 직원 이상', manager: '매니저 이상', admin: '관리자 전용' };
+  var BOARD_ROLE_WORDS = { public: '전체 공개', staff: '직원', manager: '매니저', admin: '관리자' };
+  /* 기존 운영에서 비로그인 차단이던 게시판은 기본 'staff' */
+  var BOARD_DEFAULTS = { 'admin-board': 'admin', schedule: 'staff', contacts: 'staff' };
+  var BOARD_FIXED = { 'admin-board': 'admin' };
+
+  var boardPerms = {};        /* 실시간 동기화된 원본 (정리 후 객체) */
+  var boardLoaded = false;    /* DB에서 한 번이라도 받았는지 */
+  var boardError = '';
+  var boardPermUnsub = null;
+  var boardListeners = [];
+
+  function normalizeBoardPerms(raw) {
+    var out = {};
+    if (!raw || typeof raw !== 'object') return out;
+    var allowed = boardEditableKeys();
+    Object.keys(raw).forEach(function (key) {
+      if (allowed.indexOf(key) < 0) return;   /* 모르는 메뉴 키 · 고정 게시판은 무시 */
+      var value = raw[key];
+      if (BOARD_VALUES.indexOf(value) < 0) return;
+      out[key] = value;
+    });
+    return out;
+  }
+
+  function isFixedBoard(routeKey) {
+    if (BOARD_FIXED[routeKey]) return true;
+    var item = cfg.menuItems ? cfg.menuItems[routeKey] : null;
+    return !!(item && item.adminOnly === true);
+  }
+
+  function defaultBoardPermission(routeKey) {
+    if (isFixedBoard(routeKey)) return 'admin';
+    if (BOARD_DEFAULTS[routeKey]) return BOARD_DEFAULTS[routeKey];
+    return 'public';
+  }
+
+  /* 현재 적용 중인 열람 권한 값 ('public' | 'staff' | 'manager' | 'admin') */
+  function boardPermission(routeKey) {
+    if (isFixedBoard(routeKey)) return 'admin';
+    var stored = boardPerms[routeKey];
+    if (stored && BOARD_LEVELS[stored] !== undefined) return stored;
+    return defaultBoardPermission(routeKey);
+  }
+
+  function boardPermLabel(value) { return BOARD_LABELS[value] || BOARD_LABELS.public; }
+  function boardRoleWord(value) { return BOARD_ROLE_WORDS[value] || BOARD_ROLE_WORDS.public; }
+
+  /* 권한 레벨: 비로그인 0 · 활성 직원 1 · 활성 매니저 2 · 활성 관리자 3 · 최고관리자(hare01) 4 */
+  function roleLevel(account) {
+    if (!account) return 0;
+    if (account.isRoot === true) return 4;
+    if (account.active !== true) return 0;
+    var role = String(account.role || '');
+    if (role === 'admin' || role === 'super') return 3;
+    if (role === 'manager' || role === 'store_manager') return 2;
+    return 1;
+  }
+
+  function canViewBoard(routeKey, account) {
+    var need = BOARD_LEVELS[boardPermission(routeKey)];
+    if (need === undefined) need = 0;
+    return roleLevel(account) >= need;
+  }
+
+  /* cfg.menu의 내부 메뉴 항목 목록 (게시판 설정 표 · 권한 계산용) */
+  function internalMenuEntries() {
+    var list = [];
+    (cfg.menu || []).forEach(function (group) {
+      if (!group.items) return;
+      group.items.forEach(function (item) { list.push({ group: group.group, item: item }); });
+    });
+    return list;
+  }
+
+  /* 게시판 설정 표에서 바꿀 수 있는 routeKey 목록 (고정 게시판 제외) */
+  function boardEditableKeys() {
+    return internalMenuEntries().filter(function (x) { return !isFixedBoard(x.item.id); }).map(function (x) { return x.item.id; });
+  }
+
+  /* 현재 계정에 적용되는 전체 게시판 권한 맵 { [routeKey]: value } */
+  function effectiveBoardPermissions() {
+    var out = {};
+    boardEditableKeys().forEach(function (key) { out[key] = boardPermission(key); });
+    return out;
+  }
+
+  /* 이 계정이 볼 수 있는 첫 번째 사이드바 메뉴 (차단 안내의 이동 버튼용) */
+  function firstViewableRoute(account) {
+    var found = null;
+    (cfg.menu || []).forEach(function (group) {
+      if (found || !group.items) return;
+      if (group.adminOnly && !isAdmin(account)) return;
+      group.items.forEach(function (item) {
+        if (found || item.hiddenInSidebar) return;
+        if (canViewBoard(item.id, account)) found = { id: item.id, label: item.label };
+      });
+    });
+    return found;
+  }
+
+  function boardState() {
+    return { loaded: boardLoaded, error: boardError, permissions: effectiveBoardPermissions() };
+  }
+
+  function notifyBoard() {
+    boardListeners.slice().forEach(function (fn) {
+      try { fn(boardState()); } catch (err) { if (window.console) console.error(err); }
+    });
+  }
+
+  /* DB에서 읽은 원본 값을 적용 (null/잘못된 값은 기본값으로 대체) */
+  function setBoardPermissions(raw) {
+    boardPerms = normalizeBoardPerms(raw);
+    boardLoaded = true;
+    boardError = '';
+    notifyBoard();
+  }
+
+  function subscribeBoardPermissions(fn) {
+    if (typeof fn !== 'function') return function () {};
+    boardListeners.push(fn);
+    try { fn(boardState()); } catch (err) { if (window.console) console.error(err); }
+    return function () {
+      boardListeners = boardListeners.filter(function (x) { return x !== fn; });
+    };
+  }
+
+  /* 승인된 관리자만 게시판 설정 저장 — 고정 게시판은 저장 대상에서 빼고, 값이 없으면 현재 값을 유지 */
+  function updateBoardPermissions(map) {
+    if (!isAdmin(current)) {
+      return Promise.reject(util.codedError('FORBIDDEN', '승인된 관리자만 게시판 설정을 바꿀 수 있습니다.'));
+    }
+    if (!store || typeof store.setBoardPermissions !== 'function') {
+      return Promise.reject(util.codedError('NO_FIREBASE', 'Firebase에 연결하지 못해 게시판 설정을 저장할 수 없습니다.'));
+    }
+    var input = (map && typeof map === 'object') ? map : {};
+    var clean = {};
+    boardEditableKeys().forEach(function (key) {
+      var value = input[key];
+      clean[key] = BOARD_VALUES.indexOf(value) >= 0 ? value : boardPermission(key);
+    });
+    return store.setBoardPermissions(clean).then(function () {
+      boardPerms = normalizeBoardPerms(clean);
+      boardLoaded = true;
+      boardError = '';
+      notifyBoard();
+      return clean;
+    });
+  }
+
+  /* 게시판 권한 실시간 구독 — 로그인 여부와 무관하게 공개 읽기 경로라 비로그인도 기본값 동기화 */
+  function watchBoardPermissions() {
+    if (boardPermUnsub) return;
+    if (!fb.db || !store || typeof store.subscribeBoardPermissions !== 'function') return;
+    boardPermUnsub = store.subscribeBoardPermissions(function (raw) {
+      boardPerms = normalizeBoardPerms(raw);
+      boardLoaded = true;
+      boardError = '';
+      notifyBoard();
+    }, function (err) {
+      boardError = err && err.message ? String(err.message) : '게시판 권한 설정을 읽지 못했습니다.';
+      if (window.console) console.warn('[hare-ws] 게시판 권한 구독 오류', err);
+      notifyBoard();
+    });
+  }
+
   function notify() {
     listeners.slice().forEach(function (fn) {
       try { fn(current); } catch (err) { if (window.console) console.error(err); }
@@ -314,7 +489,7 @@
   function approveRequest(uid, role) {
     if (!isRoot(current)) return Promise.reject(util.codedError('FORBIDDEN', '최고관리자(hare01)만 할 수 있습니다.'));
     if (!uid) return Promise.reject(util.codedError('VALIDATION', '신청 정보가 없습니다.'));
-    if (role !== 'manager' && role !== 'admin') return Promise.reject(util.codedError('VALIDATION', '승인 권한을 선택해 주세요.'));
+    if (role !== 'staff' && role !== 'manager' && role !== 'admin') return Promise.reject(util.codedError('VALIDATION', '승인 권한을 선택해 주세요.'));
 
     return store.getRequest(uid).then(function (request) {
       if (!request || request.status !== 'pending') throw util.codedError('NOT_FOUND', '승인 대기 신청을 찾을 수 없습니다.');
@@ -356,6 +531,24 @@
     if (!isRoot(current)) return Promise.reject(util.codedError('FORBIDDEN', '최고관리자(hare01)만 할 수 있습니다.'));
     if (!uid) return Promise.reject(util.codedError('VALIDATION', '계정 정보가 없습니다.'));
     return store.setProfileActive(uid, active === true);
+  }
+
+  /* 승인된 계정 권한 변경 — 최고관리자(hare01) 전용, profiles/{uid}/role만 바꿉니다 */
+  function updateProfileRole(uid, newRole) {
+    if (!isRoot(current)) return Promise.reject(util.codedError('FORBIDDEN', '최고관리자(hare01)만 할 수 있습니다.'));
+    if (!uid) return Promise.reject(util.codedError('VALIDATION', '계정 정보가 없습니다.'));
+    if (newRole !== 'staff' && newRole !== 'manager' && newRole !== 'admin') {
+      return Promise.reject(util.codedError('VALIDATION', '변경할 권한을 선택해 주세요.'));
+    }
+    return store.getProfile(uid).then(function (profile) {
+      if (!profile) throw util.codedError('NOT_FOUND', '승인된 계정을 찾을 수 없습니다.');
+      if (cfg.reservedIds.indexOf(String(profile.id || '').toLowerCase()) >= 0) {
+        throw util.codedError('VALIDATION', '예약된 아이디의 권한은 바꿀 수 없습니다.');
+      }
+      return store.setProfileRole(uid, newRole).then(function () {
+        return { uid: uid, id: profile.id || '', role: newRole };
+      });
+    });
   }
 
   /* ---------- 로그인/가입 신청 대화상자 ---------- */
@@ -551,6 +744,7 @@
 
   function init() {
     initDialog();
+    watchBoardPermissions();
     if (!auth) {
       if (window.console) console.error('[hare-ws] Firebase Auth를 시작하지 못했습니다:', fb.error || '알 수 없는 오류');
       return;
@@ -574,6 +768,24 @@
     approveRequest: approveRequest,
     rejectRequest: rejectRequest,
     setProfileActive: setProfileActive,
+    updateProfileRole: updateProfileRole,
+    /* 게시판별 열람 권한 */
+    BOARD_VALUES: BOARD_VALUES.slice(),
+    BOARD_LEVELS: { public: 0, staff: 1, manager: 2, admin: 3 },
+    roleLevel: roleLevel,
+    canViewBoard: canViewBoard,
+    boardPermission: boardPermission,
+    defaultBoardPermission: defaultBoardPermission,
+    boardPermLabel: boardPermLabel,
+    boardRoleWord: boardRoleWord,
+    isFixedBoard: isFixedBoard,
+    boardEditableKeys: boardEditableKeys,
+    effectiveBoardPermissions: effectiveBoardPermissions,
+    firstViewableRoute: firstViewableRoute,
+    boardState: boardState,
+    setBoardPermissions: setBoardPermissions,
+    subscribeBoardPermissions: subscribeBoardPermissions,
+    updateBoardPermissions: updateBoardPermissions,
     openDialog: openDialog,
     closeDialog: closeDialog,
     switchTab: switchTab
