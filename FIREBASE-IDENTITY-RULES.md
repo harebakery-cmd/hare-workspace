@@ -186,3 +186,15 @@ Firebase 콘솔 → Realtime Database → 규칙에서 **전체를 교체하여 
   - 비로그인도 읽을 수 있어 **실시간 동기화**되며, 저장(`설정 저장` 버튼)은 승인된 관리자만 할 수 있습니다. 화면을 열기만 해서는 자동 write 하지 않습니다(노드가 없으면 `null` → 기본값 사용).
   - 기본값: 기존 운영과 동일하게 `schedule` · `contacts` 는 `staff`(비로그인 차단), `admin-board`(게시판 관리)는 **항상 `admin` 고정**, 나머지는 `public` 입니다.
   - 이 값은 **사이드바 메뉴 숨김 · 주소 직접 진입 시 차단 안내**용이며, 클라이언트에서만 적용됩니다. 민감한 DB 경로의 실제 보안은 Firebase 보안 규칙이 담당합니다(예: `shared/schedules` 는 승인된 직원만 읽기, `identity/*` 는 최고관리자만 읽기). 서버 측 강제가 필요하면 각 경로 규칙에 프로필 `role` 조건을 추가해야 합니다.
+
+## 변경 없음 확인 — 2027-01-01 발주표 큰 카테고리 순서 변경 (root-v11)
+
+발주표 `품목 관리 → 한눈에 표 보기` 의 **큰 카테고리(다대·케익·쿠키 등) 순서 변경**(드래그 ⋮⋮ + 모바일 `▲▼`)은 **위 규칙을 한 글자도 바꾸지 않고** 동작합니다.
+
+- **저장 경로**: 이미 게시된 `shared/catalog` 규칙(읽기 공개 · 최고관리자 또는 `active === true && role === 'admin'` 쓰기) 아래 루트 필드 **`hareharePortal/shared/catalog/categoryOrder`** 를 씁니다(새 규칙 재게시 불필요).
+  - 2027-01-01 읽기 전용 GET 기준: `shared/catalog/categories` 는 분류 이름 13개짜리 **배열**(순서 값 없음), `orderCategories` · `categoryOrder` 는 `null`.
+  - 구조: 분류 이름 문자열의 **순서 배열**(예: `['케익', '다대 (빵류)', '쿠키', ...]`). 기존 `js/views/order.js` 가 이미 읽고 쓰던 `categoryOrder` 루트 배열 형식을 그대로 재사용하며, 예전 `orderCategories` 배열도 읽습니다.
+  - `categoryOrder` 에 아직 없는 새 카테고리는 저장 순서 **뒤에 가나다순으로 자동 합류**하고, 같은 카테고리 안의 제품 순서는 기존 `products/{key}/orderRanks.{regular|dungok}` 를 그대로 따릅니다.
+- **최소 patch · 자동 write 0건**: 화면을 열거나 드래그·`▲▼`로 초안만 바꿀 때는 DB에 쓰지 않고, `품목 관리` 의 **[변경사항 저장]** → 확인 모달에서 저장을 눌렀을 때만 승인된 관리자 가드(`canManageCatalog`: 최고관리자 또는 활성 admin)를 거쳐 `categoryOrder` 한 필드(또는 바뀐 제품 필드와 함께)만 multi-path `update` 합니다.
+- 오프라인·테스트에서는 브라우저 `localStorage('hare-ws-category-order')` 를 fallback 으로 쓰며, 저장 성공 시 서버 값과 같은 순서를 이 키에도 미러링합니다(DB 쓰기 아님).
+- 이 순서는 `shared/catalog` 공개 읽기로 모든 기기에 실시간 동기화되어 **전지점 발주표 · 개별 점포 입력표 · 둔곡 발주표 · 품목 관리** 가 같은 카테고리 순서로 정렬됩니다. 서버 측 강제가 필요하면 `catalog` 규칙에 관리자 조건을 추가하면 됩니다(이번 작업에서는 규칙 변경 없음).

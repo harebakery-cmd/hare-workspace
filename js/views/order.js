@@ -54,8 +54,10 @@
     '<circle cx="8.5" cy="13" r="1.5" fill="currentColor"></circle>' +
     '</svg>';
   /* 한눈에 표 보기 상단 안내 (기본 / 검색 중 드래그 잠금) */
-  var MATRIX_HINT_BASE = '셀을 누르면 보임(✓) ↔ 숨김(–) 이 바로 바뀝니다. 왼쪽 손잡이(⋮⋮)를 끌어 같은 카테고리 안에서 순서를 바꿀 수 있습니다. 변경은 [변경사항 저장]을 눌러야 반영됩니다.';
-  var MATRIX_HINT_SEARCH = '검색어가 입력된 동안에는 드래그로 순서를 바꿀 수 없습니다. 검색어를 지우면 같은 카테고리 안에서 다시 순서를 바꿀 수 있습니다.';
+  var MATRIX_HINT_BASE = '셀을 누르면 보임(✓) ↔ 숨김(–) 이 바로 바뀝니다. 왼쪽 손잡이(⋮⋮)를 끌어 같은 카테고리 안에서 순서를 바꿀 수 있습니다. 카테고리 헤더의 손잡이(⋮⋮)·▲▼로 큰 카테고리 순서도 바꿀 수 있습니다. 변경은 [변경사항 저장]을 눌러야 반영됩니다.';
+  var MATRIX_HINT_SEARCH = '검색어가 입력된 동안에는 드래그로 순서를 바꿀 수 없습니다. 검색어를 지우면 같은 카테고리 안에서 다시 순서를 바꿀 수 있습니다. 카테고리 순서(⋮⋮·▲▼)도 검색 중에는 잠깁니다.';
+  /* 카테고리 순서 오프라인/테스트 fallback 저장 키 (온라인 저장은 shared/catalog/categoryOrder) */
+  var CATEGORY_ORDER_STORAGE_KEY = 'hare-ws-category-order';
 
   /* ---------------- 순수 계산 헬퍼 ---------------- */
 
@@ -115,12 +117,33 @@
     return out;
   }
 
-  /* catalog 루트에 저장된 카테고리 순서: categoryOrder(신규) 또는 orderCategories(기존) 둘 다 읽습니다. */
+  /* 오프라인·테스트 fallback: localStorage('hare-ws-category-order') 에 저장된 카테고리 순서 */
+  function readLocalCategoryOrder() {
+    try {
+      if (typeof localStorage === 'undefined' || !localStorage || typeof localStorage.getItem !== 'function') return [];
+      var raw = localStorage.getItem(CATEGORY_ORDER_STORAGE_KEY);
+      if (!raw) return [];
+      var parsed = null;
+      try { parsed = JSON.parse(raw); } catch (e) { return []; }
+      return normalizeCategoryOrderList(parsed);
+    } catch (e) { return []; }
+  }
+
+  function writeLocalCategoryOrder(list) {
+    try {
+      if (typeof localStorage === 'undefined' || !localStorage || typeof localStorage.setItem !== 'function') return false;
+      localStorage.setItem(CATEGORY_ORDER_STORAGE_KEY, JSON.stringify(normalizeCategoryOrderList(list)));
+      return true;
+    } catch (e) { return false; }
+  }
+
+  /* catalog 루트에 저장된 카테고리 순서: categoryOrder(신규) 또는 orderCategories(기존) 둘 다 읽습니다.
+     저장값이 없으면(오프라인·첫 사용) 이 기기의 localStorage fallback 을 사용합니다. */
   function storedCategoryOrder(rawCatalog) {
     var c = (rawCatalog && typeof rawCatalog === 'object') ? rawCatalog : {};
     if (c.categoryOrder !== undefined && c.categoryOrder !== null) return normalizeCategoryOrderList(c.categoryOrder);
     if (c.orderCategories !== undefined && c.orderCategories !== null) return normalizeCategoryOrderList(c.orderCategories);
-    return [];
+    return readLocalCategoryOrder();
   }
 
   /* 저장된 순서 + 아직 순서에 없는 제품 분류(가나다순)를 합친 실제 표시 순서 */
@@ -169,6 +192,37 @@
     arr.splice(from, 1);
     var insertAt = arr.indexOf(otherCat) + (dir < 0 ? 0 : 1);
     arr.splice(insertAt, 0, cat);
+    return arr;
+  }
+
+  /*
+   * 큰 카테고리 드래그 드롭 허용 판정:
+   *   · 검색 중이면 불가 (검색 중 부분 목록으로 전체 순서가 꼬이지 않도록)
+   *   · 자기 자신 위/아래에는 드롭 불가
+   */
+  function categoryDropAllowed(fromCategory, targetCategory, search) {
+    if (matrixDragLocked(search)) return false;
+    var a = String(fromCategory === undefined || fromCategory === null ? '' : fromCategory);
+    var b = String(targetCategory === undefined || targetCategory === null ? '' : targetCategory);
+    if (!a || !b || a === b) return false;
+    return true;
+  }
+
+  /*
+   * orderedCats(현재 카테고리 순서)에서 fromCat 을 targetCat 의 앞(before)/뒤(after)로 옮긴
+   * 새 순서 배열을 돌려줍니다. 옮겼는데 순서가 그대로면 null(no-op).
+   */
+  function computeCategoryMove(orderedCats, fromCat, targetCat, position) {
+    var orig = normalizeCategoryOrderList(orderedCats);
+    if (!orig.length || !fromCat || !targetCat || fromCat === targetCat) return null;
+    var from = orig.indexOf(fromCat);
+    if (from < 0 || orig.indexOf(targetCat) < 0) return null;
+    var arr = orig.slice();
+    arr.splice(from, 1);
+    var at = arr.indexOf(targetCat);
+    if (at < 0) return null;
+    arr.splice(normalizeDropPosition(position) === 'after' ? at + 1 : at, 0, fromCat);
+    if (sameOrderedStrings(orig, arr)) return null;
     return arr;
   }
 
@@ -1680,6 +1734,7 @@
         '<div class="omg-foot">' +
           '<span class="omg-foot-info" id="omg-foot-info">변경사항 없음</span>' +
           '<div class="omg-foot-actions">' +
+            '<button type="button" class="btn btn-ghost omg-foot-reset" data-order-action="manage-cat-order-reset" id="omg-cat-reset-btn" hidden title="저장 전 카테고리 순서를 원래대로 되돌립니다">카테고리 순서 되돌리기</button>' +
             '<button type="button" class="btn btn-ghost" data-order-action="manage-close">닫기</button>' +
             '<button type="button" class="btn btn-primary" data-order-action="manage-save" id="omg-save-btn" disabled>변경사항 저장</button>' +
           '</div>' +
@@ -1749,6 +1804,8 @@
         saveBtn.disabled = !built.paths.length || m.saving;
         saveBtn.textContent = m.saving ? '저장 중…' : ('변경사항 저장' + (built.count ? ' (' + built.count + ')' : ''));
       }
+      var resetBtn = manageDialog.querySelector('#omg-cat-reset-btn');
+      if (resetBtn) resetBtn.hidden = !categoryOrderChanged(m);
     }
 
     function refreshManageRowMeta(pid) {
@@ -1914,10 +1971,24 @@
           return '<th class="omg-mhead" scope="col" title="' + esc(s.name || storeLabel(s.id, stores)) + '">' + esc(storeLabel(s.id, stores)) + '</th>';
         }).join('') + '</tr>';
       var body = '';
-      groups.forEach(function (g) {
-        body += '<tr class="omg-mcat-row"><th colspan="' + colCount + '" scope="colgroup">' +
-          '<span class="omg-mcat-name">' + esc(g.category) + '</span>' +
-          '<span class="omg-mcat-count">' + g.products.length + '품목</span></th></tr>';
+      var catCount = groups.length;
+      groups.forEach(function (g, gi) {
+        var catName = g.category;
+        /* 큰 카테고리 헤더: ⋮⋮ 드래그 손잡이 + ▲▼ 버튼 (검색 중에는 잠금, 첫 카테고리 ▲·마지막 ▼ disabled) */
+        var catGripTitle = searching ? '검색 중에는 카테고리 순서를 바꿀 수 없습니다' : '손잡이(⋮⋮)를 끌어 큰 카테고리 순서 바꾸기';
+        var upTitle = searching ? '검색 중에는 카테고리 순서를 바꿀 수 없습니다' : '카테고리 위로 이동';
+        var downTitle = searching ? '검색 중에는 카테고리 순서를 바꿀 수 없습니다' : '카테고리 아래로 이동';
+        body += '<tr class="omg-mcat-row" data-mcat="' + esc(catName) + '"><th colspan="' + colCount + '" scope="colgroup">' +
+          '<span class="omg-mcat-in">' +
+            '<span class="omg-grip omg-cat-grip' + (searching ? ' is-disabled' : '') + '" data-omg-cat-grip="1" aria-hidden="true" title="' + esc(catGripTitle) + '">' + MATRIX_GRIP_SVG + '</span>' +
+            '<span class="omg-mcat-name">' + esc(catName) + '</span>' +
+            '<span class="omg-mcat-count">' + g.products.length + '품목</span>' +
+            '<span class="omg-cat-actions omg-mcat-actions">' +
+              '<button type="button" class="omg-icon-btn omg-cat-move-btn" data-order-action="manage-cat-move" data-cat="' + esc(catName) + '" data-dir="-1" aria-label="' + esc(catName) + ' 카테고리 위로 이동" title="' + esc(upTitle) + '"' + (searching || gi === 0 ? ' disabled' : '') + '>▲</button>' +
+              '<button type="button" class="omg-icon-btn omg-cat-move-btn" data-order-action="manage-cat-move" data-cat="' + esc(catName) + '" data-dir="1" aria-label="' + esc(catName) + ' 카테고리 아래로 이동" title="' + esc(downTitle) + '"' + (searching || gi >= catCount - 1 ? ' disabled' : '') + '>▼</button>' +
+            '</span>' +
+          '</span>' +
+        '</th></tr>';
         g.products.forEach(function (p) {
           body += manageMatrixRowHtml(p, g.category, m, stores, boardStores, searching);
         });
@@ -1971,6 +2042,19 @@
       };
     }
 
+    /* 저장된 기본 순서와 다른(미저장) 카테고리 순서 초안이 있는지 */
+    function categoryOrderChanged(m) {
+      return !sameOrderedStrings(manageBaseOrder(), manageDraftOrder());
+    }
+
+    /* 카테고리 순서 초안을 기본 순서와 같아지면 null 로 되돌리고, 다르면 배열로 유지합니다. */
+    function applyCategoryOrderDraft(nextList) {
+      var m = state.manage;
+      var list = normalizeCategoryOrderList(nextList);
+      m.categoryOrder = sameOrderedStrings(manageBaseOrder(), list) ? null : list;
+      return true;
+    }
+
     function addManageCategory() {
       var m = state.manage;
       if (!m.open) return;
@@ -1992,6 +2076,7 @@
     function moveManageCategory(catName, dir) {
       var m = state.manage;
       if (!m.open || !catName) return;
+      if (matrixDragLocked(m.search)) return;
       var cat = getCatalog();
       var draft = manageDraftOrder();
       var lists = buildManageLists(cat, separate, m.changes, draft);
@@ -2003,6 +2088,28 @@
       if (!next) return;
       m.categoryOrder = sameOrderedStrings(manageBaseOrder(), next) ? null : next;
       renderManage();
+    }
+
+    /* 카테고리 헤더를 끌어 옮겼을 때: fromCat 을 targetCat 앞/뒤에 배치한 초안으로 갱신 */
+    function moveManageCategoryByDrag(fromCat, targetCat, position) {
+      var m = state.manage;
+      if (!m.open || !fromCat || !targetCat) return false;
+      if (!categoryDropAllowed(fromCat, targetCat, m.search)) return false;
+      var next = computeCategoryMove(manageDraftOrder(), fromCat, targetCat, position);
+      if (!next) return false;
+      applyCategoryOrderDraft(next);
+      return true;
+    }
+
+    /* 저장 전 카테고리 순서 초안을 원래 순서로 되돌립니다. */
+    function resetManageCategoryOrder() {
+      var m = state.manage;
+      if (!m.open) return false;
+      if (!Array.isArray(m.categoryOrder)) return false;
+      m.categoryOrder = null;
+      renderManage();
+      util.toast('카테고리 순서를 원래대로 되돌렸습니다.');
+      return true;
     }
 
     function addManageProduct(pid) {
@@ -2190,6 +2297,8 @@
         saveBtn.disabled = !built.paths.length || m.saving;
         saveBtn.textContent = m.saving ? '저장 중…' : ('변경사항 저장' + (built.count ? ' (' + built.count + ')' : ''));
       }
+      var resetBtn = manageDialog.querySelector('#omg-cat-reset-btn');
+      if (resetBtn) resetBtn.hidden = !categoryOrderChanged(m);
       renderManageConfirm();
     }
 
@@ -2269,6 +2378,8 @@
         m.confirm = false;
         m.changes = {};
         m.categoryOrder = null;
+        /* 저장한 카테고리 순서를 이 기기의 오프라인 fallback 에도 보관 */
+        if (snapshotOrder) writeLocalCategoryOrder(snapshotOrder);
         var latest = getCatalog();
         state.catalog = {
           raw: latest.raw,
@@ -2569,6 +2680,11 @@
         moveManageCategory(btn.getAttribute('data-cat') || '', Number(btn.getAttribute('data-dir')) < 0 ? -1 : 1);
         return;
       }
+      if (action === 'manage-cat-order-reset') {
+        e.preventDefault();
+        resetManageCategoryOrder();
+        return;
+      }
       if (action === 'manage-add-category') { addManageCategory(); return; }
       if (action === 'manage-name-edit') {
         var nePid = btn.getAttribute('data-pid');
@@ -2783,7 +2899,9 @@
      * · 모바일·터치: Pointer Events (pointerdown / pointermove / pointerup / pointercancel)
      * · 드래그는 품목 셀의 왼쪽 손잡이(⋮⋮)에서만 시작하므로 점포 셀 ✓/– 클릭 토글과 충돌하지 않습니다.
      * · 같은 카테고리 안에서만 드롭 허용 · 검색어 입력 중에는 잠금.
-     * · 저장은 기존 [변경사항 저장] 흐름(orderRanks.{regular|dungok} 최소 multi-path patch)을 그대로 사용합니다.
+     * · 큰 카테고리 헤더의 손잡이(⋮⋮)를 끌면 카테고리 그룹 블록 전체가 끌려 카테고리 순서가 바뀝니다
+     *   (categoryOrder 초안 · 같은 표의 ▲▼ 버튼과 동일한 흐름).
+     * · 저장은 기존 [변경사항 저장] 흐름(orderRanks.{regular|dungok} · categoryOrder 최소 multi-path patch)을 그대로 사용합니다.
      */
 
     var matrixDnd = {
@@ -2791,6 +2909,20 @@
       pid: '',
       cat: '',
       targetPid: '',
+      targetPos: '',
+      pointerId: null,
+      grabEl: null,
+      ghost: null,
+      startX: 0,
+      startY: 0,
+      active: false
+    };
+
+    /* 큰 카테고리 헤더 드래그 상태 (품목 행 드래그(matrixDnd)와 독립) */
+    var catDnd = {
+      mode: '',        /* 'html5' | 'pointer' */
+      cat: '',
+      targetCat: '',
       targetPos: '',
       pointerId: null,
       grabEl: null,
@@ -2837,6 +2969,123 @@
           document.documentElement.classList.toggle('omg-drag-lock', !!on);
         }
       } catch (e) { /* ignore */ }
+    }
+
+    /* ---- 큰 카테고리 헤더 드래그 도우미 ---- */
+
+    function catDialogRow(el) {
+      if (!el || !el.closest || !manageDialog) return null;
+      var row = el.closest('tr.omg-mcat-row');
+      if (!row || (manageDialog.contains && !manageDialog.contains(row))) return null;
+      return row;
+    }
+
+    function catDragRow(catName) {
+      if (!manageDialog || !catName || !manageDialog.querySelectorAll) return null;
+      var rows = manageDialog.querySelectorAll('tr.omg-mcat-row');
+      for (var i = 0; i < rows.length; i++) {
+        if ((rows[i].getAttribute('data-mcat') || '') === catName) return rows[i];
+      }
+      return null;
+    }
+
+    /* 포인터/드래그 대상이 카테고리 헤더가 아니고 그 카테고리 품목 행이면 해당 카테고리 헤더 행을 대상으로 간주 */
+    function catTargetRowFrom(el) {
+      var row = catDialogRow(el);
+      if (row) return row;
+      if (el && el.closest) {
+        var pr = el.closest('tr.omg-mrow');
+        if (pr) {
+          var pc = pr.getAttribute('data-mcat') || '';
+          if (pc) return catDragRow(pc);
+        }
+      }
+      return null;
+    }
+
+    function catClearDropMarks() {
+      if (manageDialog && manageDialog.querySelectorAll) {
+        var marked = manageDialog.querySelectorAll('tr.omg-mcat-row.cat-drop-before, tr.omg-mcat-row.cat-drop-after');
+        for (var i = 0; i < marked.length; i++) marked[i].classList.remove('cat-drop-before', 'cat-drop-after');
+      }
+      catDnd.targetCat = '';
+      catDnd.targetPos = '';
+    }
+
+    /* 드래그 중인 카테고리 헤더 + 그 카테고리의 품목 행 전체를 끌어 옮기는 블록으로 표시 */
+    function catSetDragging(catName, on) {
+      if (!catName || !manageDialog || !manageDialog.querySelectorAll) return;
+      var head = catDragRow(catName);
+      if (head && head.classList) head.classList.toggle('is-cat-dragging', !!on);
+      var rows = manageDialog.querySelectorAll('tr.omg-mrow');
+      for (var i = 0; i < rows.length; i++) {
+        if ((rows[i].getAttribute('data-mcat') || '') === catName) {
+          if (rows[i].classList) rows[i].classList.toggle('is-cat-dragging', !!on);
+        }
+      }
+    }
+
+    function catSetDragActive(on) {
+      var table = (manageDialog && manageDialog.querySelector) ? manageDialog.querySelector('table.omg-matrix') : null;
+      if (table && table.classList) table.classList.toggle('is-cat-drag-active', !!on);
+      try {
+        if (document && document.documentElement && document.documentElement.classList) {
+          document.documentElement.classList.toggle('omg-drag-lock', !!on);
+        }
+      } catch (e) { /* ignore */ }
+    }
+
+    function catResetDrag() {
+      if (catDnd.ghost && catDnd.ghost.parentNode) catDnd.ghost.parentNode.removeChild(catDnd.ghost);
+      catDnd.ghost = null;
+      if (catDnd.cat) catSetDragging(catDnd.cat, false);
+      catClearDropMarks();
+      catSetDragActive(false);
+      try {
+        if (catDnd.grabEl && catDnd.grabEl.releasePointerCapture && catDnd.pointerId !== null) {
+          catDnd.grabEl.releasePointerCapture(catDnd.pointerId);
+        }
+      } catch (e) { /* ignore */ }
+      catDnd.mode = '';
+      catDnd.cat = '';
+      catDnd.pointerId = null;
+      catDnd.grabEl = null;
+      catDnd.startX = 0;
+      catDnd.startY = 0;
+      catDnd.active = false;
+    }
+
+    /* 드롭 대상 카테고리 헤더 행 위에서 위/아래 어느 쪽인지 판정해 액센트 라인(.cat-drop-before/.cat-drop-after) 표시 */
+    function catMarkTarget(row, clientY) {
+      if (!row || !catDnd.cat) return false;
+      var targetCat = row.getAttribute('data-mcat') || '';
+      if (!categoryDropAllowed(catDnd.cat, targetCat, state.manage.search)) {
+        catClearDropMarks();
+        return false;
+      }
+      var rect = row.getBoundingClientRect ? row.getBoundingClientRect() : null;
+      var pos = (rect && typeof clientY === 'number' && clientY > rect.top + rect.height / 2) ? 'after' : 'before';
+      if (!computeCategoryMove(manageDraftOrder(), catDnd.cat, targetCat, pos)) {
+        catClearDropMarks();
+        return false;
+      }
+      if (catDnd.targetCat === targetCat && catDnd.targetPos === pos) return true;
+      catClearDropMarks();
+      if (row.classList) row.classList.add(pos === 'after' ? 'cat-drop-after' : 'cat-drop-before');
+      catDnd.targetCat = targetCat;
+      catDnd.targetPos = pos;
+      return true;
+    }
+
+    function catCommitDrop() {
+      if (!catDnd.cat || !catDnd.targetCat) return false;
+      var fromCat = catDnd.cat;
+      var targetCat = catDnd.targetCat;
+      var pos = catDnd.targetPos;
+      var moved = moveManageCategoryByDrag(fromCat, targetCat, pos);
+      if (!moved) return false;
+      util.toast('‘' + fromCat + '’ 카테고리를 ‘' + targetCat + '’ ' + (pos === 'after' ? '아래' : '위') + '로 옮겼습니다. [변경사항 저장]을 눌러 반영하세요.');
+      return true;
     }
 
     /* 드롭 대상 행이 같은 카테고리인지 확인하고, 위/아래 어느 쪽인지 판정해 액센트 라인(.drop-before/.drop-after)을 표시 */
@@ -2895,6 +3144,7 @@
     }
 
     function matrixResetDrag() {
+      catResetDrag();
       if (matrixDnd.ghost && matrixDnd.ghost.parentNode) matrixDnd.ghost.parentNode.removeChild(matrixDnd.ghost);
       matrixDnd.ghost = null;
       if (manageDialog && manageDialog.querySelectorAll) {
@@ -2923,6 +3173,38 @@
     function handleMatrixDragStart(e) {
       if (!state.manage.open || state.manage.viewMode !== 'matrix') return;
       var t = e.target;
+      /* 큰 카테고리 헤더의 손잡이(⋮⋮): 카테고리 그룹 통째로 끌어 옮기기 */
+      var catGrip = (t && t.closest) ? t.closest('.omg-cat-grip') : null;
+      if (catGrip) {
+        var catRow = catDialogRow(catGrip);
+        if (!catRow || matrixSearchLocked()) {
+          if (e.preventDefault) e.preventDefault();
+          return;
+        }
+        matrixResetDrag();
+        catDnd.mode = 'html5';
+        catDnd.cat = catRow.getAttribute('data-mcat') || '';
+        if (!catDnd.cat) { catResetDrag(); return; }
+        catDnd.active = true;
+        if (e.dataTransfer) {
+          try { e.dataTransfer.effectAllowed = 'move'; } catch (err) { /* ignore */ }
+          try { e.dataTransfer.setData('text/plain', 'category:' + catDnd.cat); } catch (err) { /* ignore */ }
+          try {
+            if (e.dataTransfer.setDragImage && catRow.getBoundingClientRect) {
+              var ch = catRow.getBoundingClientRect().height || 32;
+              e.dataTransfer.setDragImage(catRow, 18, Math.round(ch / 2));
+            }
+          } catch (err) { /* ignore */ }
+        }
+        var dragCat = catDnd.cat;
+        setTimeout(function () {
+          if (catDnd.mode === 'html5' && catDnd.cat === dragCat) {
+            catSetDragging(dragCat, true);
+            catSetDragActive(true);
+          }
+        }, 0);
+        return;
+      }
       var zone = (t && t.closest) ? (t.closest('.omg-grip') || t.closest('.omg-mname-in')) : null;
       var row = zone ? matrixDialogRow(zone) : null;
       if (!row || matrixSearchLocked()) {
@@ -2956,6 +3238,14 @@
     }
 
     function handleMatrixDragOver(e) {
+      if (catDnd.mode === 'html5' && catDnd.active) {
+        var cRow = catTargetRowFrom(e.target);
+        if (!cRow) { catClearDropMarks(); return; }
+        if (!catMarkTarget(cRow, e.clientY)) return;
+        if (e.preventDefault) e.preventDefault();
+        if (e.dataTransfer) { try { e.dataTransfer.dropEffect = 'move'; } catch (err) { /* ignore */ } }
+        return;
+      }
       if (matrixDnd.mode !== 'html5' || !matrixDnd.active) return;
       var row = matrixDialogRow(e.target);
       if (!row) { matrixClearDropMarks(); return; }
@@ -2965,6 +3255,15 @@
     }
 
     function handleMatrixDrop(e) {
+      if (catDnd.mode === 'html5' && catDnd.active) {
+        var cRow = catTargetRowFrom(e.target);
+        if (!cRow || !catMarkTarget(cRow, e.clientY)) { matrixResetDrag(); return; }
+        if (e.preventDefault) e.preventDefault();
+        var catMoved = catCommitDrop();
+        matrixResetDrag();
+        if (catMoved) renderManage();
+        return;
+      }
       if (matrixDnd.mode !== 'html5' || !matrixDnd.active) return;
       var row = matrixDialogRow(e.target);
       if (!row || !matrixMarkTarget(row, e.clientY)) { matrixResetDrag(); return; }
@@ -2975,6 +3274,7 @@
     }
 
     function handleMatrixDragEnd() {
+      if (catDnd.mode === 'html5') { matrixResetDrag(); return; }
       if (matrixDnd.mode !== 'html5') return;
       matrixResetDrag();
     }
@@ -2986,6 +3286,25 @@
       if (e.pointerType === 'mouse') return; /* 마우스는 HTML5 Drag & Drop 이 담당 */
       if (typeof e.button === 'number' && e.button !== 0) return;
       var t = e.target;
+      /* 큰 카테고리 헤더 손잡이 터치 드래그 */
+      var catGrip = (t && t.closest) ? t.closest('.omg-cat-grip') : null;
+      if (catGrip) {
+        if (matrixSearchLocked()) return;
+        var catRow = catDialogRow(catGrip);
+        if (!catRow) return;
+        matrixResetDrag();
+        catDnd.mode = 'pointer';
+        catDnd.cat = catRow.getAttribute('data-mcat') || '';
+        if (!catDnd.cat) { catResetDrag(); return; }
+        catDnd.pointerId = e.pointerId;
+        catDnd.grabEl = catGrip;
+        catDnd.startX = e.clientX || 0;
+        catDnd.startY = e.clientY || 0;
+        catDnd.active = false;
+        try { if (catGrip.setPointerCapture) catGrip.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+        if (e.preventDefault) e.preventDefault();
+        return;
+      }
       var grip = (t && t.closest) ? t.closest('.omg-grip') : null;
       if (!grip || matrixSearchLocked()) return;
       var row = matrixDialogRow(grip);
@@ -3004,6 +3323,42 @@
     }
 
     function handleMatrixPointerMove(e) {
+      /* 큰 카테고리 헤더 터치 드래그 이동 */
+      if (catDnd.mode === 'pointer' && e.pointerId === catDnd.pointerId) {
+        var cx = e.clientX || 0;
+        var cy = e.clientY || 0;
+        if (!catDnd.active) {
+          var cdx = cx - catDnd.startX;
+          var cdy = cy - catDnd.startY;
+          if (cdx * cdx + cdy * cdy < 36) return; /* 6px 임계값 */
+          catDnd.active = true;
+          catSetDragging(catDnd.cat, true);
+          var cGhost = document.createElement('div');
+          cGhost.className = 'omg-drag-ghost omg-cat-ghost';
+          cGhost.textContent = catDnd.cat;
+          document.body.appendChild(cGhost);
+          catDnd.ghost = cGhost;
+          catSetDragActive(true);
+        }
+        if (e.preventDefault) e.preventDefault();
+        if (catDnd.ghost) {
+          catDnd.ghost.style.left = Math.round(cx + 14) + 'px';
+          catDnd.ghost.style.top = Math.round(cy - 30) + 'px';
+        }
+        if (manageDialog && manageDialog.querySelector) {
+          var cListEl = manageDialog.querySelector('#omg-list');
+          if (cListEl && cListEl.getBoundingClientRect) {
+            var clr = cListEl.getBoundingClientRect();
+            if (cy < clr.top + 36) cListEl.scrollTop -= 12;
+            else if (cy > clr.bottom - 36) cListEl.scrollTop += 12;
+          }
+        }
+        var cUnder = document.elementFromPoint ? document.elementFromPoint(cx, cy) : null;
+        var cTargetRow = catTargetRowFrom(cUnder);
+        if (cTargetRow) catMarkTarget(cTargetRow, cy);
+        else catClearDropMarks();
+        return;
+      }
       if (matrixDnd.mode !== 'pointer' || e.pointerId !== matrixDnd.pointerId) return;
       var x = e.clientX || 0;
       var y = e.clientY || 0;
@@ -3051,6 +3406,14 @@
     }
 
     function handleMatrixPointerUp(e) {
+      if (catDnd.mode === 'pointer' && e.pointerId === catDnd.pointerId) {
+        var cWasActive = catDnd.active;
+        if (cWasActive && e.cancelable && e.preventDefault) e.preventDefault();
+        var cMoved = cWasActive ? catCommitDrop() : false;
+        matrixResetDrag();
+        if (cMoved) renderManage();
+        return;
+      }
       if (matrixDnd.mode !== 'pointer' || e.pointerId !== matrixDnd.pointerId) return;
       var wasActive = matrixDnd.active;
       if (wasActive && e.cancelable && e.preventDefault) e.preventDefault();
@@ -3060,6 +3423,9 @@
     }
 
     function handleMatrixPointerCancel(e) {
+      if (catDnd.mode === 'pointer') {
+        if (!e || e.pointerId === undefined || e.pointerId === catDnd.pointerId) { matrixResetDrag(); return; }
+      }
       if (matrixDnd.mode !== 'pointer') return;
       if (e && e.pointerId !== undefined && e.pointerId !== matrixDnd.pointerId) return;
       matrixResetDrag();
@@ -3105,6 +3471,12 @@
     catalogUnsub = store.onValue(CATALOG_PATH, function (raw) {
       if (state.destroyed) return;
       state.catalog = normalizeCatalog(raw);
+      /* 서버에 저장된 카테고리 순서를 이 기기의 오프라인 fallback 에도 보관 (자동 write 는 없음) */
+      if (raw && typeof raw === 'object' &&
+        ((raw.categoryOrder !== undefined && raw.categoryOrder !== null) ||
+          (raw.orderCategories !== undefined && raw.orderCategories !== null))) {
+        writeLocalCategoryOrder(state.catalog.categoryOrder);
+      }
       state.index = productsLayer ? productsLayer.buildProductIndex(raw) : null;
       state.catalogLoading = false;
       state.catalogError = '';
@@ -3218,6 +3590,11 @@
       moveCategoryInOrder: moveCategoryInOrder,
       moveCategoryRelative: moveCategoryRelative,
       addCategoryToOrder: addCategoryToOrder,
+      categoryDropAllowed: categoryDropAllowed,
+      computeCategoryMove: computeCategoryMove,
+      readLocalCategoryOrder: readLocalCategoryOrder,
+      writeLocalCategoryOrder: writeLocalCategoryOrder,
+      CATEGORY_ORDER_STORAGE_KEY: CATEGORY_ORDER_STORAGE_KEY,
       effectiveCategory: effectiveCategory,
       groupProductsByCategory: groupProductsByCategory,
       buildBoardAddFields: buildBoardAddFields,
