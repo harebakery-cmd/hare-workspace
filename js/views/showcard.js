@@ -1,5 +1,5 @@
 /*
- * 쇼카드 및 POP 스튜디오 (root-v8 · 3탭)
+ * 쇼카드 및 POP 스튜디오 (root-v12 · 4탭)
  * ------------------------------------------------------------
  * 1) 점포 신청 (기본 진입)
  *    - 점포 선택(둔산·갤러리아·도안·유성·건양대·둔곡 + 전체) → 제품 검색(고객 판매명·약칭·카테고리)
@@ -14,21 +14,32 @@
  *        쿠키  60×60mm → 3열 × 4행 = 12장/페이지
  *    - [A4 인쇄 / PDF] window.print() (@media print 에서 헤더·탭·버튼 숨기고 A4 시트만 출력)
  *    - [전체 완료 처리] · 개별 삭제/수정
+ *    - 접이식 [임시 저장함] — 현재 선택 카드 / A4 출력함 묶음을 이름을 붙여 저장하고
+ *      다시 [출력함에 추가](1장 / 전체 묶음) · 삭제 · JSON 가져오기/내보내기
  * 3) 미리보기 · 원산지
  *    - 기존 단일 제품 미리보기 + 다중 원산지 버전 전환(originSelection 실시간 공유)
  *    - root-v7 연결된 재료·라벨 섹션 그대로 유지
+ * 4) 관리 (root-v12)
+ *    - 예전 원본 쇼카드 앱(https://harebakery-cmd.github.io/showcard/)의 디자인 · 폰트 · 좌표 · 프리셋 이식
+ *    - 기본 쇼카드 / 시즌 쇼카드 모드 · 카드 종류별 크기(mm) · 항목별 크기(pt)/줄간격/색상/정렬
+ *    - 항목별 X/Y 좌표 미세조정(▲▼◀▶ + 초기화) · 스타일 프리셋 슬롯(stylePresets.list1/list2) · 실시간 미니 미리보기
+ *    - 관리자(canManageCatalog)만 저장/초기화 — 일반/비로그인은 읽기 전용 미리보기 + 잠금 안내
+ *    - [저장] 은 변경이 있을 때만 활성화되며 store.update(CATALOG_PATH, { showcardSettings }) 1회 최소 patch
  *
- * 디자인은 예전 쇼카드 앱(https://harebakery-cmd.github.io/showcard/)의
- *  - 카드 프레임(모서리 챔퍼 #BC9272 + 청록 포인트 #9ED1D7)
- *  - 필드 위치(%) · 타이포그래피(pt) · 색상 · 가격 표기("2,8") · 시즌 변형
+ * 디자인은 예전 쇼카드 앱의
+ *  - 실제 배경 디자인 이미지(hare-allergen/images/showcard/{type}.png) + CardFrame SVG 폴백
+ *  - Freesentation 웹폰트(3Light~9Black) · 절대 좌표(translate(-50%,-50%) 중심 앵커) · pt/mm 실제 단위
+ *  - 가격 표기("2,8") · 시즌 배경/장식 · no-origin 레이아웃
  *  을 그대로 재현했습니다.
  *
  * 저장 경로: harewsharePortal/shared/catalog/showcardRequests/{id}
+ *            harewsharePortal/shared/catalog/showcardSettings (root-v12 · 관리자 저장)
+ *            harewsharePortal/shared/catalog/showcardSaved/{id} (root-v12 · 임시 저장함)
  *  - shared/catalog 는 읽기 공개 · 쓰기 관리자(hare01/active admin) 규칙이라
  *    읽기는 실시간 구독(onValue)으로 동작하고, 쓰기는 관리자만 가능합니다.
- *  - 비로그인/일반 직원은 localStorage('hare-ws-showcard-requests')에 저장하며
- *    "규칙 추가 전까지 이 기기 저장 / 관리자 로그인 시 실시간" 안내를 표시합니다.
- *  - 로드·구독·미리보기 시 자동 write 0건 (사용자가 신청/완료/삭제할 때만 저장).
+ *  - 비로그인/일반 직원은 localStorage('hare-ws-showcard-requests' / 'hare-ws-showcard-saved' /
+ *    'hare-ws-showcard-settings')에 저장하며 "규칙 추가 전까지 이 기기 저장 / 관리자 로그인 시 실시간" 안내를 표시합니다.
+ *  - 로드·구독·미리보기 시 자동 write 0건 (사용자가 신청/완료/삭제/저장할 때만 저장).
  */
 (function () {
   'use strict';
@@ -44,8 +55,13 @@
 
   var SELECTED_KEY = 'hare-ws-showcard-product';
   var REQUESTS_KEY = 'hare-ws-showcard-requests';
+  var SETTINGS_KEY = 'hare-ws-showcard-settings';
+  var SAVED_KEY = 'hare-ws-showcard-saved';
+  var CATALOG_PATH = (cfg.paths && cfg.paths.catalog) || 'hareharePortal/shared/catalog';
   var REQUESTS_PATH = (cfg.paths && cfg.paths.catalogShowcardRequests)
     || (((cfg.paths && cfg.paths.catalog) || 'hareharePortal/shared/catalog') + '/showcardRequests');
+  var SETTINGS_PATH = (cfg.paths && cfg.paths.catalogShowcardSettings) || (CATALOG_PATH + '/showcardSettings');
+  var SAVED_PATH = (cfg.paths && cfg.paths.catalogShowcardSaved) || (CATALOG_PATH + '/showcardSaved');
   var SHOWCARD_URL = 'https://harebakery-cmd.github.io/showcard/';
   var QUICK_LIMIT = 8;
   var MAX_QTY = 20;
@@ -77,6 +93,279 @@
   };
 
   var STORE_SHORT_OVERRIDE = { kundae: '건양대' };
+
+  /* ============================================================
+   * root-v12 · 예전 쇼카드 원본 디자인 · 폰트 · 좌표 · 프리셋 이식
+   *  - 기본값은 예전 운영 DB(showcard_settings.json)의 실제 값 그대로
+   *  - 모든 좌표는 카드 폭/높이 대비 % (translate(-50%,-50%) 중심 앵커)
+   *  - 폰트 크기는 pt, 카드 크기는 mm 실제 단위 그대로 사용
+   * ============================================================ */
+  var DESIGN_BASE_URL = 'https://harebakery-cmd.github.io/hare-allergen/images/showcard/';
+  var FONT_STACK_FREESENTATION = "'Freesentation', 'Pretendard', -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', sans-serif";
+
+  /* 예전 원본의 카드 종류 8종 (기본 4 + 시즌 4) */
+  var CARD_TYPE_LIST = [
+    { id: 'standard',      label: '표준',           short: '표준',     mode: 'basic',  size: 'std',    season: 'basic', showOrigin: true },
+    { id: 'small',         label: '작은사이즈',       short: '작은',     mode: 'basic',  size: 'small',  season: 'basic', showOrigin: true },
+    { id: 'cookie',        label: '쿠키사이즈',       short: '쿠키',     mode: 'basic',  size: 'cookie', season: 'basic', showOrigin: true },
+    { id: 'no-origin',     label: '원산지 없는 버전', short: '원산지 OFF', mode: 'basic',  size: 'std',    season: 'basic', showOrigin: false },
+    { id: 'season',        label: '시즌1 표준',       short: '시즌1 표준', mode: 'season', size: 'std',    season: 's1',    showOrigin: true },
+    { id: 'season-2',      label: '시즌2 표준',       short: '시즌2 표준', mode: 'season', size: 'std',    season: 's2',    showOrigin: true },
+    { id: 'season-small',  label: '시즌1 작은',       short: '시즌1 작은', mode: 'season', size: 'small',  season: 's1',    showOrigin: true },
+    { id: 'season-cookie', label: '시즌1 쿠키',       short: '시즌1 쿠키', mode: 'season', size: 'cookie', season: 's1',    showOrigin: true }
+  ];
+  var CARD_TYPE_KEYS = CARD_TYPE_LIST.map(function (t) { return t.id; });
+  var CARD_TYPE_BY_ID = {};
+  CARD_TYPE_LIST.forEach(function (t) { CARD_TYPE_BY_ID[t.id] = t; });
+
+  /* 관리 탭에서 항목별로 편집하는 필드 (원본 필드 키 · pt 크기 키 · 한글 라벨) */
+  var MANAGE_FIELDS = [
+    { key: 'description', label: '제품 설명',          sizeKey: 'descriptionSize', min: 4, max: 48, step: 0.5 },
+    { key: 'name',        label: '제품명',            sizeKey: 'nameSize',        min: 6, max: 56, step: 0.5 },
+    { key: 'origin',      label: '원산지 표기',        sizeKey: 'originSize',      min: 4, max: 40, step: 0.5 },
+    { key: 'price',       label: '가격',              sizeKey: 'priceSize',       min: 6, max: 56, step: 0.5 },
+    { key: 'allergen',    label: '하단 표기 (알레르기)', sizeKey: 'allergenSize',    min: 4, max: 30, step: 0.5 }
+  ];
+  var MANAGE_FIELD_BY_KEY = {};
+  MANAGE_FIELDS.forEach(function (f) { MANAGE_FIELD_BY_KEY[f.key] = f; });
+  var MANAGE_MODES = [{ key: 'basic', label: '기본 쇼카드' }, { key: 'season', label: '시즌 쇼카드' }];
+  var PRESET_SLOTS = [{ key: 'list1', label: '리스트 1' }, { key: 'list2', label: '리스트 2' }];
+  var ALIGN_OPTIONS = [{ key: 'left', label: '왼쪽' }, { key: 'center', label: '가운데' }, { key: 'right', label: '오른쪽' }];
+
+  /* 예전 운영 DB(showcard_settings.json) 기본값 — 카드 크기(mm) */
+  var DEFAULT_SIZES = {
+    'cookie': { width: 60, height: 60 },
+    'no-origin': { width: 90, height: 60 },
+    'season': { width: 90, height: 60 },
+    'season-2': { width: 90, height: 60 },
+    'season-cookie': { width: 60, height: 60 },
+    'season-small': { width: 85, height: 48 },
+    'small': { width: 85, height: 48 },
+    'standard': { width: 90, height: 60 }
+  };
+  /* 예전 운영 DB 기본값 — 카드 종류별 텍스트 좌표 (% · 중심 앵커) */
+  var DEFAULT_POSITIONS = {
+    'cookie': { allergen: { x: 50, y: 84 }, description: { x: 50, y: 18 }, name: { x: 50, y: 28 }, origin: { x: 50, y: 50 }, price: { x: 86, y: 48 } },
+    'no-origin': { allergen: { x: 50, y: 90 }, description: { x: 50, y: 59 }, name: { x: 50, y: 35 }, origin: { x: 50, y: 69 }, price: { x: 62, y: 65 } },
+    'season': { allergen: { x: 50, y: 80 }, description: { x: 50, y: 29 }, name: { x: 50, y: 40 }, origin: { x: 50, y: 55 }, price: { x: 62, y: 70 } },
+    'season-2': { allergen: { x: 75, y: 88 }, description: { x: 50, y: 12 }, name: { x: 50, y: 39 }, origin: { x: 45, y: 59 }, price: { x: 65, y: 61 } },
+    'season-cookie': { allergen: { x: 74, y: 88 }, description: { x: 50, y: 12 }, name: { x: 50, y: 32 }, origin: { x: 44, y: 46 }, price: { x: 72, y: 49 } },
+    'season-small': { allergen: { x: 50, y: 85 }, description: { x: 50, y: 18 }, name: { x: 50, y: 33 }, origin: { x: 50, y: 50 }, price: { x: 60, y: 65 } },
+    'small': { allergen: { x: 50, y: 85 }, description: { x: 50, y: 19 }, name: { x: 50, y: 29 }, origin: { x: 50, y: 57 }, price: { x: 70, y: 69 } },
+    'standard': { allergen: { x: 50, y: 84 }, description: { x: 50, y: 18 }, name: { x: 50, y: 29 }, origin: { x: 50, y: 55 }, price: { x: 67, y: 66 } }
+  };
+  /* 예전 운영 DB styleProfiles.basic / .season */
+  var DEFAULT_STYLE_PROFILES = {
+    basic: {
+      fonts: {"allergenSize": 7, "descriptionSize": 10.5, "nameSize": 20, "originSize": 8.5, "priceLabelSize": 0, "priceSize": 17},
+      lineHeights: {"allergen": 1.2, "description": 1.3, "name": 1.15, "origin": 1.05, "price": 1},
+      fontFamilies: {"price": "mw2yafyf3mu8j"},
+      colors: {"allergen": "#868583", "description": "#8a7a6a", "name": "#231916", "origin": "#595757", "price": "#231916", "priceLabel": "#ff0000"},
+      alignments: {"allergen": "center", "description": "center", "name": "center", "origin": "center", "price": "right"}
+    },
+    season: {
+      fonts: {"allergenSize": 6, "descriptionSize": 10, "nameSize": 22, "originSize": 8, "priceLabelSize": 7, "priceSize": 18},
+      lineHeights: {"allergen": 1.4, "description": 1.3, "name": 1, "origin": 1, "price": 1},
+      fontFamilies: {"name": "mw4i1si5wug2q", "price": "mw4i1xviqm2b5"},
+      colors: {"allergen": "#3b3535", "description": "#e33535", "name": "#272220", "origin": "#595757", "price": "#4e403b", "priceLabel": "#ff0000"},
+      alignments: {"allergen": "center", "description": "center", "name": "center", "origin": "center", "price": "right"}
+    }
+  };
+  /* 예전 운영 DB stylePresets (basic/season × list1/list2 — 구조 호환) */
+  var DEFAULT_STYLE_PRESETS = {
+    basic: {
+      list1: {"alignments": {"allergen": "center", "description": "center", "name": "center", "origin": "center", "price": "right"}, "colors": {"allergen": "#868583", "description": "#8a7a6a", "name": "#231916", "origin": "#595757", "price": "#231916", "priceLabel": "#ff0000"}, "fontFamilies": {"price": "mw2yafyf3mu8j"}, "fonts": {"allergenSize": 7, "descriptionSize": 10.5, "nameSize": 20, "originSize": 8.5, "priceLabelSize": 0, "priceSize": 17}, "lineHeights": {"allergen": 1.2, "description": 1.3, "name": 1.15, "origin": 1.05, "price": 1}},
+      list2: {"alignments": {"allergen": "center", "description": "center", "name": "center", "origin": "center", "price": "right"}, "colors": {"allergen": "#868583", "description": "#8a7a6a", "name": "#231916", "origin": "#595757", "price": "#231916", "priceLabel": "#ff0000"}, "fonts": {"allergenSize": 7, "descriptionSize": 10.5, "nameSize": 20, "originSize": 8, "priceLabelSize": 0, "priceSize": 17}, "lineHeights": {"allergen": 1.2, "description": 1.3, "name": 1.15, "origin": 1, "price": 1}}
+    },
+    season: {
+      list1: {"alignments": {"allergen": "left", "description": "center", "name": "center", "origin": "left", "price": "right"}, "colors": {"allergen": "#3b3535", "description": "#8a7a6a", "name": "#4e403b", "origin": "#595757", "price": "#4e403b", "priceLabel": "#ff0000"}, "fontFamilies": {"name": "mw1dcj0g3fyn8", "price": "mw1dcj0g3fyn8"}, "fonts": {"allergenSize": 6, "descriptionSize": 7, "nameSize": 26, "originSize": 8, "priceLabelSize": 7, "priceSize": 18}, "lineHeights": {"allergen": 1.4, "description": 1.3, "name": 1.15, "origin": 1, "price": 1}},
+      list2: {"alignments": {"allergen": "left", "description": "center", "name": "center", "origin": "left", "price": "right"}, "colors": {"allergen": "#3b3535", "description": "#8a7a6a", "name": "#4e403b", "origin": "#595757", "price": "#4e403b", "priceLabel": "#ff0000"}, "fontFamilies": {"name": "mw4i1si5wug2q", "price": "mw4i1xviqm2b5"}, "fonts": {"allergenSize": 6, "descriptionSize": 7, "nameSize": 26, "originSize": 8, "priceLabelSize": 7, "priceSize": 18}, "lineHeights": {"allergen": 1.4, "description": 1.3, "name": 1.15, "origin": 1, "price": 1}}
+    }
+  };
+
+  function assign() {
+    var out = {};
+    for (var i = 0; i < arguments.length; i++) {
+      var src = arguments[i];
+      if (!src || typeof src !== 'object') continue;
+      Object.keys(src).forEach(function (k) { out[k] = src[k]; });
+    }
+    return out;
+  }
+
+  function cloneJson(v) {
+    try { return JSON.parse(JSON.stringify(v)); } catch (e) { return v; }
+  }
+
+  function numText(v) {
+    var n = Number(v);
+    if (!isFinite(n)) return '0';
+    return String(Math.round(n * 1000) / 1000);
+  }
+
+  /* 원본 DEFAULT_STYLE_PROFILE (legacy 최상위 색상·폰트가 비었을 때의 안전한 폴백) */
+  var DEFAULT_STYLE_PROFILE = {
+    fonts: { descriptionSize: 7, nameSize: 20, originSize: 9, priceSize: 17, priceLabelSize: 6, allergenSize: 9 },
+    lineHeights: { description: 1.3, name: 1.15, origin: 1.05, price: 1, allergen: 1.4 },
+    fontFamilies: { description: null, name: null, origin: null, price: null, allergen: null },
+    colors: { description: '#8a7a6a', name: '#231916', price: '#231916', priceLabel: '#ff0000', origin: '#595757', allergen: '#868583' },
+    alignments: { description: 'center', name: 'center', origin: 'center', price: 'center', allergen: 'center' }
+  };
+
+  var DEFAULT_SETTINGS = {
+    sizes: cloneJson(DEFAULT_SIZES),
+    fonts: { allergenSize: 9, descriptionSize: 7, nameSize: 20, originSize: 9, priceLabelSize: 6, priceSize: 17 },
+    lineHeights: { allergen: 1.4, description: 1.3, name: 1.15, origin: 1.05, price: 1 },
+    fontFamilies: { description: null, name: null, origin: null, price: null, allergen: null },
+    customFonts: [],
+    descriptionColor: '#8a7a6a',
+    nameColor: '#231916',
+    priceColor: '#231916',
+    originColor: '#595757',
+    allergenColor: '#868583',
+    positions: cloneJson(DEFAULT_POSITIONS),
+    styleProfiles: cloneJson(DEFAULT_STYLE_PROFILES),
+    stylePresets: cloneJson(DEFAULT_STYLE_PRESETS)
+  };
+
+  function getStyleMode(typeOrMode) {
+    return String(typeOrMode || '').indexOf('season') === 0 ? 'season' : 'basic';
+  }
+
+  /* 원본 normalizeStyleProfile: legacy(최상위 fonts/lineHeights/색상) 위에 프로파일을 덮어씀 */
+  function normalizeStyleProfile(profile, legacy) {
+    var l = legacy || {};
+    var legacyColors = {};
+    if (l.descriptionColor) legacyColors.description = l.descriptionColor;
+    if (l.nameColor) legacyColors.name = l.nameColor;
+    if (l.priceColor) legacyColors.price = l.priceColor;
+    if (l.originColor) legacyColors.origin = l.originColor;
+    if (l.allergenColor) legacyColors.allergen = l.allergenColor;
+    return {
+      fonts: assign({}, DEFAULT_STYLE_PROFILE.fonts, l.fonts || {}, (profile || {}).fonts || {}),
+      lineHeights: assign({}, DEFAULT_STYLE_PROFILE.lineHeights, l.lineHeights || {}, (profile || {}).lineHeights || {}),
+      fontFamilies: assign({}, DEFAULT_STYLE_PROFILE.fontFamilies, l.fontFamilies || {}, (profile || {}).fontFamilies || {}),
+      colors: assign({}, DEFAULT_STYLE_PROFILE.colors, legacyColors, (profile || {}).colors || {}),
+      alignments: assign({}, DEFAULT_STYLE_PROFILE.alignments, (profile || {}).alignments || {})
+    };
+  }
+
+  function getStyleProfile(settings, typeOrMode) {
+    var s = settings || DEFAULT_SETTINGS;
+    var mode = getStyleMode(typeOrMode);
+    var saved = s.styleProfiles && s.styleProfiles[mode];
+    return normalizeStyleProfile(saved, s);
+  }
+
+  /* 원본 mergeSettings: 저장된 설정 위에 기본값을 안전하게 덮어씀 */
+  function mergeSettings(loaded) {
+    var base = cloneJson(DEFAULT_SETTINGS);
+    if (!loaded || typeof loaded !== 'object') return base;
+    var out = assign({}, base, loaded);
+    out.sizes = assign({}, base.sizes, loaded.sizes || {});
+    out.fonts = assign({}, base.fonts, loaded.fonts || {});
+    out.lineHeights = assign({}, base.lineHeights, loaded.lineHeights || {});
+    out.fontFamilies = assign({}, base.fontFamilies, loaded.fontFamilies || {});
+    out.customFonts = Array.isArray(loaded.customFonts) ? loaded.customFonts : [];
+    out.positions = {};
+    CARD_TYPE_KEYS.forEach(function (id) {
+      out.positions[id] = assign({}, base.positions[id], (loaded.positions || {})[id] || {});
+    });
+    var lp = loaded.styleProfiles || {};
+    out.styleProfiles = {
+      basic: normalizeStyleProfile(lp.basic, out),
+      season: normalizeStyleProfile(lp.season, out)
+    };
+    var lps = loaded.stylePresets || {};
+    out.stylePresets = {
+      basic: assign({ list1: null, list2: null }, lps.basic || {}),
+      season: assign({ list1: null, list2: null }, lps.season || {})
+    };
+    return out;
+  }
+
+  function readLocalSettingsRaw() {
+    try {
+      if (typeof localStorage === 'undefined' || !localStorage) return null;
+      var raw = localStorage.getItem(SETTINGS_KEY);
+      if (!raw) return null;
+      var parsed = JSON.parse(raw);
+      return (parsed && typeof parsed === 'object') ? parsed : null;
+    } catch (e) { return null; }
+  }
+
+  function readLocalSettings() {
+    var raw = readLocalSettingsRaw();
+    return raw ? mergeSettings(raw) : null;
+  }
+
+  function writeLocalSettings(settings) {
+    try {
+      if (typeof localStorage === 'undefined' || !localStorage) return;
+      localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings || DEFAULT_SETTINGS));
+    } catch (e) { /* 저장할 수 없으면 이번 화면에서만 유지 */ }
+  }
+
+  /* 원본 getPos: 저장된 좌표 → 없으면 기본 좌표 → 최종 50,50 */
+  function getPos(settings, typeKey, field) {
+    var fallback = (DEFAULT_POSITIONS[typeKey] && DEFAULT_POSITIONS[typeKey][field]) || { x: 50, y: 50 };
+    var saved = settings && settings.positions && settings.positions[typeKey] && settings.positions[typeKey][field];
+    return saved || fallback;
+  }
+
+  function getCardSize(settings, typeKey, sizeKey) {
+    var saved = settings && settings.sizes && settings.sizes[typeKey];
+    if (saved && Number(saved.width) > 0 && Number(saved.height) > 0) {
+      return { width: Number(saved.width), height: Number(saved.height) };
+    }
+    var d = DEFAULT_SIZES[typeKey];
+    if (d) return { width: d.width, height: d.height };
+    var s = SIZES[sizeKey] || SIZES.std;
+    return { width: s.w, height: s.h };
+  }
+
+  /* 우리 카드(사이즈 3 × 시즌 3 × 원산지 ON/OFF) → 예전 원본 카드 종류(type) 매핑 */
+  function cardTypeFor(sizeKey, season, showOrigin) {
+    if (season === 'basic') {
+      if (!showOrigin) return 'no-origin';
+      return sizeKey === 'cookie' ? 'cookie' : (sizeKey === 'small' ? 'small' : 'standard');
+    }
+    if (season === 's2') {
+      return sizeKey === 'std' ? 'season-2' : (sizeKey === 'cookie' ? 'season-cookie' : 'season-small');
+    }
+    return sizeKey === 'cookie' ? 'season-cookie' : (sizeKey === 'small' ? 'season-small' : 'season');
+  }
+
+  function designImageFor(typeKey) {
+    return DESIGN_BASE_URL + (CARD_TYPE_BY_ID[typeKey] ? typeKey : 'standard') + '.png';
+  }
+
+  /* 원본 resolveFontFamily: 업로드 커스텀 폰트가 없으면 Freesentation 으로 폴백 */
+  function resolveFontFamily(fieldKey, settings, profile) {
+    var id = profile && profile.fontFamilies && profile.fontFamilies[fieldKey];
+    if (!id || id === 'freesentation') return "'Freesentation', sans-serif";
+    if (id === 'system-sans') return "-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
+    if (id === 'serif') return "Georgia, 'Times New Roman', serif";
+    if (id === 'monospace') return "Consolas, 'Courier New', monospace";
+    var list = (settings && settings.customFonts) || [];
+    for (var i = 0; i < list.length; i++) {
+      if (list[i] && list[i].id === id && list[i].family) return "'" + list[i].family + "'";
+    }
+    return "'Freesentation', sans-serif";
+  }
+
+  /* 현재 화면(또는 테스트)에서 사용하는 활성 설정 접근자 — 마운트 시 state.settings.data 로 연결 */
+  var activeSettingsProvider = null;
+  function effectiveSettings(settings) {
+    if (settings) return settings;
+    if (activeSettingsProvider) {
+      try {
+        var s = activeSettingsProvider();
+        if (s) return s;
+      } catch (e) { /* ignore */ }
+    }
+    return DEFAULT_SETTINGS;
+  }
 
   /* ---------------- 기본 유틸 ---------------- */
   function readSelectedId() {
@@ -267,41 +556,103 @@
     '</svg>';
   }
 
-  function fieldStyle(sizeKey, field) {
-    var p = (CARD_POS[sizeKey] && CARD_POS[sizeKey][field]) || { x: 50, y: 50 };
+  /* 원본 absPosStyle: left/top 은 카드 폭/높이 대비 %, 상자 중심 앵커 — 다른 필드와 독립 */
+  function absPosCss(settings, typeKey, field) {
+    var p = getPos(settings, typeKey, field);
     var w = FIELD_WIDTH[field] || 90;
-    return 'left:' + p.x + '%;top:' + p.y + '%;width:' + w + '%;';
+    return 'position:absolute;left:' + numText(p.x) + '%;top:' + numText(p.y) + '%;transform:translate(-50%,-50%);width:' + w + '%;';
+  }
+
+  /* 원본 CardTextOverlay 의 필드별 타이포그래피(폰트·크기·색상·정렬·줄간격) */
+  function fieldStyle(settings, profile, typeKey, field) {
+    var css = absPosCss(settings, typeKey, field);
+    var f = profile.fonts || {};
+    var lh = profile.lineHeights || {};
+    var colors = profile.colors || {};
+    var align = profile.alignments || {};
+    var fam = resolveFontFamily(field, settings, profile);
+    var sizePt = Number(f[field + 'Size']);
+    if (!isFinite(sizePt)) sizePt = 8;
+    if (field === 'description') {
+      css += 'font-family:' + fam + ';font-size:' + numText(sizePt) + 'pt;color:' + (colors.description || '#8a7a6a') +
+        ';text-align:' + (align.description || 'center') + ';line-height:' + numText(lh.description || 1.3) + ';';
+    } else if (field === 'name') {
+      css += 'font-family:' + fam + ';font-size:' + numText(sizePt) + 'pt;font-weight:900;color:' + (colors.name || '#231916') +
+        ';text-align:' + (align.name || 'center') + ';line-height:' + numText(lh.name || 1.15) + ';';
+    } else if (field === 'origin') {
+      css += 'font-family:' + fam + ';font-size:' + numText(sizePt) + 'pt;color:' + (colors.origin || '#595757') +
+        ';text-align:' + (align.origin || 'center') + ';line-height:' + numText(lh.origin || 1.05) + ';word-break:keep-all;overflow-wrap:anywhere;';
+    } else if (field === 'allergen') {
+      css += 'font-family:' + fam + ';font-size:' + numText(sizePt) + 'pt;color:' + (colors.allergen || '#868583') +
+        ';text-align:' + (align.allergen || 'center') + ';line-height:' + numText(lh.allergen || 1.4) +
+        ';border-top:0.5px solid #e0d8cc;padding-top:' + numText(sizePt * 0.5) + 'pt;';
+    }
+    return css;
+  }
+
+  /* 원본 PriceBlock: 낱개/세트 금액 행 · 할인 표시 (우리 카드는 단일 금액이라 한 행) */
+  function priceBlockHtml(card, settings, profile) {
+    var align = (profile.alignments && profile.alignments.price) || 'center';
+    var flexAlign = align === 'left' ? 'flex-start' : align === 'right' ? 'flex-end' : 'center';
+    var fam = resolveFontFamily('price', settings, profile);
+    var pSize = Number(profile.fonts.priceSize);
+    if (!isFinite(pSize)) pSize = 17;
+    var pLh = profile.lineHeights.price !== undefined ? profile.lineHeights.price : 1;
+    var color = profile.colors.price || '#231916';
+    var gap = numText(pSize * 0.16) + 'pt';
+    var gap2 = numText(pSize * 0.2) + 'pt';
+    var priceText = String(card.priceText === undefined || card.priceText === null || card.priceText === '' ? '—' : card.priceText);
+    return '<div class="sc-price-block" style="display:flex;flex-direction:column;align-items:' + flexAlign + ';gap:' + gap + ';">' +
+      '<div class="sc-price-row" style="display:flex;align-items:baseline;justify-content:' + flexAlign + ';gap:' + gap2 + ';width:100%;white-space:nowrap;">' +
+        '<strong class="sc-price-amt" style="font-family:' + fam + ';font-size:' + numText(pSize) + 'pt;font-weight:900;color:' + color + ';line-height:' + numText(pLh) + ';white-space:nowrap;">' + esc(priceText) + '</strong>' +
+      '</div></div>';
   }
 
   /*
-   * cardHtml(card, { fill: true })
+   * cardHtml(card, { fill: true, settings })
    *  - fill: true  → 부모 칸(.sc-slot, mm 크기)을 100% 채움 (A4 시트용)
    *  - fill: false → 카드 자체에 mm 크기 지정 (실시간 미리보기용, 실제 크기 그대로)
+   *  - 예전 원본 ShowCard + CardFrame + CardTextOverlay 렌더링 규칙 그대로:
+   *    실제 배경 디자인 이미지(showcard/{type}.png) → 그 아래 CardFrame SVG 폴백,
+   *    텍스트는 settings.positions[type][field] 의 % 절대 좌표(중심 앵커)로 배치
    */
   function cardHtml(card, opts) {
     var o = opts || {};
     var c = card || {};
+    var settings = effectiveSettings(o.settings);
     var sizeKey = SIZES[c.size] ? c.size : 'std';
-    var size = SIZES[sizeKey];
     var season = SEASONS[c.season] ? c.season : 'basic';
     var showOrigin = c.showOrigin !== false;
-    var style = o.fill ? '' : ' style="width:' + size.w + 'mm;height:' + size.h + 'mm"';
+    var typeKey = cardTypeFor(sizeKey, season, showOrigin);
+    var box = getCardSize(settings, typeKey, sizeKey);
+    var profile = getStyleProfile(settings, typeKey);
+    var style = o.fill ? '' : ' style="width:' + numText(box.width) + 'mm;height:' + numText(box.height) + 'mm"';
     var html = '<div class="sc-card sc-size-' + sizeKey + ' sc-season-' + season + (showOrigin ? '' : ' sc-no-origin') +
-      '" data-card-size="' + sizeKey + '" data-card-season="' + season + '" data-card-origin="' + (showOrigin ? 'on' : 'off') + '"' + style + '>';
-    html += frameSvgHtml(size.w, size.h);
+      '" data-card-size="' + sizeKey + '" data-card-season="' + season + '" data-card-origin="' + (showOrigin ? 'on' : 'off') +
+      '" data-card-type="' + typeKey + '"' + style + '>';
+    html += frameSvgHtml(box.width, box.height);
     if (season !== 'basic') html += '<span class="sc-season-deco" aria-hidden="true"></span>';
+    html += '<img class="sc-design-img" src="' + esc(designImageFor(typeKey)) + '" alt="" aria-hidden="true" onerror="this.hidden=true">';
+    html += '<div class="sc-overlay">';
     if (c.description) {
-      html += '<div class="sc-field sc-desc" style="' + fieldStyle(sizeKey, 'description') + '">' + esc(c.description) + '</div>';
+      html += '<div class="sc-field sc-desc" style="' + fieldStyle(settings, profile, typeKey, 'description') + '">' + esc(c.description) + '</div>';
     }
-    html += '<div class="sc-field sc-name" style="' + fieldStyle(sizeKey, 'name') + '">' + esc(c.productName || c.name || '제품명') + '</div>';
+    html += '<div class="sc-field sc-name" style="' + fieldStyle(settings, profile, typeKey, 'name') + '">' + esc(c.productName || c.name || '제품명') + '</div>';
     if (showOrigin) {
-      html += '<div class="sc-field sc-origin" style="' + fieldStyle(sizeKey, 'origin') + '">' + esc(c.originText || '') + '</div>';
+      html += '<div class="sc-field sc-origin" style="' + fieldStyle(settings, profile, typeKey, 'origin') + '">' + esc(c.originText || '') + '</div>';
     }
-    html += '<div class="sc-field sc-price" style="' + fieldStyle(sizeKey, 'price') + '">' + esc(c.priceText || '—') + '</div>';
+    var priceAlign = (profile.alignments && profile.alignments.price) || 'center';
+    html += '<div class="sc-field sc-price" style="' + absPosCss(settings, typeKey, 'price') + 'text-align:' + priceAlign + ';">' + priceBlockHtml(c, settings, profile) + '</div>';
     if (showOrigin) {
-      html += '<div class="sc-field sc-allergen" style="' + fieldStyle(sizeKey, 'allergen') + '">' + esc(c.allergensText || '해당없음') + '</div>';
+      var allergenCss = fieldStyle(settings, profile, typeKey, 'allergen');
+      if (!c.allergensText) {
+        var aSize = Number(profile.fonts.allergenSize) || 6;
+        var aLh = Number(profile.lineHeights.allergen) || 1.4;
+        allergenCss += 'min-height:' + numText(aSize * aLh) + 'pt;';
+      }
+      html += '<div class="sc-field sc-allergen" style="' + allergenCss + '">' + esc(c.allergensText || '해당없음') + '</div>';
     }
-    html += '</div>';
+    html += '</div></div>';
     return html;
   }
 
@@ -330,15 +681,21 @@
     return pages;
   }
 
-  function buildSheetsHtml(cards, sizeKey) {
+  function buildSheetsHtml(cards, sizeKey, opts) {
     var size = SIZES[sizeKey] || SIZES.std;
+    var settings = effectiveSettings(opts && opts.settings);
     var pages = paginateCards(cards, sizeKey);
     if (!pages.length) return '';
     return pages.map(function (pageCards, pi) {
       return '<div class="a4-sheet a4-sheet-' + size.key + '" data-sheet-size="' + size.key + '" data-sheet-page="' + (pi + 1) +
         '" data-sheet-cols="' + size.cols + '" data-sheet-rows="' + size.rows + '" data-sheet-capacity="' + size.perPage + '">' +
         pageCards.map(function (card) {
-          return '<div class="sc-slot sc-slot-' + size.key + '" data-slot>' + cardHtml(card, { fill: true }) + '</div>';
+          var cSizeKey = SIZES[card.size] ? card.size : 'std';
+          var cSeason = SEASONS[card.season] ? card.season : 'basic';
+          var cType = cardTypeFor(cSizeKey, cSeason, card.showOrigin !== false);
+          var cBox = getCardSize(settings, cType, cSizeKey);
+          return '<div class="sc-slot sc-slot-' + size.key + '" data-slot style="width:' + numText(cBox.width) + 'mm;height:' + numText(cBox.height) + 'mm">' +
+            cardHtml(card, { fill: true, settings: settings }) + '</div>';
         }).join('') +
       '</div>';
     }).join('');
@@ -411,6 +768,180 @@
   }
 
   function compareRequestsDesc(a, b) { return compareRequestsAsc(b, a); }
+
+  /* ---------------- root-v12 · 임시 저장함(자주 뽑는 쇼카드 묶음) ---------------- */
+  function normalizeSavedCardEntry(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    var name = String(raw.productName || raw.name || '').trim();
+    if (!name) return null;
+    return {
+      productId: String(raw.productId || ''),
+      productName: name,
+      description: String(raw.description || ''),
+      priceText: String(raw.priceText === undefined || raw.priceText === null || raw.priceText === '' ? '—' : raw.priceText),
+      originText: String(raw.originText !== undefined ? raw.originText : (raw.origin || '')),
+      allergensText: String(raw.allergensText !== undefined ? raw.allergensText : (raw.allergens || '')),
+      size: SIZES[raw.size] ? raw.size : 'std',
+      season: SEASONS[raw.season] ? raw.season : 'basic',
+      showOrigin: raw.showOrigin !== false,
+      qty: clampQty(raw.qty === undefined ? 1 : raw.qty),
+      storeId: String(raw.storeId || '')
+    };
+  }
+
+  function savedCardFromRecord(rec) {
+    if (!rec) return null;
+    return normalizeSavedCardEntry({
+      productId: rec.productId, productName: rec.productName, description: rec.description,
+      priceText: rec.priceText, originText: rec.originText, allergensText: rec.allergensText,
+      size: rec.size, season: rec.season, showOrigin: rec.showOrigin, qty: rec.qty, storeId: rec.storeId
+    });
+  }
+
+  function normalizeSavedBundle(raw, fallbackId) {
+    if (!raw || typeof raw !== 'object') return null;
+    var id = String(raw.id || fallbackId || '');
+    if (!id) return null;
+    var cards = [];
+    if (Array.isArray(raw.cards)) {
+      raw.cards.forEach(function (c) {
+        var n = normalizeSavedCardEntry(c);
+        if (n) cards.push(n);
+      });
+    }
+    if (!cards.length) return null;
+    var name = String(raw.name || raw.productName || cards[0].productName || '쇼카드 묶음').trim() || '쇼카드 묶음';
+    return {
+      id: id,
+      name: name,
+      cards: cards,
+      createdAt: String(raw.createdAt || ''),
+      createdBy: String(raw.createdBy || '')
+    };
+  }
+
+  function normalizeSavedMap(raw) {
+    var out = {};
+    if (!raw || typeof raw !== 'object') return out;
+    Object.keys(raw).forEach(function (k) {
+      var row = normalizeSavedBundle(raw[k], k);
+      if (row) out[row.id] = row;
+    });
+    return out;
+  }
+
+  function readLocalSavedMap() {
+    try {
+      if (typeof localStorage === 'undefined' || !localStorage) return {};
+      var raw = localStorage.getItem(SAVED_KEY);
+      if (!raw) return {};
+      return normalizeSavedMap(JSON.parse(raw));
+    } catch (e) { return {}; }
+  }
+
+  function writeLocalSavedMap(map) {
+    try {
+      if (typeof localStorage === 'undefined' || !localStorage) return;
+      localStorage.setItem(SAVED_KEY, JSON.stringify(map || {}));
+    } catch (e) { /* 저장할 수 없으면 이번 화면에서만 유지 */ }
+  }
+
+  function newBundleId() {
+    var random = '';
+    try {
+      if (window.crypto && crypto.randomUUID) random = crypto.randomUUID().replace(/-/g, '');
+    } catch (e) { random = ''; }
+    if (!random) random = Math.random().toString(16).slice(2) + Math.random().toString(16).slice(2);
+    return 'scb-' + Date.now().toString(36) + '-' + random.slice(0, 6);
+  }
+
+  function bundleTotalQty(bundle) {
+    var total = 0;
+    ((bundle && bundle.cards) || []).forEach(function (c) { total += clampQty(c.qty === undefined ? 1 : c.qty); });
+    return total;
+  }
+
+  function makeBundle(name, cards, createdBy) {
+    var list = [];
+    (cards || []).forEach(function (c) {
+      var n = normalizeSavedCardEntry(c);
+      if (n) list.push(n);
+    });
+    if (!list.length) return null;
+    var autoName = list[0].productName + (list.length > 1 ? ' 외 ' + (list.length - 1) + '장' : ' ' + (SIZES[list[0].size] ? SIZES[list[0].size].label : '표준'));
+    var nm = String(name || '').trim() || autoName;
+    return {
+      id: newBundleId(),
+      name: nm,
+      cards: list,
+      createdAt: new Date().toISOString(),
+      createdBy: String(createdBy || '')
+    };
+  }
+
+  /* 예전 원본 showcard_saved.json 항목 → 우리 임시 저장함 묶음(1장)으로 변환 (가져오기 호환) */
+  function convertOldSavedCardToBundle(row) {
+    if (!row || typeof row !== 'object') return null;
+    var typeId = String(row.type || row.cardType || 'standard');
+    if (!CARD_TYPE_BY_ID[typeId]) typeId = 'standard';
+    var meta = CARD_TYPE_BY_ID[typeId];
+    var priceRaw = (row.price === undefined || row.price === null) ? '' : String(row.price).trim();
+    var priceText = priceRaw ? formatCardPrice(priceRaw) : '—';
+    if (priceRaw && priceText === '—') priceText = priceRaw;
+    var allergensRaw = Array.isArray(row.allergens) ? row.allergens.join(', ') : String(row.allergens || '');
+    var originRaw = Array.isArray(row.origin)
+      ? row.origin.map(function (o) { return typeof o === 'string' ? o : (o && o.name) || ''; }).filter(Boolean).join(' / ')
+      : String(row.origin || '');
+    var card = normalizeSavedCardEntry({
+      productName: row.name || '제품명',
+      description: row.description || row.message || '',
+      priceText: priceText,
+      originText: formatCardOrigin(originRaw),
+      allergensText: formatCardAllergens(allergensRaw),
+      size: meta.size,
+      season: meta.season,
+      showOrigin: meta.showOrigin,
+      qty: 1
+    });
+    if (!card) return null;
+    return {
+      id: newBundleId(),
+      name: String(row.name || '저장된 카드').trim() || '저장된 카드',
+      cards: [card],
+      createdAt: row.savedAt ? new Date(Number(row.savedAt)).toISOString() : '',
+      createdBy: ''
+    };
+  }
+
+  /* JSON 텍스트 → 묶음 배열. 우리 보냄 형식 + 예전 원본 showcard_saved.json 형식 모두 호환 */
+  function parseSavedImport(text) {
+    var parsed;
+    try { parsed = JSON.parse(String(text || '')); } catch (e) { return { error: 'JSON 형식이 올바르지 않습니다.' }; }
+    var rows = [];
+    if (Array.isArray(parsed)) {
+      parsed.forEach(function (row) { rows.push(row); });
+    } else if (parsed && typeof parsed === 'object') {
+      if (Array.isArray(parsed.cards) || parsed.type || parsed.cardType) rows.push(parsed);
+      else Object.keys(parsed).forEach(function (k) { rows.push(parsed[k]); });
+    }
+    var bundles = [];
+    rows.forEach(function (row) {
+      if (!row || typeof row !== 'object') return;
+      if (Array.isArray(row.cards)) {
+        var copy = { id: newBundleId(), name: row.name, cards: row.cards, createdAt: row.createdAt, createdBy: row.createdBy };
+        var b = normalizeSavedBundle(copy, copy.id);
+        if (b) bundles.push(b);
+      } else if (row.type || row.cardType || row.price !== undefined) {
+        var old = convertOldSavedCardToBundle(row);
+        if (old) bundles.push(old);
+      } else if (row.productName || row.name) {
+        var c = normalizeSavedCardEntry(row);
+        if (c) bundles.push({ id: newBundleId(), name: c.productName, cards: [c], createdAt: '', createdBy: '' });
+      }
+    });
+    if (!bundles.length) return { error: '가져올 수 있는 쇼카드 저장 항목이 없습니다.' };
+    return { bundles: bundles };
+  }
 
   /* ---------------- 예전 미리보기 모델 (탭 3 · 원산지) ---------------- */
   function buildPreviewModel(entry, manualIngId) {
@@ -757,8 +1288,28 @@
       /* 탭 2 · A4 출력함 */
       a4: { size: 'std', status: 'pending', storeId: '' },
       /* 신청함 (shared/catalog/showcardRequests 실시간 읽기 + 이 기기 저장 fallback) */
-      requests: { live: false, ready: false, error: '', remote: {}, local: readLocalRequestsMap(), unsub: null }
+      requests: { live: false, ready: false, error: '', remote: {}, local: readLocalRequestsMap(), unsub: null },
+      /* root-v12 · 관리 탭(디자인 설정) — shared/catalog/showcardSettings 실시간 읽기 + 관리자만 저장 */
+      settings: {
+        loaded: false, live: false, error: '',
+        base: cloneJson(DEFAULT_SETTINGS),
+        data: cloneJson(DEFAULT_SETTINGS),
+        dirty: false, saving: false, savedAt: '',
+        mode: 'basic', type: 'standard', presetStatus: ''
+      },
+      /* root-v12 · 임시 저장함 — shared/catalog/showcardSaved 실시간 읽기 + 관리자 실시간 쓰기 */
+      saved: { live: false, ready: false, error: '', remote: {}, local: readLocalSavedMap(), open: null, nameDraft: '', saveBusy: false }
     };
+
+    var localSettingsInit = readLocalSettings();
+    if (localSettingsInit) {
+      state.settings.base = localSettingsInit;
+      state.settings.data = cloneJson(localSettingsInit);
+      state.settings.loaded = true;
+    } else if (!firebaseAvailable()) {
+      state.settings.loaded = true;
+    }
+    activeSettingsProvider = function () { return state.settings.data; };
 
     container.innerHTML =
       '<div class="page-head">' +
@@ -776,6 +1327,7 @@
         '<button type="button" class="auth-tab is-active" role="tab" data-sc-tab="request" aria-selected="true">점포 신청</button>' +
         '<button type="button" class="auth-tab" role="tab" data-sc-tab="a4" aria-selected="false">A4 출력함 <span class="sc-tab-count" id="sc-tab-count-a4">(0)</span></button>' +
         '<button type="button" class="auth-tab" role="tab" data-sc-tab="preview" aria-selected="false">미리보기 · 원산지</button>' +
+        '<button type="button" class="auth-tab" role="tab" data-sc-tab="manage" aria-selected="false">관리</button>' +
       '</div>' +
 
       /* ---------- 탭 1 · 점포 신청 ---------- */
@@ -854,6 +1406,9 @@
           '</div>' +
           '<p id="sc-a4-sync-note" class="hint sc-a4-sync-note"></p>' +
         '</div>' +
+        '<section class="card sc-saved-card" id="sc-saved-card" aria-label="임시 저장함">' +
+          '<div id="sc-saved"></div>' +
+        '</section>' +
         '<div class="sc-a4-layout">' +
           '<section class="card sc-a4-preview-card">' +
             '<header class="card-head">' +
@@ -895,6 +1450,11 @@
           '</section>' +
           '<section class="card showcard-preview" id="showcard-preview" aria-live="polite"></section>' +
         '</div>' +
+      '</section>' +
+
+      /* ---------- 탭 4 · 관리 (root-v12 디자인 · 위치 · 프리셋) ---------- */
+      '<section class="sc-panel" data-sc-panel="manage" role="tabpanel" hidden>' +
+        '<div id="sc-manage-root"></div>' +
       '</section>';
 
     var resultsHost = container.querySelector('#showcard-results');
@@ -924,6 +1484,8 @@
     var a4PrintBtn = container.querySelector('#sc-a4-print-btn');
     var a4CompleteBtn = container.querySelector('#sc-a4-complete-btn');
     var tabCountHost = container.querySelector('#sc-tab-count-a4');
+    var savedHost = container.querySelector('#sc-saved');
+    var manageRoot = container.querySelector('#sc-manage-root');
     var a4StoreBuilt = false;
 
     /* ---------------- 신청함 상태 · 저장 ---------------- */
@@ -937,6 +1499,20 @@
       if (!firebaseAvailable()) return false;
       if (state.requests.error) return false;
       return !!(productsLayer && typeof productsLayer.canManageOriginSelection === 'function' && productsLayer.canManageOriginSelection());
+    }
+
+    /* root-v12 · 관리자/최고관리자만 디자인 설정 저장·초기화 · 임시 저장함 실시간 저장 */
+    function canManageCatalog() {
+      var acc = account();
+      if (!acc) return false;
+      if (acc.isRoot === true) return true;
+      return acc.active === true && acc.role === 'admin';
+    }
+
+    function canWriteSavedRealtime() {
+      if (!firebaseAvailable()) return false;
+      if (state.saved.error) return false;
+      return canManageCatalog();
     }
 
     function mergedRequests() {
@@ -1018,6 +1594,626 @@
         return '<span class="sc-sync-off">● 실시간 연결 없음</span> — 규칙 추가 전까지 이 기기 저장 / 관리자 로그인 시 실시간. (' + esc(rq.error) + ')';
       }
       return '<span class="sc-sync-off">● 이 기기 저장</span> — 규칙 추가 전까지 이 기기 저장 / 관리자 로그인 시 실시간.';
+    }
+
+    /* ============================================================
+     * root-v12 · 관리 탭(디자인 설정) — 상태 · 저장 · 렌더
+     * ============================================================ */
+    function clampManageNum(v, min, max) {
+      var n = Number(v);
+      if (!isFinite(n)) return null;
+      if (min !== undefined && n < min) n = min;
+      if (max !== undefined && n > max) n = max;
+      return Math.round(n * 100) / 100;
+    }
+
+    function markSettingsDirty() {
+      state.settings.dirty = true;
+    }
+
+    function settingsStatusText() {
+      var st = state.settings;
+      if (!st.loaded) return '저장된 설정을 불러오는 중입니다…';
+      if (st.error) return '설정을 불러오지 못했습니다. ' + st.error;
+      if (!canManageCatalog()) return '관리자만 설정을 변경 · 저장할 수 있습니다. 현재 설정은 읽기 전용 미리보기입니다.';
+      if (st.saving) return '저장 중…';
+      if (st.dirty) return '저장되지 않은 변경사항이 있습니다. [저장]을 누르면 모든 기기(점포)에 반영됩니다.';
+      if (st.savedAt) return util.formatDateTime(st.savedAt) + ' 저장됨 — 모든 기기(점포)에 반영됩니다.';
+      return '항목별 글자 크기 · 줄간격 · 색상 · 정렬 · 좌표 · 카드 크기를 바꾸고 [저장]을 누르면 모든 기기(점포)에 반영됩니다.';
+    }
+
+    function syncSettingsFromRemote(raw) {
+      var st = state.settings;
+      st.live = true;
+      st.error = '';
+      st.loaded = true;
+      var merged = (raw && typeof raw === 'object') ? mergeSettings(raw) : null;
+      if (!merged) {
+        var local = readLocalSettings();
+        merged = local || cloneJson(DEFAULT_SETTINGS);
+      }
+      st.base = merged;
+      if (!st.dirty) st.data = cloneJson(merged);
+    }
+
+    function saveSettings() {
+      var st = state.settings;
+      if (!canManageCatalog()) {
+        util.toast('관리자만 쇼카드 설정을 저장할 수 있습니다.', 'error');
+        return Promise.resolve(false);
+      }
+      if (st.saving) return Promise.resolve(false);
+      if (!st.dirty) { util.toast('변경사항이 없습니다.'); return Promise.resolve(false); }
+      st.saving = true;
+      renderManageSavebar();
+      var payload = cloneJson(st.data);
+      var afterSave = function () {
+        st.base = cloneJson(payload);
+        st.dirty = false;
+        st.saving = false;
+        st.savedAt = new Date().toISOString();
+        util.toast('쇼카드 설정을 저장했습니다. 모든 기기(점포)에 반영됩니다.');
+        renderAll();
+        return true;
+      };
+      var onFail = function (err) {
+        st.saving = false;
+        renderManageSavebar();
+        util.toast('쇼카드 설정을 저장하지 못했습니다. ' + (err && err.message ? err.message : '연결 상태를 확인해 주세요.'), 'error');
+        return false;
+      };
+      if (firebaseAvailable() && !st.error) {
+        var job;
+        if (typeof WS.store.update === 'function') {
+          /* 최소 patch: shared/catalog 경로에 showcardSettings 키 1개만 update */
+          var patch = {};
+          patch.showcardSettings = payload;
+          job = WS.store.update(CATALOG_PATH, patch);
+        } else {
+          job = WS.store.set(SETTINGS_PATH, payload);
+        }
+        return Promise.resolve(job).then(afterSave).catch(onFail);
+      }
+      /* 오프라인/로컬(파이어베이스 없음): 이 기기 저장 — 사용자가 저장을 누를 때만 write */
+      writeLocalSettings(payload);
+      return Promise.resolve().then(afterSave);
+    }
+
+    function resetManageDefaults() {
+      var st = state.settings;
+      if (!canManageCatalog()) {
+        util.toast('관리자만 기본값으로 초기화할 수 있습니다.', 'error');
+        return;
+      }
+      var mode = st.mode;
+      var data = st.data;
+      data.styleProfiles = data.styleProfiles || {};
+      data.styleProfiles[mode] = cloneJson(DEFAULT_STYLE_PROFILES[mode]);
+      CARD_TYPE_LIST.forEach(function (t) {
+        if (t.mode !== mode) return;
+        data.sizes[t.id] = cloneJson(DEFAULT_SIZES[t.id]);
+        data.positions[t.id] = cloneJson(DEFAULT_POSITIONS[t.id]);
+      });
+      st.dirty = true;
+      st.presetStatus = (mode === 'season' ? '시즌' : '기본') + ' 쇼카드 설정을 기본값으로 되돌렸습니다. [저장]을 누르면 반영됩니다.';
+      renderManage();
+    }
+
+    /* ---------- 임시 저장함 상태 · 저장 ---------- */
+    function mergedSavedBundles() {
+      var out = {};
+      Object.keys(state.saved.remote || {}).forEach(function (k) {
+        out[k] = assign({}, state.saved.remote[k], { _source: 'remote' });
+      });
+      Object.keys(state.saved.local || {}).forEach(function (k) {
+        out[k] = assign({}, state.saved.local[k], { _source: 'local' });
+      });
+      return Object.keys(out).map(function (k) { return out[k]; });
+    }
+
+    function findSavedBundle(id) {
+      var list = mergedSavedBundles();
+      for (var i = 0; i < list.length; i++) if (list[i].id === id) return list[i];
+      return null;
+    }
+
+    function setLocalSavedMap(map) {
+      writeLocalSavedMap(map);
+      state.saved.local = map;
+    }
+
+    function saveSavedBundle(bundle) {
+      if (!bundle) return Promise.resolve(null);
+      var rec = cloneJson(bundle);
+      delete rec._source;
+      if (canWriteSavedRealtime()) {
+        var path = SAVED_PATH + '/' + rec.id;
+        return Promise.resolve(WS.store.set(path, rec)).then(function () {
+          state.saved.remote[rec.id] = rec;
+          var local = readLocalSavedMap();
+          if (local[rec.id]) { delete local[rec.id]; setLocalSavedMap(local); }
+          renderSaved();
+          return rec;
+        });
+      }
+      var map = readLocalSavedMap();
+      map[rec.id] = rec;
+      setLocalSavedMap(map);
+      renderSaved();
+      return Promise.resolve(rec);
+    }
+
+    function removeSavedBundle(id) {
+      var bundle = findSavedBundle(id);
+      if (!bundle) return Promise.resolve();
+      var local = readLocalSavedMap();
+      var inLocal = !!local[id];
+      var inRemote = bundle._source === 'remote';
+      if (inRemote && !canWriteSavedRealtime()) {
+        util.toast('관리자가 저장한 임시 저장함은 관리자 로그인 시 삭제할 수 있습니다.', 'error');
+        return Promise.resolve();
+      }
+      var jobs = [];
+      if (inRemote && canWriteSavedRealtime()) {
+        jobs.push(Promise.resolve(WS.store.set(SAVED_PATH + '/' + id, null)).then(function () {
+          delete state.saved.remote[id];
+        }));
+      }
+      if (inLocal) { delete local[id]; setLocalSavedMap(local); }
+      return Promise.all(jobs).then(function () {
+        renderSaved();
+        util.toast('임시 저장함에서 삭제했습니다.');
+      });
+    }
+
+    function savedSyncNoteHtml() {
+      var sv = state.saved;
+      if (sv.live && !sv.error) {
+        if (canWriteSavedRealtime()) {
+          return '<span class="sc-sync-on">● 실시간 동기화</span> — 관리자 로그인: 임시 저장함이 shared/catalog/showcardSaved에 저장되어 전 기기에 실시간 반영됩니다.';
+        }
+        return '<span class="sc-sync-on">● 실시간 동기화 (읽기)</span> — 규칙 추가 전까지 이 기기 저장 / 관리자 로그인 시 실시간. 지금 저장한 묶음은 이 기기에 저장되고, 관리자가 저장한 묶음은 실시간으로 표시됩니다.';
+      }
+      if (sv.ready && sv.error) {
+        return '<span class="sc-sync-off">● 실시간 연결 없음</span> — 규칙 추가 전까지 이 기기 저장 / 관리자 로그인 시 실시간. (' + esc(sv.error) + ')';
+      }
+      return '<span class="sc-sync-off">● 이 기기 저장</span> — 규칙 추가 전까지 이 기기 저장 / 관리자 로그인 시 실시간.';
+    }
+
+    function addSavedBundleToQueue(id, onlyOne) {
+      var bundle = findSavedBundle(id);
+      if (!bundle) return;
+      var cards = onlyOne ? bundle.cards.slice(0, 1) : bundle.cards.slice();
+      if (!cards.length) return;
+      var acc = account();
+      var createdBy = acc ? (acc.id || acc.displayName || acc.name || acc.uid || '') : '비로그인';
+      var jobs = [];
+      cards.forEach(function (c) {
+        var rec = {
+          id: newRequestId(),
+          storeId: c.storeId || '',
+          productId: c.productId || '',
+          productName: c.productName || '제품명',
+          priceText: c.priceText || '—',
+          originText: c.originText || '',
+          allergensText: c.allergensText || '',
+          description: c.description || '',
+          size: SIZES[c.size] ? c.size : 'std',
+          season: SEASONS[c.season] ? c.season : 'basic',
+          showOrigin: c.showOrigin !== false,
+          qty: onlyOne ? 1 : clampQty(c.qty === undefined ? 1 : c.qty),
+          status: 'pending',
+          createdAt: new Date().toISOString(),
+          createdBy: createdBy
+        };
+        jobs.push(saveRequest(rec));
+      });
+      Promise.all(jobs).then(function () {
+        renderRequests();
+        util.toast((onlyOne ? '1장' : bundle.cards.length + '장 묶음') + '을 [A4 출력함]에 추가했습니다.');
+      }).catch(function (err) {
+        util.toast('출력함에 추가하지 못했습니다. ' + (err && err.message ? err.message : ''), 'error');
+      });
+    }
+
+    function saveCurrentSelectionAsBundle() {
+      if (state.loading || state.error) return;
+      var entry = findCanonicalEntry(state.index, state.req.productId);
+      if (!entry) {
+        util.toast('먼저 [점포 신청] 탭에서 제품을 선택해 주세요.', 'error');
+        return;
+      }
+      var model = buildCardModel(entry, {
+        storeId: state.req.storeId, size: state.req.size, season: state.req.season, showOrigin: state.req.showOrigin, qty: 1
+      });
+      var acc = account();
+      var bundle = makeBundle(state.saved.nameDraft, [savedCardFromRecord(model)], acc ? (acc.id || acc.uid || '') : '');
+      if (!bundle) { util.toast('저장할 카드가 없습니다.', 'error'); return; }
+      state.saved.saveBusy = true;
+      saveSavedBundle(bundle).then(function () {
+        state.saved.saveBusy = false;
+        state.saved.nameDraft = '';
+        state.saved.open = true;
+        renderSaved();
+        util.toast('임시 저장함에 "' + bundle.name + '"을(를) 저장했습니다.');
+      }).catch(function (err) {
+        state.saved.saveBusy = false;
+        util.toast('임시 저장함에 저장하지 못했습니다. ' + (err && err.message ? err.message : ''), 'error');
+      });
+    }
+
+    function saveQueueAsBundle() {
+      var list = filteredA4Requests();
+      if (!list.length) {
+        util.toast('저장할 [A4 출력함] 카드가 없습니다. 먼저 쇼카드를 신청해 주세요.', 'error');
+        return;
+      }
+      var cards = list.map(savedCardFromRecord).filter(Boolean);
+      var acc = account();
+      var bundle = makeBundle(state.saved.nameDraft, cards, acc ? (acc.id || acc.uid || '') : '');
+      if (!bundle) { util.toast('저장할 카드가 없습니다.', 'error'); return; }
+      state.saved.saveBusy = true;
+      saveSavedBundle(bundle).then(function () {
+        state.saved.saveBusy = false;
+        state.saved.nameDraft = '';
+        state.saved.open = true;
+        renderSaved();
+        util.toast('임시 저장함에 "' + bundle.name + '"을(를) 저장했습니다.');
+      }).catch(function (err) {
+        state.saved.saveBusy = false;
+        util.toast('임시 저장함에 저장하지 못했습니다. ' + (err && err.message ? err.message : ''), 'error');
+      });
+    }
+
+    function exportSavedJson() {
+      var map = {};
+      mergedSavedBundles().forEach(function (b) {
+        var rec = cloneJson(b);
+        delete rec._source;
+        map[b.id] = rec;
+      });
+      try {
+        if (typeof Blob === 'undefined' || typeof URL === 'undefined' || !URL.createObjectURL) {
+          util.toast('이 환경에서는 내보내기를 지원하지 않습니다.', 'error');
+          return;
+        }
+        var blob = new Blob([JSON.stringify(map, null, 2)], { type: 'application/json' });
+        var url = URL.createObjectURL(blob);
+        var a = document.createElement('a');
+        a.href = url;
+        a.download = 'hare-showcard-saved.json';
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(function () { try { URL.revokeObjectURL(url); } catch (e) { /* ignore */ } }, 1000);
+        util.toast('임시 저장함을 JSON 파일로 내보냈습니다.');
+      } catch (e) {
+        util.toast('내보내지 못했습니다.', 'error');
+      }
+    }
+
+    function importSavedJsonText(text) {
+      var parsed = parseSavedImport(text);
+      if (parsed.error) { util.toast(parsed.error, 'error'); return Promise.resolve(0); }
+      var chain = Promise.resolve(0);
+      parsed.bundles.forEach(function (bundle) {
+        chain = chain.then(function (n) {
+          return saveSavedBundle(bundle).then(function () { return n + 1; });
+        });
+      });
+      return chain.then(function (n) {
+        state.saved.open = true;
+        renderSaved();
+        util.toast(n + '개 묶음을 임시 저장함에 가져왔습니다.');
+        return n;
+      }).catch(function (err) {
+        util.toast('가져오지 못했습니다. ' + (err && err.message ? err.message : ''), 'error');
+        return 0;
+      });
+    }
+
+    /* ---------- 임시 저장함 렌더 ---------- */
+    function savedBundleRowHtml(b) {
+      var total = bundleTotalQty(b);
+      var first = b.cards[0] || {};
+      var sizeMeta = SIZES[first.size] ? (SIZES[first.size].label + ' ' + SIZES[first.size].dims) : '';
+      var more = b.cards.length > 1 ? ' 외 ' + (b.cards.length - 1) + '장' : '';
+      return '<div class="sc-saved-row" data-saved-row="' + esc(b.id) + '">' +
+        '<div class="sc-saved-main">' +
+          '<strong class="sc-saved-name">' + esc(b.name) + '</strong>' +
+          '<div class="sc-saved-tags">' +
+            '<span class="badge badge-muted">' + b.cards.length + '장 묶음 · 총 ' + total + '장</span>' +
+            '<span class="badge badge-muted">' + esc(sizeMeta + more) + '</span>' +
+            '<span class="badge badge-muted">' + (b._source === 'remote' ? '실시간' : '이 기기') + '</span>' +
+          '</div>' +
+          '<span class="hint sc-saved-sub">' + esc(first.productName || '') + (b.createdAt ? ' · ' + esc(util.formatDateTime(b.createdAt)) : '') + '</span>' +
+        '</div>' +
+        '<div class="sc-saved-actions">' +
+          (b.cards.length > 1 ? '<button type="button" class="btn btn-sm btn-ghost" data-action="saved-add-one" data-saved-id="' + esc(b.id) + '">1장 추가</button>' : '') +
+          '<button type="button" class="btn btn-sm" data-action="saved-add-all" data-saved-id="' + esc(b.id) + '">' + (b.cards.length > 1 ? '전체 묶음 추가' : '출력함에 추가') + '</button>' +
+          '<button type="button" class="btn btn-sm btn-ghost sc-req-del" data-action="saved-delete" data-saved-id="' + esc(b.id) + '">삭제</button>' +
+        '</div>' +
+      '</div>';
+    }
+
+    function savedHtml() {
+      var sv = state.saved;
+      var list = mergedSavedBundles().sort(function (a, b) {
+        return String(b.createdAt || '').localeCompare(String(a.createdAt || ''));
+      });
+      var count = list.length;
+      var open = (sv.open === null || sv.open === undefined) ? count > 0 : !!sv.open;
+      var html = '<div class="sc-saved-head">' +
+        '<button type="button" class="sc-saved-toggle" data-action="saved-toggle" aria-expanded="' + (open ? 'true' : 'false') + '">' +
+          '<span class="sc-saved-caret" aria-hidden="true">' + (open ? '▾' : '▸') + '</span>' +
+          '<strong>임시 저장함</strong>' +
+          '<span class="sc-tab-count">(' + count + ')</span>' +
+          '<span class="hint">자주 뽑는 쇼카드 묶음을 이름을 붙여 저장하고 다시 출력함에 추가합니다.</span>' +
+        '</button>' +
+      '</div>';
+      if (!open) return html;
+      html += '<div class="sc-saved-body">' +
+        '<div class="sc-saved-savebar">' +
+          '<label class="search-box sc-saved-namebox"><span class="sr-only">저장 이름</span>' +
+            '<input type="search" class="search-input" data-sc-saved-name placeholder="저장 이름 (비우면 제품명 자동)" value="' + esc(sv.nameDraft || '') + '" autocomplete="off">' +
+          '</label>' +
+          '<div class="sc-saved-btns">' +
+            '<button type="button" class="btn btn-sm" data-action="saved-save-current">현재 선택 카드 저장</button>' +
+            '<button type="button" class="btn btn-sm" data-action="saved-save-queue">A4 출력함 묶음 저장</button>' +
+          '</div>' +
+        '</div>' +
+        '<p class="hint sc-saved-sync">' + savedSyncNoteHtml() + '</p>' +
+        (count
+          ? '<div class="sc-saved-list">' + list.map(savedBundleRowHtml).join('') + '</div>'
+          : '<div class="sc-saved-empty"><span class="badge badge-muted">임시 저장함 비어 있음</span><p class="hint">[현재 선택 카드 저장]은 점포 신청 탭에서 고른 제품을, [A4 출력함 묶음 저장]은 지금 화면의 출력함 목록을 한 묶음으로 저장합니다.</p></div>') +
+        '<details class="sc-saved-io"><summary>JSON 가져오기 / 내보내기 <span class="hint">(예전 쇼카드 저장 목록 형식도 가져올 수 있습니다)</span></summary>' +
+          '<div class="sc-saved-io-row">' +
+            '<button type="button" class="btn btn-sm btn-ghost" data-action="saved-export">JSON 내보내기</button>' +
+            '<label class="btn btn-sm btn-ghost sc-saved-import-label">JSON 가져오기<input type="file" accept="application/json,.json" data-sc-saved-import hidden></label>' +
+          '</div>' +
+          '<p class="hint">내보내기는 이 기기에 보이는 임시 저장함을 JSON 파일로 저장합니다. 가져오기는 우리 형식과 예전 원본 showcard_saved.json(제품별 1장)을 모두 임시 저장함으로 변환합니다. (운영 DB 자동 복사 없음)</p>' +
+        '</details>' +
+      '</div>';
+      return html;
+    }
+
+    function renderSaved() {
+      if (!savedHost) return;
+      savedHost.innerHTML = savedHtml();
+    }
+
+    /* ---------- 관리 탭 렌더 ---------- */
+    function manageTypeListForMode(mode) {
+      return CARD_TYPE_LIST.filter(function (t) { return t.mode === mode; });
+    }
+
+    function manageCurrentType() {
+      var st = state.settings;
+      var list = manageTypeListForMode(st.mode);
+      var found = null;
+      list.forEach(function (t) { if (t.id === st.type) found = t; });
+      if (!found) { found = list[0]; st.type = found.id; }
+      return found;
+    }
+
+    function manageSampleData() {
+      var entry = (state.loading || state.error) ? null : findCanonicalEntry(state.index, state.req.productId);
+      if (!entry) entry = (state.loading || state.error) ? null : findCanonicalEntry(state.index, state.selectedId);
+      if (entry) {
+        var model = buildCardModel(entry, { storeId: state.req.storeId, size: 'std', season: 'basic', showOrigin: true, qty: 1 });
+        return {
+          productName: model.productName,
+          description: model.description || '제품 설명',
+          priceText: model.priceText,
+          originText: model.originText,
+          allergensText: model.allergensText
+        };
+      }
+      return {
+        productName: '우유마들렌',
+        description: '부드러운 우유 마들렌',
+        priceText: '3,2',
+        originText: '밀가루(밀:미국산), 우유(원유:국산), 계란(국산)',
+        allergensText: '계란 · 우유 · 밀'
+      };
+    }
+
+    function sampleCardForType(typeId, sample) {
+      var meta = CARD_TYPE_BY_ID[typeId] || CARD_TYPE_BY_ID.standard;
+      var s = sample || manageSampleData();
+      return {
+        productName: s.productName, description: s.description, priceText: s.priceText,
+        originText: s.originText, allergensText: s.allergensText,
+        size: meta.size, season: meta.season, showOrigin: meta.showOrigin, qty: 1
+      };
+    }
+
+    function managePreviewHtml() {
+      var st = state.settings;
+      var settings = st.data;
+      var type = manageCurrentType();
+      var sample = manageSampleData();
+      var card = sampleCardForType(type.id, sample);
+      var box = getCardSize(settings, type.id, type.size);
+      return '<div class="sc-mg-stage"><div class="sc-mg-stage-card">' + cardHtml(card, { settings: settings }) + '</div></div>' +
+        '<p class="hint sc-mg-preview-meta">' + esc(type.label + ' · ' + numText(box.width) + '×' + numText(box.height) + 'mm · ' + (st.mode === 'season' ? '시즌' : '기본') + ' 쇼카드 · 실제 크기(mm) 그대로') + '</p>' +
+        '<div class="sc-mg-compare">' +
+          '<span class="origin-preview-cap">디자인 비교 (기본 / 시즌1 / 시즌2)</span>' +
+          '<div class="sc-mg-compare-row">' +
+            '<div class="sc-mg-compare-item"><span>기본</span><div class="sc-mg-mini">' + cardHtml(sampleCardForType('standard', sample), { settings: settings }) + '</div></div>' +
+            '<div class="sc-mg-compare-item"><span>시즌1</span><div class="sc-mg-mini">' + cardHtml(sampleCardForType('season', sample), { settings: settings }) + '</div></div>' +
+            '<div class="sc-mg-compare-item"><span>시즌2</span><div class="sc-mg-mini">' + cardHtml(sampleCardForType('season-2', sample), { settings: settings }) + '</div></div>' +
+          '</div>' +
+        '</div>';
+    }
+
+    function renderManagePreview() {
+      if (!manageRoot || !manageRoot.querySelector) return;
+      var host = manageRoot.querySelector('#sc-mg-preview');
+      if (host) host.innerHTML = managePreviewHtml();
+    }
+
+    function renderManageSavebar() {
+      if (!manageRoot || !manageRoot.querySelector) return;
+      var st = state.settings;
+      var statusEl = manageRoot.querySelector('#sc-mg-save-status');
+      if (statusEl) statusEl.textContent = settingsStatusText();
+      var btn = manageRoot.querySelector('#sc-mg-save-btn');
+      if (btn) {
+        btn.disabled = !(canManageCatalog() && st.dirty && st.loaded && !st.saving);
+        btn.textContent = st.saving ? '저장 중…' : '저장';
+      }
+      var resetBtn = manageRoot.querySelector('[data-action="mg-reset-defaults"]');
+      if (resetBtn) resetBtn.disabled = !canManageCatalog();
+    }
+
+    function manageFieldBlockHtml(field, profile, disabled) {
+      var dis = disabled ? ' disabled' : '';
+      var fontVal = profile.fonts[field.sizeKey];
+      var lhVal = profile.lineHeights[field.key];
+      var colorVal = profile.colors[field.key] || '#000000';
+      var alignVal = profile.alignments[field.key] || 'center';
+      return '<div class="sc-mg-field" data-mg-field="' + field.key + '">' +
+        '<div class="sc-mg-field-head"><strong>' + esc(field.label) + '</strong>' +
+          (field.key === 'price' ? '<span class="hint">세트·낱개 가격 라벨 크기/색상 포함</span>' : '') +
+        '</div>' +
+        '<div class="sc-mg-grid">' +
+          '<label class="sc-mg-control">크기' +
+            '<span class="sc-mg-num"><input type="number" inputmode="decimal" data-mg-font="' + field.sizeKey + '" value="' + numText(fontVal) + '" step="' + field.step + '" min="' + field.min + '" max="' + field.max + '"' + dis + '><em>pt</em></span>' +
+          '</label>' +
+          '<label class="sc-mg-control">줄간격' +
+            '<span class="sc-mg-num"><input type="number" inputmode="decimal" data-mg-lh="' + field.key + '" value="' + numText(lhVal) + '" step="0.05" min="0.8" max="2.5"' + dis + '><em>배</em></span>' +
+          '</label>' +
+          '<label class="sc-mg-control">' + (field.key === 'price' ? '금액 색상' : '글자 색상') +
+            '<span class="sc-mg-color"><input type="color" data-mg-color="' + field.key + '" value="' + esc(colorVal) + '"' + dis + '><code data-mg-hex="' + field.key + '">' + esc(colorVal) + '</code></span>' +
+          '</label>' +
+          '<label class="sc-mg-control">정렬' +
+            '<select data-mg-align="' + field.key + '"' + dis + '>' + ALIGN_OPTIONS.map(function (o) {
+              return '<option value="' + o.key + '"' + (alignVal === o.key ? ' selected' : '') + '>' + o.label + '</option>';
+            }).join('') + '</select>' +
+          '</label>' +
+          (field.key === 'price' ? (
+            '<label class="sc-mg-control">가격 라벨 크기' +
+              '<span class="sc-mg-num"><input type="number" inputmode="decimal" data-mg-font="priceLabelSize" value="' + numText(profile.fonts.priceLabelSize) + '" step="0.5" min="0" max="20"' + dis + '><em>pt</em></span>' +
+            '</label>' +
+            '<label class="sc-mg-control">가격 라벨 색상' +
+              '<span class="sc-mg-color"><input type="color" data-mg-color="priceLabel" value="' + esc(profile.colors.priceLabel || '#ff0000') + '"' + dis + '><code data-mg-hex="priceLabel">' + esc(profile.colors.priceLabel || '#ff0000') + '</code></span>' +
+            '</label>'
+          ) : '') +
+        '</div>' +
+      '</div>';
+    }
+
+    function managePositionBlockHtml(settings, typeId, field, disabled) {
+      var dis = disabled ? ' disabled' : '';
+      var p = getPos(settings, typeId, field.key);
+      var dp = (DEFAULT_POSITIONS[typeId] && DEFAULT_POSITIONS[typeId][field.key]) || { x: 50, y: 50 };
+      var moved = Number(p.x) !== Number(dp.x) || Number(p.y) !== Number(dp.y);
+      return '<div class="sc-mg-pos" data-mg-pos="' + field.key + '">' +
+        '<div class="sc-mg-pos-head">' +
+          '<strong>' + esc(field.label) + '</strong>' +
+          '<span class="sc-mg-pos-xy">' +
+            '<label>X <input type="number" inputmode="decimal" data-mg-pos-x="' + field.key + '" value="' + numText(p.x) + '" step="1" min="0" max="100"' + dis + '></label>' +
+            '<label>Y <input type="number" inputmode="decimal" data-mg-pos-y="' + field.key + '" value="' + numText(p.y) + '" step="1" min="0" max="100"' + dis + '></label>' +
+          '</span>' +
+          (moved ? '<button type="button" class="btn btn-sm btn-ghost sc-mg-pos-reset" data-action="mg-pos-reset" data-field="' + field.key + '"' + dis + '>초기화</button>' : '') +
+        '</div>' +
+        '<div class="sc-mg-pad" role="group" aria-label="' + esc(field.label) + ' 위치 미세조정">' +
+          '<span></span>' +
+          '<button type="button" class="sc-mg-nudge" data-action="mg-nudge" data-field="' + field.key + '" data-dx="0" data-dy="-1" aria-label="' + esc(field.label) + ' 위로"' + dis + '>▲</button>' +
+          '<span></span>' +
+          '<button type="button" class="sc-mg-nudge" data-action="mg-nudge" data-field="' + field.key + '" data-dx="-1" data-dy="0" aria-label="' + esc(field.label) + ' 왼쪽"' + dis + '>◀</button>' +
+          '<span class="sc-mg-pad-center">' + numText(p.x) + '·' + numText(p.y) + '</span>' +
+          '<button type="button" class="sc-mg-nudge" data-action="mg-nudge" data-field="' + field.key + '" data-dx="1" data-dy="0" aria-label="' + esc(field.label) + ' 오른쪽"' + dis + '>▶</button>' +
+          '<span></span>' +
+          '<button type="button" class="sc-mg-nudge" data-action="mg-nudge" data-field="' + field.key + '" data-dx="0" data-dy="1" aria-label="' + esc(field.label) + ' 아래로"' + dis + '>▼</button>' +
+          '<span></span>' +
+        '</div>' +
+      '</div>';
+    }
+
+    function managePresetHtml(settings, mode, disabled) {
+      var dis = disabled ? ' disabled' : '';
+      var presets = (settings.stylePresets && settings.stylePresets[mode]) || {};
+      var rows = PRESET_SLOTS.map(function (slot) {
+        var exists = !!presets[slot.key];
+        return '<div class="sc-mg-preset-row">' +
+          '<span class="sc-mg-preset-name">' + esc(slot.label) + (exists ? ' <span class="sc-mg-preset-ok">✓</span>' : '') + '</span>' +
+          '<button type="button" class="btn btn-sm" data-action="mg-preset-save" data-slot="' + slot.key + '"' + dis + '>현재값 저장</button>' +
+          '<button type="button" class="btn btn-sm btn-ghost" data-action="mg-preset-load" data-slot="' + slot.key + '"' + (disabled || !exists ? ' disabled' : '') + '>불러오기</button>' +
+        '</div>';
+      }).join('');
+      return '<section class="card sc-mg-card">' +
+        '<header class="card-head"><div><span class="eyebrow">PRESETS</span><h3>스타일 프리셋 슬롯</h3>' +
+        '<p class="hint">리스트 1·2는 글자 설정 저장 슬롯입니다. 현재값을 저장한 뒤 [저장]을 눌러야 모든 기기에 반영됩니다.</p></div></header>' +
+        '<div class="sc-mg-presets">' + rows + '</div>' +
+        '<p class="hint sc-mg-preset-status" data-mg-preset-status>' + esc(state.settings.presetStatus || '') + '</p>' +
+      '</section>';
+    }
+
+    function renderManage() {
+      if (!manageRoot) return;
+      var st = state.settings;
+      var settings = st.data;
+      var type = manageCurrentType();
+      var canManage = canManageCatalog();
+      var dis = !canManage;
+      var profile = getStyleProfile(settings, st.mode);
+      var size = getCardSize(settings, type.id, type.size);
+      var modesHtml = MANAGE_MODES.map(function (m) {
+        return '<button type="button" class="sc-seg-btn' + (st.mode === m.key ? ' is-active' : '') + '" data-action="mg-mode" data-mode="' + m.key + '">' + esc(m.label) + '</button>';
+      }).join('');
+      var typesHtml = manageTypeListForMode(st.mode).map(function (t) {
+        var b = getCardSize(settings, t.id, t.size);
+        return '<button type="button" class="sc-seg-btn' + (st.type === t.id ? ' is-active' : '') + '" data-action="mg-type" data-type="' + t.id + '">' +
+          esc(t.short) + ' <small>' + numText(b.width) + '×' + numText(b.height) + 'mm</small></button>';
+      }).join('');
+      var fieldsHtml = MANAGE_FIELDS.map(function (f) { return manageFieldBlockHtml(f, profile, dis); }).join('');
+      var positionsHtml = MANAGE_FIELDS.map(function (f) { return managePositionBlockHtml(settings, type.id, f, dis); }).join('');
+      var html = '' +
+        (canManage ? '' : '<div class="sc-manage-lock" data-sc-manage-lock>🔒 관리자(또는 최고관리자)만 설정을 변경 · 저장할 수 있습니다. 지금은 저장된 설정을 읽기 전용으로 미리 봅니다.</div>') +
+        '<div class="sc-manage-topbar">' +
+          '<div class="sc-manage-modes sc-seg" role="tablist" aria-label="쇼카드 관리 구분">' + modesHtml + '</div>' +
+          '<div class="sc-manage-savebar">' +
+            '<span class="sc-mg-save-status" id="sc-mg-save-status">' + esc(settingsStatusText()) + '</span>' +
+            '<div class="sc-mg-savebtns">' +
+              '<button type="button" class="btn btn-sm btn-ghost" data-action="mg-reset-defaults"' + (canManage ? '' : ' disabled') + '>기본값 초기화</button>' +
+              '<button type="button" class="btn btn-primary btn-sm" data-action="mg-save" id="sc-mg-save-btn"' + ((canManage && st.dirty && st.loaded && !st.saving) ? '' : ' disabled') + '>' + (st.saving ? '저장 중…' : '저장') + '</button>' +
+            '</div>' +
+          '</div>' +
+        '</div>' +
+        '<div class="sc-manage-types-row"><span class="origin-preview-cap">편집 대상 카드</span><div class="sc-manage-types sc-seg">' + typesHtml + '</div></div>' +
+        '<div class="sc-manage-layout">' +
+          '<div class="sc-manage-controls">' +
+            '<section class="card sc-mg-card">' +
+              '<header class="card-head"><div><span class="eyebrow">TYPOGRAPHY</span><h3>' + (st.mode === 'season' ? '시즌' : '기본') + ' 쇼카드 글자 설정</h3>' +
+              '<p class="hint">항목별 크기(pt) · 줄간격 · 색상 · 정렬을 바꾸면 오른쪽 미리보기에 즉시 반영됩니다.</p></div></header>' +
+              '<div class="sc-mg-fields">' + fieldsHtml + '</div>' +
+            '</section>' +
+            '<section class="card sc-mg-card">' +
+              '<header class="card-head"><div><span class="eyebrow">POSITION · SIZE</span><h3>위치 · 카드 크기 — ' + esc(type.label) + '</h3>' +
+              '<p class="hint">좌표는 카드 폭/높이 대비 %(중심 앵커)입니다. ▲▼◀▶ 버튼으로 1%씩 미세 조정합니다.</p></div></header>' +
+              '<div class="sc-mg-size-row">' +
+                '<label class="sc-mg-control">가로' +
+                  '<span class="sc-mg-num"><input type="number" inputmode="decimal" data-mg-size="width" value="' + numText(size.width) + '" step="1" min="20" max="220"' + dis + '><em>mm</em></span>' +
+                '</label>' +
+                '<label class="sc-mg-control">세로' +
+                  '<span class="sc-mg-num"><input type="number" inputmode="decimal" data-mg-size="height" value="' + numText(size.height) + '" step="1" min="20" max="220"' + dis + '><em>mm</em></span>' +
+                '</label>' +
+              '</div>' +
+              '<div class="sc-mg-pos-grid">' + positionsHtml + '</div>' +
+            '</section>' +
+            managePresetHtml(settings, st.mode, dis) +
+          '</div>' +
+          '<div class="sc-manage-preview">' +
+            '<section class="card sc-mg-preview-card">' +
+              '<header class="card-head"><div><span class="eyebrow">LIVE PREVIEW</span><h3>실시간 미니 프리뷰</h3>' +
+              '<p class="hint">숫자 · 색상 · 위치 변경이 즉시 반영됩니다. 카드는 다크모드에서도 흰 바탕/원본 색상(mm·pt)을 유지합니다.</p></div></header>' +
+              '<div id="sc-mg-preview" class="sc-mg-preview">' + managePreviewHtml() + '</div>' +
+            '</section>' +
+          '</div>' +
+        '</div>';
+      manageRoot.innerHTML = html;
     }
 
     /* ---------------- 탭 3 · 미리보기 · 원산지 (root-v7) ---------------- */
@@ -1267,7 +2463,7 @@
 
       if (a4SheetsHost) {
         if (pages.length) {
-          a4SheetsHost.innerHTML = '<div class="sc-a4-sheet-viewport">' + buildSheetsHtml(cards, state.a4.size) + '</div>';
+          a4SheetsHost.innerHTML = '<div class="sc-a4-sheet-viewport">' + buildSheetsHtml(cards, state.a4.size, { settings: state.settings.data }) + '</div>';
         } else {
           a4SheetsHost.innerHTML = '<div class="sc-a4-empty"><span class="badge badge-muted">A4 시트</span>' +
             '<p class="hint">' + esc(size.label + ' ' + size.dims) + ' 묶음에 출력할 신청 카드가 없습니다. [점포 신청] 탭에서 쇼카드를 신청해 보세요.</p></div>';
@@ -1308,7 +2504,7 @@
       }
       var list = filteredA4Requests();
       var cards = expandCards(list, state.a4.size);
-      root.innerHTML = buildSheetsHtml(cards, state.a4.size);
+      root.innerHTML = buildSheetsHtml(cards, state.a4.size, { settings: state.settings.data });
       return cards.length > 0;
     }
 
@@ -1340,7 +2536,7 @@
     }
 
     function setTab(tab) {
-      if (['request', 'a4', 'preview'].indexOf(tab) < 0) tab = 'request';
+      if (['request', 'a4', 'preview', 'manage'].indexOf(tab) < 0) tab = 'request';
       state.tab = tab;
       var tabs = container.querySelectorAll ? container.querySelectorAll('[data-sc-tab]') : [];
       for (var i = 0; i < tabs.length; i++) {
@@ -1352,7 +2548,8 @@
       for (var j = 0; j < panels.length; j++) {
         panels[j].hidden = panels[j].getAttribute('data-sc-panel') !== tab;
       }
-      if (tab === 'a4') renderRequests();
+      if (tab === 'a4') { renderRequests(); renderSaved(); }
+      if (tab === 'manage') renderManage();
     }
 
     /* ---------------- 신청 · 수정 · 완료 · 삭제 ---------------- */
@@ -1457,6 +2654,131 @@
       });
     }
 
+    /* ---------------- root-v12 · 관리 탭 입력 처리 ---------------- */
+    function manageGuard() {
+      if (!canManageCatalog()) {
+        util.toast('관리자만 설정을 변경할 수 있습니다. (읽기 전용)', 'error');
+        return false;
+      }
+      return true;
+    }
+
+    function updateManageHex(key, value) {
+      if (!manageRoot || !manageRoot.querySelector) return;
+      var el = manageRoot.querySelector('[data-mg-hex="' + key + '"]');
+      if (el) el.textContent = value;
+    }
+
+    function ensureManageProfile() {
+      var st = state.settings;
+      st.data.styleProfiles = st.data.styleProfiles || {};
+      st.data.styleProfiles[st.mode] = getStyleProfile(st.data, st.mode);
+      return st.data.styleProfiles[st.mode];
+    }
+
+    function applyManageFont(t) {
+      if (!manageGuard()) return;
+      var key = t.getAttribute ? t.getAttribute('data-mg-font') : '';
+      var field = null;
+      MANAGE_FIELDS.forEach(function (f) { if (f.sizeKey === key) field = f; });
+      if (!field) return;
+      var v = clampManageNum(t.value, field.min, field.max);
+      if (v === null) return;
+      var profile = ensureManageProfile();
+      profile.fonts[key] = v;
+      markSettingsDirty();
+      renderManagePreview();
+      renderManageSavebar();
+    }
+
+    function applyManageLineHeight(t) {
+      if (!manageGuard()) return;
+      var key = t.getAttribute ? t.getAttribute('data-mg-lh') : '';
+      if (!MANAGE_FIELD_BY_KEY[key]) return;
+      var v = clampManageNum(t.value, 0.8, 2.5);
+      if (v === null) return;
+      var profile = ensureManageProfile();
+      profile.lineHeights[key] = v;
+      markSettingsDirty();
+      renderManagePreview();
+      renderManageSavebar();
+    }
+
+    function applyManageColor(t) {
+      if (!manageGuard()) return;
+      var key = t.getAttribute ? t.getAttribute('data-mg-color') : '';
+      if (!key) return;
+      var val = String(t.value || '').trim();
+      if (!/^#[0-9a-fA-F]{6}$/.test(val)) return;
+      var profile = ensureManageProfile();
+      profile.colors[key] = val.toLowerCase();
+      updateManageHex(key, val.toLowerCase());
+      markSettingsDirty();
+      renderManagePreview();
+      renderManageSavebar();
+    }
+
+    function applyManageAlign(t) {
+      if (!manageGuard()) return;
+      var key = t.getAttribute ? t.getAttribute('data-mg-align') : '';
+      if (!MANAGE_FIELD_BY_KEY[key]) return;
+      var val = String(t.value || 'center');
+      if (['left', 'center', 'right'].indexOf(val) < 0) return;
+      var profile = ensureManageProfile();
+      profile.alignments[key] = val;
+      markSettingsDirty();
+      renderManagePreview();
+      renderManageSavebar();
+    }
+
+    function applyManagePos(t) {
+      if (!manageGuard()) return;
+      var isX = t.matches('[data-mg-pos-x]');
+      var key = t.getAttribute ? t.getAttribute(isX ? 'data-mg-pos-x' : 'data-mg-pos-y') : '';
+      if (!MANAGE_FIELD_BY_KEY[key]) return;
+      var v = clampManageNum(t.value, 0, 100);
+      if (v === null) return;
+      var typeId = manageCurrentType().id;
+      var cur = getPos(state.settings.data, typeId, key);
+      state.settings.data.positions[typeId] = state.settings.data.positions[typeId] || {};
+      state.settings.data.positions[typeId][key] = isX ? { x: v, y: Number(cur.y) } : { x: Number(cur.x), y: v };
+      markSettingsDirty();
+      renderManagePreview();
+      renderManageSavebar();
+    }
+
+    function applyManageSize(t) {
+      if (!manageGuard()) return;
+      var dim = t.getAttribute ? t.getAttribute('data-mg-size') : '';
+      if (dim !== 'width' && dim !== 'height') return;
+      var v = clampManageNum(t.value, 20, 220);
+      if (v === null) return;
+      var typeId = manageCurrentType().id;
+      var box = getCardSize(state.settings.data, typeId, manageCurrentType().size);
+      state.settings.data.sizes[typeId] = { width: dim === 'width' ? v : box.width, height: dim === 'height' ? v : box.height };
+      markSettingsDirty();
+      renderManagePreview();
+      renderManageSavebar();
+    }
+
+    function handleSavedImportFile(t) {
+      var files = t.files;
+      var file = files && files[0];
+      if (!file) return;
+      try {
+        if (typeof FileReader === 'undefined') {
+          util.toast('이 환경에서는 파일 가져오기를 지원하지 않습니다.', 'error');
+          return;
+        }
+        var reader = new FileReader();
+        reader.onload = function () { importSavedJsonText(String(reader.result || '')); };
+        reader.onerror = function () { util.toast('파일을 읽지 못했습니다.', 'error'); };
+        reader.readAsText(file);
+      } catch (e) {
+        util.toast('파일을 읽지 못했습니다.', 'error');
+      }
+    }
+
     /* ---------------- 이벤트 ---------------- */
     function handleClick(e) {
       var tabBtn = e.target.closest ? e.target.closest('[data-sc-tab]') : null;
@@ -1534,6 +2856,91 @@
       if (action === 'req-edit') { startEditRequest(reqId); return; }
       if (action === 'req-toggle') { toggleRequestStatus(reqId); return; }
       if (action === 'req-delete') { removeRequest(reqId); return; }
+
+      /* root-v12 · 임시 저장함 (탭 2) */
+      if (action === 'saved-toggle') { var svCount = mergedSavedBundles().length; var svOpen = (state.saved.open === null || state.saved.open === undefined) ? svCount > 0 : !!state.saved.open; state.saved.open = !svOpen; renderSaved(); return; }
+      if (action === 'saved-save-current') { saveCurrentSelectionAsBundle(); return; }
+      if (action === 'saved-save-queue') { saveQueueAsBundle(); return; }
+      if (action === 'saved-add-all') { addSavedBundleToQueue(actionBtn.getAttribute('data-saved-id'), false); return; }
+      if (action === 'saved-add-one') { addSavedBundleToQueue(actionBtn.getAttribute('data-saved-id'), true); return; }
+      if (action === 'saved-delete') { removeSavedBundle(actionBtn.getAttribute('data-saved-id')); return; }
+      if (action === 'saved-export') { exportSavedJson(); return; }
+
+      /* root-v12 · 관리 탭(디자인 설정) */
+      if (action === 'mg-mode') {
+        var mm = actionBtn.getAttribute('data-mode');
+        if (mm === 'basic' || mm === 'season') {
+          state.settings.mode = mm;
+          state.settings.type = mm === 'season' ? 'season' : 'standard';
+          state.settings.presetStatus = '';
+          renderManage();
+        }
+        return;
+      }
+      if (action === 'mg-type') {
+        var mt = actionBtn.getAttribute('data-type');
+        if (CARD_TYPE_BY_ID[mt]) { state.settings.type = mt; renderManage(); }
+        return;
+      }
+      if (action === 'mg-nudge') {
+        if (!manageGuard()) return;
+        var nField = actionBtn.getAttribute('data-field');
+        var ndx = Number(actionBtn.getAttribute('data-dx')) || 0;
+        var ndy = Number(actionBtn.getAttribute('data-dy')) || 0;
+        if (!MANAGE_FIELD_BY_KEY[nField]) return;
+        var typeId = manageCurrentType().id;
+        var cur = getPos(state.settings.data, typeId, nField);
+        var nx = Math.max(0, Math.min(100, Math.round((Number(cur.x) + ndx) * 10) / 10));
+        var ny = Math.max(0, Math.min(100, Math.round((Number(cur.y) + ndy) * 10) / 10));
+        state.settings.data.positions[typeId] = state.settings.data.positions[typeId] || {};
+        state.settings.data.positions[typeId][nField] = { x: nx, y: ny };
+        markSettingsDirty();
+        renderManage();
+        return;
+      }
+      if (action === 'mg-pos-reset') {
+        if (!manageGuard()) return;
+        var rField = actionBtn.getAttribute('data-field');
+        if (!MANAGE_FIELD_BY_KEY[rField]) return;
+        var rType = manageCurrentType().id;
+        state.settings.data.positions[rType] = state.settings.data.positions[rType] || {};
+        state.settings.data.positions[rType][rField] = cloneJson(DEFAULT_POSITIONS[rType][rField]);
+        markSettingsDirty();
+        renderManage();
+        return;
+      }
+      if (action === 'mg-preset-save') {
+        if (!manageGuard()) return;
+        var slotSave = actionBtn.getAttribute('data-slot');
+        if (slotSave !== 'list1' && slotSave !== 'list2') return;
+        var stt = state.settings;
+        stt.data.stylePresets = stt.data.stylePresets || { basic: {}, season: {} };
+        stt.data.stylePresets[stt.mode] = stt.data.stylePresets[stt.mode] || {};
+        stt.data.stylePresets[stt.mode][slotSave] = cloneJson(getStyleProfile(stt.data, stt.mode));
+        stt.dirty = true;
+        stt.presetStatus = (stt.mode === 'season' ? '시즌' : '기본') + ' 쇼카드 · ' + (slotSave === 'list1' ? '리스트 1' : '리스트 2') + '에 현재값을 저장했습니다. [저장]을 누르면 모든 기기에 반영됩니다.';
+        renderManage();
+        return;
+      }
+      if (action === 'mg-preset-load') {
+        if (!manageGuard()) return;
+        var slotLoad = actionBtn.getAttribute('data-slot');
+        var stl = state.settings;
+        var preset = stl.data.stylePresets && stl.data.stylePresets[stl.mode] && stl.data.stylePresets[stl.mode][slotLoad];
+        if (!preset) {
+          stl.presetStatus = (slotLoad === 'list1' ? '리스트 1' : '리스트 2') + '에 저장된 설정이 없습니다.';
+          renderManage();
+          return;
+        }
+        stl.data.styleProfiles = stl.data.styleProfiles || {};
+        stl.data.styleProfiles[stl.mode] = normalizeStyleProfile(cloneJson(preset), stl.data);
+        stl.dirty = true;
+        stl.presetStatus = (slotLoad === 'list1' ? '리스트 1' : '리스트 2') + ' 설정을 불러왔습니다. [저장]을 누르면 모든 기기에 반영됩니다.';
+        renderManage();
+        return;
+      }
+      if (action === 'mg-save') { saveSettings(); return; }
+      if (action === 'mg-reset-defaults') { resetManageDefaults(); return; }
 
       /* 탭 3 · 미리보기 · 원산지 (root-v7) */
       if (action === 'pick') {
@@ -1633,7 +3040,18 @@
           state.req.qty = Math.round(v);
           renderReqPreview();
         }
+        return;
       }
+      /* root-v12 · 임시 저장함 이름 · 관리 탭 실시간 입력 */
+      if (t.matches('[data-sc-saved-name]')) {
+        state.saved.nameDraft = t.value || '';
+        return;
+      }
+      if (t.matches('[data-mg-font]')) { applyManageFont(t); return; }
+      if (t.matches('[data-mg-lh]')) { applyManageLineHeight(t); return; }
+      if (t.matches('[data-mg-color]')) { applyManageColor(t); return; }
+      if (t.matches('[data-mg-pos-x]') || t.matches('[data-mg-pos-y]')) { applyManagePos(t); return; }
+      if (t.matches('[data-mg-size]')) { applyManageSize(t); return; }
     }
 
     function handleChange(e) {
@@ -1658,14 +3076,39 @@
       if (t.matches('[data-sc-a4-store]')) {
         state.a4.storeId = t.value || '';
         renderRequests();
+        return;
       }
+      /* root-v12 · 관리 탭 select/색상/숫자 확정 · 임시 저장함 JSON 가져오기 */
+      if (t.matches('[data-mg-align]')) { applyManageAlign(t); return; }
+      if (t.matches('[data-mg-font]')) { applyManageFont(t); return; }
+      if (t.matches('[data-mg-lh]')) { applyManageLineHeight(t); return; }
+      if (t.matches('[data-mg-color]')) { applyManageColor(t); return; }
+      if (t.matches('[data-mg-pos-x]') || t.matches('[data-mg-pos-y]')) { applyManagePos(t); renderManage(); return; }
+      if (t.matches('[data-mg-size]')) { applyManageSize(t); renderManage(); return; }
+      if (t.matches('[data-sc-saved-import]')) { handleSavedImportFile(t); return; }
     }
 
     function onStorage(e) {
-      if (e && e.key && e.key !== (productsLayer && productsLayer.ORIGIN_SELECTION_KEY) && e.key !== REQUESTS_KEY) return;
-      if (e && e.key === REQUESTS_KEY) {
+      var key = e && e.key;
+      if (key && key !== (productsLayer && productsLayer.ORIGIN_SELECTION_KEY) && key !== REQUESTS_KEY && key !== SETTINGS_KEY && key !== SAVED_KEY) return;
+      if (key === REQUESTS_KEY) {
         state.requests.local = readLocalRequestsMap();
         renderRequests();
+        return;
+      }
+      if (key === SAVED_KEY) {
+        state.saved.local = readLocalSavedMap();
+        renderSaved();
+        return;
+      }
+      if (key === SETTINGS_KEY) {
+        var localS = readLocalSettings();
+        if (localS && !state.settings.dirty) {
+          state.settings.base = localS;
+          state.settings.data = cloneJson(localS);
+          state.settings.loaded = true;
+        }
+        renderAll();
         return;
       }
       if (state.loading || state.error) return;
@@ -1686,12 +3129,16 @@
         if (previewHost) previewHost.innerHTML = previewHtml({ loading: state.loading, error: state.error, preview: null });
         renderRequestPanel();
         renderRequests();
+        renderSaved();
+        renderManage();
         return;
       }
       renderResults();
       renderPreview();
       renderRequestPanel();
       renderRequests();
+      renderSaved();
+      renderManage();
     }
 
     /* ---------------- 실시간 구독 ---------------- */
@@ -1729,6 +3176,45 @@
       }
     }
 
+    /* root-v12 · 관리 설정 실시간 읽기 — shared/catalog 공개 읽기(비로그인 가능) · 자동 write 0건 */
+    var offSettings = null;
+    var offSaved = null;
+    if (firebaseAvailable()) {
+      try {
+        offSettings = store.onValue(SETTINGS_PATH, function (raw) {
+          syncSettingsFromRemote(raw);
+          renderAll();
+        }, function (err) {
+          state.settings.live = false;
+          state.settings.loaded = true;
+          state.settings.error = err && err.message ? err.message : '권한 없음';
+          renderAll();
+        });
+      } catch (e) {
+        state.settings.loaded = true;
+        state.settings.error = e && e.message ? e.message : '연결 오류';
+      }
+      try {
+        offSaved = store.onValue(SAVED_PATH, function (raw) {
+          state.saved.remote = normalizeSavedMap(raw);
+          state.saved.live = true;
+          state.saved.ready = true;
+          state.saved.error = '';
+          renderSaved();
+        }, function (err) {
+          state.saved.live = false;
+          state.saved.ready = true;
+          state.saved.error = err && err.message ? err.message : '권한 없음';
+          renderSaved();
+        });
+      } catch (e) {
+        state.saved.live = false;
+        state.saved.ready = true;
+        state.saved.error = e && e.message ? e.message : '연결 오류';
+        renderSaved();
+      }
+    }
+
     var offOriginSync = (productsLayer && productsLayer.subscribeOriginSelection)
       ? productsLayer.subscribeOriginSelection(function () { if (!state.loading && !state.error) renderAll(); })
       : null;
@@ -1746,14 +3232,18 @@
     window.addEventListener('afterprint', afterPrint);
     renderRequestPanel();
     renderRequests();
+    renderSaved();
     renderAll();
 
     return function cleanup() {
       if (offCatalog) { try { offCatalog(); } catch (e) { /* ignore */ } }
       if (offRequests) { try { offRequests(); } catch (e) { /* ignore */ } }
+      if (offSettings) { try { offSettings(); } catch (e) { /* ignore */ } }
+      if (offSaved) { try { offSaved(); } catch (e) { /* ignore */ } }
       if (offOriginSync) { try { offOriginSync(); } catch (e) { /* ignore */ } }
       if (offIngredients) { try { offIngredients(); } catch (e) { /* ignore */ } }
       if (offAuth) { try { offAuth(); } catch (e) { /* ignore */ } }
+      activeSettingsProvider = null;
       container.removeEventListener('click', handleClick);
       container.removeEventListener('input', handleInput);
       container.removeEventListener('change', handleChange);
@@ -1808,7 +3298,48 @@
       normalizeRequest: normalizeRequest,
       normalizeRequestsMap: normalizeRequestsMap,
       readLocalRequestsMap: readLocalRequestsMap,
-      writeLocalRequestsMap: writeLocalRequestsMap
+      writeLocalRequestsMap: writeLocalRequestsMap,
+      /* root-v12 · 관리(디자인 설정) · 임시 저장함 */
+      SETTINGS_KEY: SETTINGS_KEY,
+      SAVED_KEY: SAVED_KEY,
+      SETTINGS_PATH: SETTINGS_PATH,
+      SAVED_PATH: SAVED_PATH,
+      CATALOG_PATH: CATALOG_PATH,
+      DESIGN_BASE_URL: DESIGN_BASE_URL,
+      CARD_TYPE_LIST: CARD_TYPE_LIST,
+      CARD_TYPE_KEYS: CARD_TYPE_KEYS,
+      MANAGE_FIELDS: MANAGE_FIELDS,
+      MANAGE_MODES: MANAGE_MODES,
+      PRESET_SLOTS: PRESET_SLOTS,
+      DEFAULT_SETTINGS: DEFAULT_SETTINGS,
+      DEFAULT_SIZES: DEFAULT_SIZES,
+      DEFAULT_POSITIONS: DEFAULT_POSITIONS,
+      DEFAULT_STYLE_PROFILES: DEFAULT_STYLE_PROFILES,
+      DEFAULT_STYLE_PRESETS: DEFAULT_STYLE_PRESETS,
+      mergeSettings: mergeSettings,
+      normalizeStyleProfile: normalizeStyleProfile,
+      getStyleProfile: getStyleProfile,
+      getStyleMode: getStyleMode,
+      getPos: getPos,
+      getCardSize: getCardSize,
+      cardTypeFor: cardTypeFor,
+      designImageFor: designImageFor,
+      resolveFontFamily: resolveFontFamily,
+      absPosCss: absPosCss,
+      fieldStyle: fieldStyle,
+      priceBlockHtml: priceBlockHtml,
+      readLocalSettings: readLocalSettings,
+      writeLocalSettings: writeLocalSettings,
+      normalizeSavedCardEntry: normalizeSavedCardEntry,
+      savedCardFromRecord: savedCardFromRecord,
+      normalizeSavedBundle: normalizeSavedBundle,
+      normalizeSavedMap: normalizeSavedMap,
+      readLocalSavedMap: readLocalSavedMap,
+      writeLocalSavedMap: writeLocalSavedMap,
+      bundleTotalQty: bundleTotalQty,
+      makeBundle: makeBundle,
+      convertOldSavedCardToBundle: convertOldSavedCardToBundle,
+      parseSavedImport: parseSavedImport
     }
   };
 })();
