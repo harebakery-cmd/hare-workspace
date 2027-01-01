@@ -330,7 +330,12 @@
     if (menuEl) {
       menuEl.addEventListener('click', function (e) {
         var link = e.target.closest ? e.target.closest('a') : null;
-        if (link) closeSidebar();
+        if (link) {
+          closeSidebar();
+          /* root-v15: 스케줄 메뉴를 다시 누르면(주소가 이미 #/schedule 이어도) 오늘 기준 이번 달로 다시 엽니다 */
+          var linkHref = link.getAttribute ? link.getAttribute('href') : '';
+          if (linkHref === '#/schedule' && currentRoute === 'schedule' && location.hash === '#/schedule') renderRoute();
+        }
       });
     }
 
