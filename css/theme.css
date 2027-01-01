@@ -1524,6 +1524,115 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .path-list code { padding: 2px 6px; border-radius: 6px; background: var(--surface-3); font-size: 11px; overflow-wrap: anywhere; }
 .path-list span { color: var(--muted); }
 
+/* 게시판별 열람 권한 표 (게시판 설정 탭) */
+.board-perm-card .card-head { margin-bottom: 12px; }
+.board-perm-list { display: flex; flex-direction: column; gap: 14px; }
+.board-perm-group-title { margin: 0 0 6px; color: var(--accent-strong); font-size: 12px; letter-spacing: .04em; }
+.board-perm-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+.board-perm-row + .board-perm-row { margin-top: 6px; }
+.board-perm-name { display: flex; align-items: center; gap: 4px; flex: 1 1 auto; min-width: 0; font-size: 13.5px; font-weight: 600; }
+.board-perm-name .menu-no { width: 22px; padding-top: 0; text-align: right; padding-right: 4px; }
+.board-perm-label { min-width: 0; overflow-wrap: anywhere; }
+.board-perm-tag { flex: none; margin-left: 4px; padding: 2px 7px; border-radius: 999px; background: var(--accent-soft); color: var(--accent-strong); font-size: 10.5px; font-weight: 700; white-space: nowrap; }
+.board-perm-select {
+  flex: none;
+  width: 156px;
+  max-width: 56%;
+  min-height: 36px;
+  padding: 6px 9px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.board-perm-select:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.board-perm-fixed {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: var(--surface-3);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.board-perm-legend { margin-top: 12px; }
+.board-perm-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.board-perm-foot .hint { margin: 0; flex: 1 1 200px; }
+.board-perm-note { margin-top: 10px; }
+
+/* 하단 접이식 데이터 경로 */
+.admin-paths.card { padding: 0; }
+.admin-paths-summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 15px 20px;
+  list-style: none;
+  cursor: pointer;
+  font-size: 14.5px;
+  font-weight: 700;
+  letter-spacing: -.01em;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.admin-paths-summary::-webkit-details-marker { display: none; }
+.admin-paths-summary::before {
+  content: '';
+  flex: none;
+  width: 6px;
+  height: 6px;
+  margin: 0 2px 0 1px;
+  border-right: 1.5px solid var(--muted);
+  border-bottom: 1.5px solid var(--muted);
+  transform: rotate(-45deg);
+  transition: transform .15s ease;
+}
+.admin-paths[open] > .admin-paths-summary::before { transform: rotate(45deg); }
+.admin-paths-summary .count { margin-left: auto; }
+.admin-paths-summary:hover { color: var(--accent-strong); }
+.admin-paths-summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.admin-paths > .path-list { padding: 0 20px 18px; }
+
+/* 게시판 열람 권한 차단 안내 카드 (주소 직접 진입 포함) */
+.board-blocked {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 38px 20px;
+  text-align: center;
+}
+.board-blocked-icon { font-size: 30px; line-height: 1; }
+.board-blocked h3 { margin: 4px 0 0; font-size: 17px; }
+.board-blocked-msg { margin: 0; color: var(--ink-soft); font-size: 15px; font-weight: 600; line-height: 1.55; word-break: keep-all; }
+.board-blocked .hint { margin: 0; }
+.board-blocked-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 10px; }
+
 /* ---------- 준비 화면 ---------- */
 .placeholder-card { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
 .placeholder-card h3 { font-size: 18px; }
@@ -4974,4 +5083,21 @@ html[data-theme="dark"] .contacts-group-title.tone-green, html[data-theme="dark"
   .order-page .order-table.is-all tr.cat-row th { z-index: 2; }
   .order-page .order-table.is-all .order-cat-toggle { padding: 8px 8px; gap: 6px; font-size: 12px; }
   .order-page .order-table.is-all .order-cat-count { padding: 1px 6px; font-size: 10px; }
+}
+
+/* ---------- 게시판 관리 (root-v10): 게시판별 열람 권한 · 차단 안내 모바일 ---------- */
+@media (max-width: 600px) {
+  .board-perm-card .card-head { flex-wrap: wrap; gap: 8px; }
+  .board-perm-row { flex-direction: column; align-items: stretch; gap: 8px; padding: 10px 11px; }
+  .board-perm-name { width: 100%; font-size: 13.5px; }
+  .board-perm-select { width: 100%; max-width: none; min-height: 40px; font-size: 14px; }
+  .board-perm-fixed { justify-content: center; white-space: normal; }
+  .board-perm-foot { flex-direction: column; align-items: stretch; }
+  .board-perm-foot .btn { width: 100%; }
+  .admin-paths-summary { padding: 14px 16px; font-size: 14px; }
+  .admin-paths > .path-list { padding: 0 16px 16px; }
+  .board-blocked { padding: 30px 16px; }
+  .board-blocked-actions { width: 100%; }
+  .board-blocked-actions .btn { flex: 1 1 130px; }
+  .board-role-change select { font-size: 14px; min-height: 38px; }
 }

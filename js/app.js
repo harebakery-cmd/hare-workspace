@@ -26,6 +26,7 @@
   var currentRoute = null;
   var currentCleanup = null;
   var lastAccountKey = null;
+  var currentBlocked = false;
 
   var ROLE_LABELS = { staff: '직원', manager: '매니저', admin: '관리자', super: '최고관리자' };
 
@@ -139,7 +140,7 @@
       }
 
       var items = (group.items || []).filter(function (item) {
-        return !item.hiddenInSidebar;
+        return !item.hiddenInSidebar && auth.canViewBoard(item.id, account);
       }).map(function (item) {
         return '' +
           '<a class="menu-item" href="#/' + esc(item.id) + '" data-route="' + esc(item.id) + '"' + (item.adminOnly ? ' data-admin-only="true"' : '') + '>' +
@@ -147,6 +148,7 @@
             '<span class="menu-text">' + esc(item.label) + '</span>' +
           '</a>';
       }).join('');
+      if (!items) return;   /* 열람할 수 있는 메뉴가 없는 그룹은 숨김 */
 
       html += '' +
         '<div class="menu-group">' +
@@ -197,6 +199,37 @@
     } else {
       authArea.innerHTML = '<button type="button" class="btn btn-sm btn-primary" id="login-btn">로그인</button>';
     }
+  }
+
+  /* ---------------- 게시판 열람 권한 차단 안내 ---------------- */
+  function blockedBoardHtml(item, account) {
+    var perm = auth.boardPermission(item.id);
+    var word = auth.boardRoleWord(perm);
+    var message = perm === 'admin'
+      ? '이 게시판은 [' + word + ']만 열람할 수 있습니다.'
+      : '이 게시판은 [' + word + '] 이상 열람할 수 있습니다.';
+    var who = account
+      ? ((ROLE_LABELS[account.role] || '승인된 계정') + ' · ' + (account.displayName || account.name || account.id || ''))
+      : '로그인 안 됨';
+    var actions = '';
+    if (!account) {
+      actions += '<button type="button" class="btn btn-primary" data-app-action="login">로그인</button>';
+    }
+    if (auth.canViewBoard(cfg.defaultRoute, account)) {
+      actions += '<a class="btn" href="#/' + esc(cfg.defaultRoute) + '" data-app-action="home">홈으로</a>';
+    } else {
+      var first = auth.firstViewableRoute(account);
+      if (first) actions += '<a class="btn" href="#/' + esc(first.id) + '" data-app-action="home">열람 가능한 게시판으로</a>';
+    }
+    return '' +
+      '<div class="page-head"><div><span class="eyebrow">HARE,HARE · WORKSPACE</span><h2>' + esc(item.label) + '</h2></div></div>' +
+      '<div class="card board-blocked" role="alert" data-board-blocked="true" data-board-perm="' + esc(perm) + '">' +
+        '<span class="board-blocked-icon" aria-hidden="true">🔒</span>' +
+        '<h3>열람 권한이 없습니다</h3>' +
+        '<p class="board-blocked-msg">' + esc(message) + '</p>' +
+        '<p class="hint">현재 권한: ' + esc(who) + (account ? '' : ' · 로그인 후 이용할 수 있습니다.') + '</p>' +
+        (actions ? '<div class="board-blocked-actions">' + actions + '</div>' : '') +
+      '</div>';
   }
 
   /* ---------------- 라우터 ---------------- */
@@ -251,16 +284,16 @@
 
     var account = auth.getAccount();
 
-    if (item.adminOnly && !auth.isAdmin(account)) {
-      if (viewEl) {
-        viewEl.innerHTML =
-          '<div class="page-head"><div><span class="eyebrow">HARE,HARE · WORKSPACE</span><h2>' + esc(item.label) + '</h2></div></div>' +
-          '<div class="card empty is-error" role="alert">이 화면은 승인된 관리자만 사용할 수 있습니다.</div>';
-      }
+    /* 게시판별 열람 권한 — 권한이 없으면 화면 대신 차단 안내 (주소로 직접 들어와도 막힘) */
+    if (!auth.canViewBoard(route, account)) {
+      currentBlocked = true;
+      if (viewEl) viewEl.innerHTML = blockedBoardHtml(item, account);
       markActive(route);
       closeSidebar();
+      if (mainEl) mainEl.scrollTop = 0;
       return;
     }
+    currentBlocked = false;
 
     var view = item.view;
     if (view === 'dashboard' && WS.views.dashboard) currentCleanup = WS.views.dashboard.mount(viewEl, item, params);
@@ -326,6 +359,18 @@
       });
     }
 
+    /* 차단 안내 카드의 로그인 버튼 */
+    if (viewEl) {
+      viewEl.addEventListener('click', function (e) {
+        var actBtn = e.target.closest ? e.target.closest('[data-app-action]') : null;
+        if (!actBtn) return;
+        if (actBtn.getAttribute('data-app-action') === 'login') {
+          if (e.preventDefault) e.preventDefault();
+          auth.openDialog('login');
+        }
+      });
+    }
+
     /* 좌상단 브랜드 로고(하레하레 워크스페이스) → 대시보드 홈 (#/dashboard) */
     var homeBtn = document.getElementById('home-btn');
     if (homeBtn) {
@@ -361,6 +406,15 @@
     });
 
     renderRoute();
+
+    /* 게시판 권한 실시간 반영 — 사이드바를 다시 그리고, 현재 화면의 열람 가능 여부가 바뀌면 라우트를 다시 그립니다 */
+    if (typeof auth.subscribeBoardPermissions === 'function') {
+      auth.subscribeBoardPermissions(function () {
+        var boardAccount = auth.getAccount();
+        renderSidebar(boardAccount);
+        if (currentRoute && currentBlocked !== !auth.canViewBoard(currentRoute, boardAccount)) renderRoute();
+      });
+    }
 
     /* PWA 서비스 워커 (기존 sw.js 그대로 유지) */
     if ('serviceWorker' in navigator) {

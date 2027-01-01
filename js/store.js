@@ -159,6 +159,22 @@
     return requireDb().ref(P.identityProfiles + '/' + uid + '/active').set(active === true);
   }
 
+  function setProfileRole(uid, role) {
+    return requireDb().ref(P.identityProfiles + '/' + uid + '/role').set(String(role || ''));
+  }
+
+  /* ---------- 게시판별 열람 권한 (shared/catalog/boardPermissions) ---------- */
+  /* 공개 읽기 · 관리자 쓰기 규칙 아래 자식 노드 — 읽기는 비로그인도 가능, 쓰기는 관리자만 */
+  function subscribeBoardPermissions(cb, errCb) {
+    return onValue(P.catalogBoardPermissions, function (raw) { cb(raw || null); }, errCb);
+  }
+
+  function getBoardPermissions() { return get(P.catalogBoardPermissions); }
+
+  function setBoardPermissions(map) {
+    return requireDb().ref(P.catalogBoardPermissions).set(map);
+  }
+
   /* 신청 문서 삭제 (현재 규칙상 status를 바꿀 수 없어 승인·거절 시 문서를 정리합니다) */
   function removeRequest(uid) {
     return requireDb().ref(P.identityRequests + '/' + uid).remove();
@@ -308,7 +324,12 @@
     subscribeProfiles: subscribeProfiles,
     setProfile: setProfile,
     setProfileActive: setProfileActive,
+    setProfileRole: setProfileRole,
     removeRequest: removeRequest,
+    /* 게시판별 열람 권한 */
+    subscribeBoardPermissions: subscribeBoardPermissions,
+    getBoardPermissions: getBoardPermissions,
+    setBoardPermissions: setBoardPermissions,
     /* 4-테이블 마스터 */
     master: {
       tables: MASTER_TABLES.slice(),
