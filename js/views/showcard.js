@@ -5140,13 +5140,15 @@
         renderRequests();
         return;
       }
-      /* root-v14 · 디자인 입력 select(규격·문구·라벨 크기·점포) · 인박스 상태 변경 */
+      /* root-v14 · 디자인 입력 select(규격·문구·라벨 크기·점포)만 change 로 처리 —
+         텍스트 입력은 input 에서 이미 반영되므로 blur change 로 폼을 다시 그리지 않습니다(포커스 유지). */
       if (t.matches('[data-df]')) {
+        var dfFieldChk = t.getAttribute ? (t.getAttribute('data-df') || '') : '';
+        if (['spec', 'message', 'labelSize', 'storeId'].indexOf(dfFieldChk) < 0) return;
         var dfScope = t.getAttribute ? (t.getAttribute('data-df-scope') || 'new') : 'new';
         var dfType = t.getAttribute ? (t.getAttribute('data-df-type') || state.req.type) : state.req.type;
         var dfId = t.getAttribute ? (t.getAttribute('data-df-id') || '') : '';
-        var dfField = t.getAttribute ? (t.getAttribute('data-df') || '') : '';
-        applyDesignField(dfScope, dfType, dfId, dfField, t.value);
+        applyDesignField(dfScope, dfType, dfId, dfFieldChk, t.value);
         if (dfScope === 'edit') {
           renderDesignRequests();
         } else {
