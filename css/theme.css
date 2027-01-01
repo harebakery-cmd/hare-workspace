@@ -4869,7 +4869,9 @@ html[data-theme="dark"] .contacts-group-title.tone-green, html[data-theme="dark"
 /* ============================================================
    쇼카드 및 POP 스튜디오 root-v8 — 3탭(점포 신청 · A4 출력함 · 미리보기·원산지)
    ============================================================ */
-.showcard-tabs { margin: 2px 0 14px; width: fit-content; max-width: 100%; }
+.showcard-tabs { margin: 2px 0 14px; width: fit-content; max-width: 100%; overflow-x: auto; overflow-y: hidden; flex-wrap: nowrap; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+.showcard-tabs::-webkit-scrollbar { display: none; }
+.showcard-tabs .auth-tab { flex: 0 0 auto; }
 .sc-tab-count { font-size: 11px; opacity: .72; font-variant-numeric: tabular-nums; }
 .sc-panel { display: block; }
 .sc-panel[hidden] { display: none !important; }
@@ -5329,3 +5331,112 @@ html[data-theme="dark"] .contacts-group-title.tone-green, html[data-theme="dark"
   #showcard-print-root .sc-design-img { display: block !important; }
   #showcard-print-root .sc-overlay { position: absolute !important; }
 }
+
+/* ============================================================
+   root-v14 · 6종 통합 디자인 신청서 + 디자인 요청함
+   ============================================================ */
+/* ---------- 신청 종류 6종 버튼 ---------- */
+.sc-type-step { border-bottom-style: solid; }
+.sc-type-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+.sc-type-btn { flex: 1 1 auto; min-width: 96px; min-height: 38px; padding: 8px 12px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--surface-2); color: var(--ink-soft); font: inherit; font-size: 13.5px; font-weight: 700; cursor: pointer; transition: background .12s, border-color .12s, color .12s; white-space: nowrap; }
+.sc-type-btn:hover { background: var(--surface-3); }
+.sc-type-btn.is-active { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); box-shadow: var(--shadow); }
+.sc-coating { display: inline-flex; align-items: center; gap: 6px; }
+.sc-seg-sm .sc-seg-btn { min-height: 30px; padding: 4px 10px; font-size: 12.5px; }
+.sc-req-type-body { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.sc-req-type-body[hidden] { display: none !important; }
+
+/* ---------- 디자인 종류별 입력 필드 ---------- */
+.sc-df-body { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.sc-df-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; }
+.sc-df-field { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.sc-df-span { grid-column: 1 / -1; }
+.sc-df-qty-field { max-width: 180px; }
+.sc-df-label { font-size: 12px; font-weight: 700; color: var(--ink-soft); }
+.sc-df-label em { font-style: normal; color: var(--danger); margin-left: 2px; }
+.sc-df-label small { font-weight: 500; color: var(--muted); margin-left: 3px; }
+.sc-df-input { width: 100%; min-height: 38px; padding: 8px 10px; border: 1px solid var(--line-strong); border-radius: 9px; background: var(--surface); color: var(--ink); font: inherit; font-size: 13.5px; line-height: 1.45; }
+textarea.sc-df-input { resize: vertical; min-height: 60px; }
+.sc-df-input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+.sc-df-qty { max-width: 120px; text-align: center; font-weight: 700; }
+.sc-df-notice { margin: 0; line-height: 1.5; padding: 8px 10px; border: 1px dashed var(--line-strong); border-radius: var(--radius-sm); background: var(--surface-2); }
+.sc-df-summary-card { display: flex; flex-direction: column; gap: 8px; }
+.sc-df-summary-title { display: flex; align-items: center; gap: 8px; font-size: 15px; }
+.sc-df-hint { margin: 0; line-height: 1.5; }
+
+/* ---------- 영수증 종류 배지 · 분류 요약 ---------- */
+.sc-receipt-kinds { font-size: 10.5px; color: var(--muted); font-weight: 600; letter-spacing: -.01em; }
+.sc-receipt-title-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; min-width: 0; }
+.sc-receipt-typebadge { display: inline-flex; align-items: center; justify-content: center; padding: 1px 6px; border-radius: 6px; border: 1px solid var(--line-strong); background: var(--surface-3); color: var(--ink-soft); font-size: 10.5px; font-weight: 800; line-height: 1.5; white-space: nowrap; }
+.sc-receipt-typebadge.sc-type-showcard { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-strong); }
+.sc-receipt-typebadge.sc-type-pop { background: var(--info-soft); border-color: var(--info); color: var(--info); }
+.sc-receipt-typebadge.sc-type-banner { background: var(--leave-soft); border-color: var(--leave); color: var(--leave); }
+.sc-receipt-typebadge.sc-type-topper { background: var(--warning-soft); border-color: var(--warning); color: var(--warning); }
+.sc-receipt-typebadge.sc-type-label { background: var(--ok-soft); border-color: var(--ok); color: var(--ok); }
+.sc-receipt-typebadge.sc-type-etc { background: var(--surface-3); border-color: var(--line-strong); color: var(--ink-soft); }
+.sc-receipt-line.is-etc { grid-template-columns: 22px minmax(0, 1fr) auto; }
+.sc-receipt-split { margin: 0; padding: 7px 10px; border: 1px solid var(--accent); border-radius: var(--radius-sm); background: var(--accent-soft); color: var(--ink); font-size: 12px; font-weight: 700; line-height: 1.45; }
+
+/* ---------- 디자인 요청함 탭 ---------- */
+.sc-dsr-toolbar { display: flex; flex-direction: column; gap: 12px; }
+.sc-dsr-top { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 10px 16px; }
+.sc-dsr-summary-wrap { min-width: 0; }
+.sc-dsr-summary-wrap h3 { margin: 2px 0 4px; font-size: 18px; font-weight: 800; letter-spacing: -.01em; }
+.sc-dsr-summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 10px; margin: 0; font-size: 13.5px; color: var(--ink-soft); }
+.sc-dsr-summary strong { color: var(--ink); }
+.sc-dsr-legacy { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; justify-content: flex-end; }
+.sc-dsr-legacy .hint { flex: 1 1 100%; margin: 0; text-align: right; line-height: 1.45; }
+.sc-dsr-legacy-count { display: inline-flex; align-items: center; justify-content: center; min-width: 26px; height: 18px; padding: 0 6px; margin-left: 2px; border-radius: 999px; background: var(--surface-3); color: var(--ink-soft); font-size: 11px; font-weight: 800; }
+.sc-dsr-legacy-done { background: var(--ok-soft); border: 1px solid var(--ok); color: var(--ok); font-weight: 800; font-size: 12px; padding: 5px 10px; border-radius: 9px; }
+.sc-dsr-filters { align-items: flex-start; }
+.sc-dsr-list { display: flex; flex-direction: column; gap: 16px; margin-top: 14px; }
+.sc-dsr-empty { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 20px 16px; border-style: dashed; }
+.sc-dsr-empty p { margin: 0; line-height: 1.6; }
+.sc-dsr-group { display: flex; flex-direction: column; gap: 8px; }
+.sc-dsr-group-head { display: flex; align-items: baseline; gap: 6px; }
+.sc-dsr-group-head h3 { margin: 0; font-size: 14.5px; font-weight: 800; color: var(--ink); }
+.sc-dsr-group-count { font-size: 12px; font-weight: 700; color: var(--muted); }
+.sc-dsr-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 10px; }
+.sc-dsr-card { display: flex; flex-direction: column; gap: 8px; padding: 14px 14px 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow); min-width: 0; }
+.sc-dsr-card.is-editing { border-color: var(--accent); }
+.sc-dsr-card-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; }
+.sc-dsr-store { font-weight: 800; }
+.sc-dsr-status { display: inline-flex; align-items: center; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--line-strong); font-size: 11.5px; font-weight: 800; white-space: nowrap; }
+.sc-dsr-status-before { background: var(--surface-3); border-color: var(--line-strong); color: var(--ink-soft); }
+.sc-dsr-status-progress { background: var(--info-soft); border-color: var(--info); color: var(--info); }
+.sc-dsr-status-done { background: var(--ok-soft); border-color: var(--ok); color: var(--ok); }
+.sc-dsr-title { margin: 0; font-size: 16px; font-weight: 800; letter-spacing: -.01em; color: var(--ink); display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
+.sc-dsr-kind { font-size: 10.5px; font-weight: 700; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 5px; }
+.sc-dsr-specs { display: flex; flex-wrap: wrap; gap: 5px 6px; }
+.sc-dsr-spec { display: inline-flex; align-items: baseline; gap: 4px; padding: 3px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-2); font-size: 12px; }
+.sc-dsr-spec em { font-style: normal; color: var(--muted); font-size: 11px; font-weight: 600; }
+.sc-dsr-spec strong { color: var(--ink); font-weight: 800; }
+.sc-dsr-text, .sc-dsr-etc-text { margin: 0; font-size: 12.5px; line-height: 1.55; color: var(--ink-soft); overflow-wrap: anywhere; }
+.sc-dsr-text em { font-style: normal; color: var(--muted); font-size: 11px; font-weight: 700; margin-right: 4px; }
+.sc-dsr-etc-text { padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface-2); color: var(--ink); font-size: 13px; font-weight: 600; white-space: pre-wrap; }
+.sc-dsr-meta { margin: 0; font-size: 11.5px; color: var(--muted); display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
+.sc-dsr-meta time { font-weight: 700; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+.sc-dsr-memo { margin: 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface-2); font-size: 12.5px; line-height: 1.5; color: var(--ink); overflow-wrap: anywhere; }
+.sc-dsr-memo em { font-style: normal; font-size: 11px; font-weight: 800; color: var(--accent-strong); margin-right: 4px; }
+.sc-dsr-memo.is-empty { color: var(--muted); }
+.sc-dsr-memo.is-empty em { color: var(--muted); }
+.sc-dsr-memo-edit { display: flex; flex-direction: column; gap: 6px; }
+.sc-dsr-memo-btns, .sc-dsr-edit-btns { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.sc-dsr-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; padding-top: 8px; border-top: 1px dashed var(--line-strong); }
+.sc-dsr-status-change { display: inline-flex; align-items: center; gap: 5px; margin-right: auto; }
+.sc-dsr-action-cap { font-size: 11px; font-weight: 700; color: var(--muted); white-space: nowrap; }
+.sc-dsr-status-select { min-height: 30px; padding: 3px 8px; font-size: 12.5px; }
+.sc-dsr-lock { margin: 0; padding-top: 8px; border-top: 1px dashed var(--line-strong); line-height: 1.45; }
+.sc-dsr-edit { display: flex; flex-direction: column; gap: 10px; }
+@media screen and (max-width: 700px) {
+  .sc-type-btn { flex: 1 1 calc(50% - 6px); min-width: 0; }
+  .sc-df-grid { grid-template-columns: 1fr; }
+  .sc-df-qty-field { max-width: none; }
+  .sc-dsr-top { flex-direction: column; }
+  .sc-dsr-legacy { justify-content: flex-start; }
+  .sc-dsr-legacy .hint { text-align: left; }
+  .sc-dsr-cards { grid-template-columns: 1fr; }
+  .sc-dsr-status-change { margin-right: 0; }
+  .sc-df-input, .sc-dsr-memo-input, .sc-dsr-status-select { font-size: 16px; }
+}
+

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'hare-ws-v2-root-v13';
+const CACHE_NAME = 'hare-ws-v2-root-v14';
 const STATIC_ASSETS = [
   './manifest.webmanifest',
   './icons/icon-192.png',
