@@ -211,3 +211,23 @@ Firebase 콘솔 → Realtime Database → 규칙에서 **전체를 교체하여 
 - **최소 patch · 자동 write 0건**: 화면을 열거나 값을 바꿔 미리보기만 할 때는 쓰지 않고, `관리` 탭 **[저장]** 을 눌렀을 때만 `store.update('hareharePortal/shared/catalog', { showcardSettings: ... })` 로 `showcardSettings` 키 1개만 patch 합니다. 임시 저장함 저장/삭제도 사용자가 버튼을 눌렀을 때만 `showcardSaved/{id}` 한 경로에 `set` 합니다.
 - 오프라인·테스트에서는 `localStorage('hare-ws-showcard-settings')` / `localStorage('hare-ws-showcard-saved')` 를 fallback 으로 씁니다. 예전 별도 DB(`hare-allergen1 … /showcard_settings.json`, `showcard_saved.json`)는 읽기 전용 참고만 했고 운영 DB로 자동 복사하지 않았습니다.
 - 배경 디자인 이미지(`https://harebakery-cmd.github.io/hare-allergen/images/showcard/{type}.png`)와 `Freesentation` 웹폰트(jsDelivr)는 같은 GitHub Pages·공개 CDN 정적 자산이라 Firebase 규칙과 무관합니다. 서버 측 강제가 필요하면 `catalog` 규칙에 관리자 조건을 추가하면 됩니다(이번 작업에서는 규칙 변경 없음).
+
+## 변경 없음 확인 — 2027-01-01 6종 통합 디자인 신청 + 디자인 요청함 (root-v14)
+
+`쇼카드 및 POP 스튜디오` 의 **6종 통합 영수증 신청서**(쇼카드 · 피오피 · 배너(실사 출력) · 케익 토퍼 · 라벨출력 · 기타)와 새 탭 **`디자인 요청함`** 은 **위 규칙을 한 글자도 바꾸지 않고** 동작합니다.
+
+- **저장 경로**: 이미 게시된 `shared/catalog` 규칙(읽기 공개 · 최고관리자 또는 `active === true && role === 'admin'` 쓰기) 아래 자식 노드 **`hareharePortal/shared/catalog/designRequests/{id}`** 를 씁니다(새 규칙 재게시 불필요).
+  - 레코드 구조: `{ id, type, storeId, qty, fields, status, adminMemo, createdAt, createdBy, updatedAt }`
+    - `type`: `pop`(피오피) · `banner`(배너 실사 출력) · `topper`(케익 토퍼) · `label`(라벨출력) · `etc`(기타)
+    - `storeId`: 점포 id 또는 `''`(전 지점)
+    - `status`: `before`(시작 전) · `progress`(진행 중) · `done`(완료)
+    - `fields`: 종류별 입력값 — 피오피 `{ size(A3/A4/A5/A6), orientation(가로/세로), content, coating(true/false), note }` · 배너 `{ spec(banner-1075/banner-980/banner-3000/banner-3800/banner-etc), specOther, note }` · 케익 토퍼 `{ message }` · 라벨출력 `{ labelSize(v3560/v3510/v3320/v3420), itemName, note }` · 기타 `{ note }`
+  - 쇼카드는 기존처럼 `hareharePortal/shared/catalog/showcardRequests/{id}` (A4 출력함)로 저장되며, 쇼카드 레코드에 `coating`(코팅 O/X, 기본 O) · `note`(요청 사항, 선택) 필드가 추가되었습니다(기존 레코드 호환).
+- **권한**: 디자인 요청함의 읽기는 공개(`shared/catalog` `.read: true`)라 비로그인/직원도 실시간으로 볼 수 있습니다. 새 디자인 신청·상태 변경·관리자 의견·수정·삭제는 관리자/최고관리자(`canManageCatalog`: `isRoot === true` 또는 `active === true && role === 'admin'`)만 운영 DB에 쓸 수 있고, 비로그인/직원은 `localStorage('hare-ws-design-requests')` 에 이 기기 저장(로컬 체험)합니다. 관리자가 저장한 실시간 레코드는 비관리자 화면에서 읽기 전용으로 표시됩니다.
+- **최소 patch · 자동 write 0건**:
+  - 화면을 열거나 필터·정렬·미리보기만 바꿀 때는 DB에 쓰지 않습니다.
+  - `[신청하기]` 1회 클릭(관리자 실시간 모드) 시 쇼카드는 `store.update(showcardRequests, patch)` 1회, 나머지 디자인은 `store.update(designRequests, patch)` 1회로 경로별 batch patch 합니다(기존 다른 신청 보존, set write 0).
+  - 상태 변경·의견 수정·수정·삭제는 `designRequests/{id}` 한 경로에만 `set` 합니다.
+  - **`기존 신청 3건 불러오기`** 버튼은 클릭 시에만 누락된 기존 신청(`legacy-20261228-gyh-label`, `legacy-20261211-all-etc`, `legacy-20261205-dg-etc`)을 `store.update(designRequests, patch)` 1회 batch 로 가져옵니다(이미 같은 id가 있으면 자동 제외, 3건이 모두 들어오면 버튼 대신 완료 표시). 비로그인/로컬에서는 `localStorage` 에 반영합니다.
+- 오프라인·테스트 fallback: `localStorage('hare-ws-design-requests')`, 영수증 초안 `localStorage('hare-ws-showcard-draft-receipt')`, 쇼카드 신청 `localStorage('hare-ws-showcard-requests')`.
+- 예전 별도 사이트(`https://harehare-design-requests.avionenpapier1.chatgpt.site/`)의 기존 신청 3건은 `downloads/legacy-design-requests-3.json` 에도 백업해 두었습니다. 서버 측 강제가 필요하면 `catalog` 규칙에 관리자 조건을 추가하면 됩니다(이번 작업에서는 규칙 변경 없음).

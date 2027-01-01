@@ -1,15 +1,23 @@
 /*
- * 쇼카드 및 POP 스튜디오 (root-v13 · 4탭)
+ * 쇼카드 및 POP 스튜디오 (root-v14 · 5탭 · 6종 통합 디자인 신청 + 디자인 요청함)
  * ------------------------------------------------------------
- * 1) 점포 신청 (기본 진입) — root-v13 · 영수증형 장바구니 일괄 신청
- *    - 왼쪽 입력(순서 고정): 점포 선택(둔산·갤러리아·도안·유성·건양대·둔곡 + 전체) → 제품 검색(고객 판매명·약칭·카테고리)
- *      → 사이즈 3종(표준 90×60mm · 작은 85×48mm · 쿠키 60×60mm) → 디자인(기본/시즌1/시즌2)
- *      → 원산지 표시 ON/OFF · 수량 1~20 → [+ 추가하기]
- *    - [+ 추가하기]는 바로 DB/A4 출력함으로 보내지 않고 오른쪽 영수증 신청서에 항목을 담습니다.
- *      같은 점포+제품+사이즈+디자인+원산지 유무 조합은 새 줄을 만들지 않고 수량만 합산합니다.
- *    - 오른쪽 영수증 신청서(HARE,HARE 쇼카드 신청서): 줄마다 수량 −/+, × 삭제 · 합계 총 N종 · M장 · A4 장수 예상
- *      · [비우기] · [신청하기 (A4 출력함으로 보내기)] — 한 번에 모든 항목을 신청함으로 일괄 전송합니다.
- *      (관리자 실시간 모드는 store.update(REQUESTS_PATH, patch) 1회 batch, 비로그인/직원은 localStorage)
+ * 1) 점포 신청 (기본 진입) — root-v14 · 6종 통합 영수증형 장바구니 일괄 신청
+ *    - 왼쪽 입력 상단에 신청 종류 6종 버튼: 쇼카드 | 피오피 | 배너(실사 출력) | 케익 토퍼 | 라벨출력 | 기타
+ *      선택한 종류에 따라 입력 필드만 전환됩니다. (쇼카드일 때만 미니 실시간 미리보기 표시)
+ *    - 쇼카드: 점포 → 제품 검색 → 사이즈(표준 90×60 · 작은 85×48 · 쿠키 60×60) → 디자인(기본/시즌1/시즌2)
+ *      → 원산지 표시 유무 · 코팅 O/X · 수량 1~20 → 요청 사항(선택) → [+ 추가하기]
+ *    - 피오피: 크기(A3/A4/A5/A6) · 방향(가로/세로) · 수량 · 공통 내용 · 코팅(O/X) · 요청 사항(선택) (안내: 상단 여백은 A5에만 적용됩니다.)
+ *    - 배너(실사 출력): 출력 규격 5종(현수막·폼보드·행사용 1/2·기타) · 수량 · 요청 사항(선택)
+ *    - 케익 토퍼: 토퍼 문구 4종 · 수량 (안내: 수량은 재고 상황에 따라 달라집니다.)
+ *    - 라벨출력: 라벨 크기 4종(v3560/v3510/v3320/v3420) · 품목명 · 수량 · 요청 사항(선택)
+ *    - 기타: 요청 사항(필수)
+ *    - [+ 추가하기]는 오른쪽 영수증 신청서에 종류 배지(쇼카드/피오피/배너/토퍼/라벨/기타)와 함께 담습니다.
+ *      같은 옵션 조합은 새 줄 없이 수량만 합산합니다.
+ *    - 오른쪽 영수증 신청서(HARE,HARE 디자인 신청서): 분류 요약
+ *      `쇼카드 N건 → A4 출력함 · 기타 디자인 M건 → 디자인 요청함` · [신청하기] 1회 클릭으로 자동 분기 전송합니다.
+ *      - 쇼카드 → shared/catalog/showcardRequests (A4 출력함)
+ *      - 피오피·배너·케익 토퍼·라벨출력·기타 → shared/catalog/designRequests (디자인 요청함)
+ *      (관리자 실시간 모드는 경로별 store.update 1회 batch patch, 비로그인/직원은 localStorage)
  *    - 영수증 초안은 localStorage('hare-ws-showcard-draft-receipt')에 자동 보존됩니다. (운영 DB 자동 write 0건)
  *    - 점포별 별도 금액(storePrices / 점포별금액)이 카탈로그에 있으면 기본 금액보다 우선 적용
  * 2) A4 출력함
@@ -23,10 +31,18 @@
  *    - [전체 완료 처리] · 개별 삭제/수정
  *    - 접이식 [임시 저장함] — 현재 선택 카드 / A4 출력함 묶음을 이름을 붙여 저장하고
  *      다시 [출력함에 추가](1장 / 전체 묶음) · 삭제 · JSON 가져오기/내보내기
- * 3) 미리보기 · 원산지
+ * 3) 디자인 요청함 (root-v14)
+ *    - 신청 종류: 피오피 · 배너(실사 출력) · 케익 토퍼 · 라벨출력 · 기타 (쇼카드는 기존 A4 출력함)
+ *    - 상단 요약(진행 중 N건 · 시작 전 M건 · 완료 K건) · 점포 필터(전체/전 지점/둔산/갤러리아/도안/건양대/유성/둔곡)
+ *      · 상태 필터(전체/시작 전/진행 중/완료) · 정렬(최신순/오래된순)
+ *    - 날짜별 그룹 카드(예: 2026년 12월 28일 월 · 1건) · 점포 배지 · 종류 제목 · 핵심 스펙 · 요청 시간 · 상태 배지
+ *      · 관리자 의견 메모 · 관리자/권한 보유 시 상태 변경 / 의견 수정 / 수정 / 삭제
+ *    - 저장: shared/catalog/designRequests 실시간 읽기(공개) · 관리자만 쓰기 · 이 기기 fallback localStorage('hare-ws-design-requests')
+ *    - [기존 신청 3건 불러오기] — 클릭 시에만 누락된 기존 신청을 store.update 1회 batch(로컬은 localStorage)로 가져옵니다. (자동 write 0건)
+ * 4) 미리보기 · 원산지
  *    - 기존 단일 제품 미리보기 + 다중 원산지 버전 전환(originSelection 실시간 공유)
  *    - root-v7 연결된 재료·라벨 섹션 그대로 유지
- * 4) 관리 (root-v12 + root-v13)
+ * 5) 관리 (root-v12 + root-v13)
  *    - 예전 원본 쇼카드 앱(https://harebakery-cmd.github.io/showcard/)의 디자인 · 폰트 · 좌표 · 프리셋 이식
  *    - root-v13: 배경 디자인 이미지(PNG 8종) 변경 위치 안내 박스(GitHub hare-allergen images/showcard)
  *    - 기본 쇼카드 / 시즌 쇼카드 모드 · 카드 종류별 크기(mm) · 항목별 크기(pt)/줄간격/색상/정렬
@@ -41,6 +57,7 @@
  *  을 그대로 재현했습니다.
  *
  * 저장 경로: harewsharePortal/shared/catalog/showcardRequests/{id}
+ *            harewsharePortal/shared/catalog/designRequests/{id} (root-v14 · 디자인 요청함)
  *            harewsharePortal/shared/catalog/showcardSettings (root-v12 · 관리자 저장)
  *            harewsharePortal/shared/catalog/showcardSaved/{id} (root-v12 · 임시 저장함)
  *  - shared/catalog 는 읽기 공개 · 쓰기 관리자(hare01/active admin) 규칙이라
@@ -66,9 +83,11 @@
   var SETTINGS_KEY = 'hare-ws-showcard-settings';
   var SAVED_KEY = 'hare-ws-showcard-saved';
   var RECEIPT_KEY = 'hare-ws-showcard-draft-receipt';
+  var DESIGN_KEY = 'hare-ws-design-requests';
   var CATALOG_PATH = (cfg.paths && cfg.paths.catalog) || 'hareharePortal/shared/catalog';
   var REQUESTS_PATH = (cfg.paths && cfg.paths.catalogShowcardRequests)
     || (((cfg.paths && cfg.paths.catalog) || 'hareharePortal/shared/catalog') + '/showcardRequests');
+  var DESIGN_PATH = (cfg.paths && cfg.paths.catalogDesignRequests) || (CATALOG_PATH + '/designRequests');
   var SETTINGS_PATH = (cfg.paths && cfg.paths.catalogShowcardSettings) || (CATALOG_PATH + '/showcardSettings');
   var SAVED_PATH = (cfg.paths && cfg.paths.catalogShowcardSaved) || (CATALOG_PATH + '/showcardSaved');
   var SHOWCARD_URL = 'https://harebakery-cmd.github.io/showcard/';
@@ -89,6 +108,68 @@
     s2:    { key: 's2',    label: '시즌2' }
   };
   var SEASON_KEYS = ['basic', 's1', 's2'];
+
+  /* ---------------- root-v14 · 6종 통합 신청 종류 · 디자인 요청 규격 ---------------- */
+  var REQUEST_TYPES = [
+    { key: 'showcard', label: '쇼카드', badge: '쇼카드' },
+    { key: 'pop',      label: '피오피', badge: '피오피' },
+    { key: 'banner',   label: '배너(실사 출력)', badge: '배너' },
+    { key: 'topper',   label: '케익 토퍼', badge: '토퍼' },
+    { key: 'label',    label: '라벨출력', badge: '라벨' },
+    { key: 'etc',      label: '기타', badge: '기타' }
+  ];
+  var REQUEST_TYPE_KEYS = REQUEST_TYPES.map(function (t) { return t.key; });
+  var DESIGN_TYPES = {
+    pop:    { key: 'pop',    label: '피오피',       badge: '피오피' },
+    banner: { key: 'banner', label: '배너(실사 출력)', badge: '배너' },
+    topper: { key: 'topper', label: '케익 토퍼',     badge: '토퍼' },
+    label:  { key: 'label',  label: '라벨출력',     badge: '라벨' },
+    etc:    { key: 'etc',    label: '기타',         badge: '기타' }
+  };
+  var DESIGN_TYPE_KEYS = ['pop', 'banner', 'topper', 'label', 'etc'];
+  var DESIGN_STATUS = {
+    before:   { key: 'before',   label: '시작 전', cls: 'sc-dsr-status-before' },
+    progress: { key: 'progress', label: '진행 중', cls: 'sc-dsr-status-progress' },
+    done:     { key: 'done',     label: '완료',    cls: 'sc-dsr-status-done' }
+  };
+  var DESIGN_STATUS_KEYS = ['before', 'progress', 'done'];
+  var POP_SIZES = ['A3', 'A4', 'A5', 'A6'];
+  var POP_ORIENTATIONS = ['가로', '세로'];
+  var BANNER_SPECS = [
+    { key: 'banner-1075', label: '1075 × 2105 mm · 사방타공 O · 현수막' },
+    { key: 'banner-980',  label: '980 × 340 mm · 폼보드 · 시즌용' },
+    { key: 'banner-3000', label: '3000 × 800 mm · 행사용 1' },
+    { key: 'banner-3800', label: '3800 × 600 mm · 행사용 2' },
+    { key: 'banner-etc',  label: '기타' }
+  ];
+  var TOPPER_MESSAGES = ['해피벌스데이', '사랑해요', '감사해요', '축하해요'];
+  var LABEL_SIZES = [
+    { key: 'v3560', label: 'v3560 (189개) · 선물용 이름표', desc: '선물용 이름표' },
+    { key: 'v3510', label: 'v3510 (65개) · 서비스 스티커', desc: '서비스 스티커' },
+    { key: 'v3320', label: 'v3320 (18개) · 하레치즈라벨, 갤 선물주문', desc: '하레치즈라벨, 갤 선물주문' },
+    { key: 'v3420', label: 'v3420 (84개) · 갤 모찌스티커', desc: '갤 모찌스티커' }
+  ];
+  var POP_NOTICE = '상단 여백은 A5에만 적용됩니다.';
+  var TOPPER_NOTICE = '수량은 재고 상황에 따라 달라집니다.';
+  var DESIGN_MAX_QTY = 999;
+  /* 기존 디자인 신청 3건 (2027-01-01 이전 사이트에서 옮겨온 기록 · 버튼 클릭 시에만 저장) */
+  var LEGACY_DESIGN_REQUESTS = [
+    {
+      id: 'legacy-20261228-gyh-label', type: 'label', storeId: 'kundae', qty: 15, status: 'progress',
+      adminMemo: '라벨지 주문 중', createdAt: '2026-12-28T07:44:00.000Z', createdBy: '기존 신청', updatedAt: '',
+      fields: { labelSize: 'v3510', itemName: '서비스스티커', note: '' }
+    },
+    {
+      id: 'legacy-20261211-all-etc', type: 'etc', storeId: '', qty: 1, status: 'progress',
+      adminMemo: '친절직원+고객의소리 합치는 중', createdAt: '2026-12-11T06:57:00.000Z', createdBy: '기존 신청', updatedAt: '',
+      fields: { note: '친절 직원 사원 패널 + 사원명 + 사유' }
+    },
+    {
+      id: 'legacy-20261205-dg-etc', type: 'etc', storeId: 'dungok', qty: 1, status: 'before',
+      adminMemo: '', createdAt: '2026-12-05T03:51:00.000Z', createdBy: '기존 신청', updatedAt: '',
+      fields: { note: '문보라 사물함,신발장 이름표' }
+    }
+  ];
 
   /* A4 세로 210×297mm — 카드 블록(가로 170~180mm × 세로 240mm)을 가운데 배치 */
   var A4 = { w: 210, h: 297, padTop: 28.5, padBottom: 28.5 };
@@ -741,6 +822,9 @@
     r.size = SIZES[r.size] ? r.size : 'std';
     r.season = SEASONS[r.season] ? r.season : 'basic';
     r.showOrigin = r.showOrigin !== false;
+    /* root-v14 · 쇼카드 코팅 O/X · 요청 사항(선택) — 기존 레코드(없음)는 코팅 O로 호환 */
+    r.coating = !(r.coating === false || r.coating === 'X' || r.coating === 'x' || r.coating === 0 || r.coating === '0');
+    r.note = String(r.note || '');
     r.qty = clampQty(r.qty === undefined ? 1 : r.qty);
     r.status = r.status === 'printed' ? 'printed' : 'pending';
     r.createdAt = String(r.createdAt || '');
@@ -966,28 +1050,650 @@
     return { bundles: bundles };
   }
 
-  /* ---------------- root-v13 · 영수증형 신청서 장바구니 ----------------
+  /* ============================================================
+   * root-v14 · 6종 통합 디자인 신청 (피오피 · 배너 · 케익 토퍼 · 라벨출력 · 기타) + 디자인 요청함
+   *  - 디자인 요청 레코드: { id, type, storeId, qty, fields, status, adminMemo, createdAt, createdBy, updatedAt }
+   *  - 상태: before(시작 전) / progress(진행 중) / done(완료)
+   *  - 저장: shared/catalog/designRequests/{id} (공개 읽기 · 관리자 쓰기) / localStorage('hare-ws-design-requests')
+   * ============================================================ */
+  function designTrim(v) { return String(v === null || v === undefined ? '' : v).trim(); }
+
+  function designTypeLabel(key) {
+    if (key === 'showcard') return '쇼카드';
+    return DESIGN_TYPES[key] ? DESIGN_TYPES[key].label : String(key || '');
+  }
+
+  function designBadgeLabel(key) {
+    if (key === 'showcard') return '쇼카드';
+    return DESIGN_TYPES[key] ? DESIGN_TYPES[key].badge : String(key || '');
+  }
+
+  function normalizeDesignTypeKey(raw) {
+    var s = designTrim(raw);
+    var lower = s.toLowerCase();
+    if (DESIGN_TYPES[lower]) return lower;
+    var map = {
+      '피오피': 'pop', 'pop': 'pop',
+      '배너': 'banner', '배너(실사 출력)': 'banner', '배너(실사출력)': 'banner', 'banner': 'banner',
+      '케익 토퍼': 'topper', '케익토퍼': 'topper', '토퍼': 'topper', 'topper': 'topper',
+      '라벨출력': 'label', '라벨': 'label', 'label': 'label',
+      '기타': 'etc', 'etc': 'etc'
+    };
+    return map[s] || map[lower] || '';
+  }
+
+  /* 디자인 요청 점포 옵션 — 전 지점 + 매장 6곳 (원본 사이트 순서) */
+  function designStoreOptions() {
+    var out = [{ id: '', label: '전 지점' }];
+    var order = ['dunsan', 'galleria', 'doan', 'kundae', 'yuseong', 'dungok'];
+    order.forEach(function (id) {
+      var s = storeById(id);
+      if (s) out.push({ id: s.id, label: s.name });
+    });
+    return out;
+  }
+
+  function designStoreLabel(id) {
+    if (!id) return '전 지점';
+    return storeLabel(id);
+  }
+
+  function normalizeDesignStoreId(v) {
+    var raw = designTrim(v);
+    if (!raw || raw === 'all' || raw === '전 지점' || raw === '전체' || raw === '전지점') return '';
+    var list = storeList();
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].id === raw || list[i].name === raw || list[i].short === raw) return list[i].id;
+    }
+    return '';
+  }
+
+  function clampDesignQty(v) {
+    var n = Math.round(Number(v));
+    if (!isFinite(n) || n < 1) n = 1;
+    if (n > DESIGN_MAX_QTY) n = DESIGN_MAX_QTY;
+    return n;
+  }
+
+  function bannerSpecByKey(key) {
+    for (var i = 0; i < BANNER_SPECS.length; i++) if (BANNER_SPECS[i].key === key) return BANNER_SPECS[i];
+    return null;
+  }
+
+  function bannerSpecLabel(key, specOther) {
+    if (key === 'banner-etc') return designTrim(specOther) || '기타 (규격 미입력)';
+    var s = bannerSpecByKey(key);
+    return s ? s.label : (designTrim(key) || '규격 미선택');
+  }
+
+  function labelSizeByKey(key) {
+    for (var i = 0; i < LABEL_SIZES.length; i++) if (LABEL_SIZES[i].key === key) return LABEL_SIZES[i];
+    return null;
+  }
+
+  function labelSizeLabel(key) {
+    var s = labelSizeByKey(key);
+    return s ? s.label : (designTrim(key) || '라벨 미선택');
+  }
+
+  function labelSizeDesc(key) {
+    var s = labelSizeByKey(key);
+    return s ? s.desc : '';
+  }
+
+  function defaultDesignValues(type) {
+    if (type === 'pop') return { size: 'A4', orientation: '가로', qty: 1, content: '', coating: true, note: '' };
+    if (type === 'banner') return { spec: '', specOther: '', qty: 1, note: '' };
+    if (type === 'topper') return { message: '', qty: 1 };
+    if (type === 'label') return { labelSize: '', itemName: '', qty: 1, note: '' };
+    return { note: '' };
+  }
+
+  function copyDesignValues(type, src) {
+    var out = {};
+    var base = src || {};
+    Object.keys(base).forEach(function (k) { out[k] = base[k]; });
+    return out;
+  }
+
+  function normalizeDesignValues(type, raw) {
+    var d = defaultDesignValues(type);
+    var src = raw || {};
+    var qty = type === 'etc' ? 1 : clampDesignQty(src.qty === undefined ? d.qty : src.qty);
+    if (type === 'pop') {
+      var psize = POP_SIZES.indexOf(String(src.size)) >= 0 ? String(src.size) : d.size;
+      var porient = String(src.orientation) === '세로' ? '세로' : '가로';
+      var coat = !(src.coating === false || src.coating === 'X' || src.coating === 'x' || src.coating === 0 || src.coating === '0');
+      return { size: psize, orientation: porient, qty: qty, content: String(src.content || ''), coating: coat, note: String(src.note || '') };
+    }
+    if (type === 'banner') {
+      var spec = '';
+      var specOther = designTrim(src.specOther);
+      var rawSpec = designTrim(src.spec);
+      if (bannerSpecByKey(rawSpec)) spec = rawSpec;
+      else if (rawSpec) {
+        for (var i = 0; i < BANNER_SPECS.length; i++) {
+          if (BANNER_SPECS[i].label === rawSpec) { spec = BANNER_SPECS[i].key; break; }
+        }
+        if (!spec) { spec = 'banner-etc'; if (!specOther) specOther = rawSpec; }
+      }
+      return { spec: spec, specOther: specOther, qty: qty, note: String(src.note || '') };
+    }
+    if (type === 'topper') {
+      var msg = String(src.message || '');
+      return { message: TOPPER_MESSAGES.indexOf(msg) >= 0 ? msg : '', qty: qty };
+    }
+    if (type === 'label') {
+      var ls = designTrim(src.labelSize);
+      var matched = labelSizeByKey(ls);
+      if (!matched) {
+        for (var j = 0; j < LABEL_SIZES.length; j++) {
+          if (LABEL_SIZES[j].label === ls) { matched = LABEL_SIZES[j]; break; }
+        }
+      }
+      if (!matched && ls) {
+        var mm = ls.match(/^v\d{4}/);
+        if (mm) matched = labelSizeByKey(mm[0]);
+      }
+      return { labelSize: matched ? matched.key : '', itemName: String(src.itemName || ''), qty: qty, note: String(src.note || '') };
+    }
+    return { note: String(src.note !== undefined ? src.note : (src.content !== undefined ? src.content : '')) };
+  }
+
+  /* 폼 값(수량 포함) → 레코드 fields(수량 제외) */
+  function designFieldsFromValues(type, values) {
+    var vals = normalizeDesignValues(type, values);
+    var out = {};
+    Object.keys(vals).forEach(function (k) { if (k !== 'qty') out[k] = vals[k]; });
+    return out;
+  }
+
+  function designValuesFromRecord(rec) {
+    var type = rec && DESIGN_TYPES[rec.type] ? rec.type : 'etc';
+    var raw = copyDesignValues(type, rec && rec.fields ? rec.fields : {});
+    raw.qty = rec && rec.qty !== undefined ? rec.qty : 1;
+    return normalizeDesignValues(type, raw);
+  }
+
+  function designFormValid(type, values) {
+    var v = values || {};
+    if (!DESIGN_TYPES[type]) return false;
+    if (type === 'pop') {
+      return POP_SIZES.indexOf(String(v.size)) >= 0 && (v.orientation === '가로' || v.orientation === '세로') && designTrim(v.content) !== '';
+    }
+    if (type === 'banner') {
+      if (!bannerSpecByKey(v.spec)) return false;
+      if (v.spec === 'banner-etc') return designTrim(v.specOther) !== '';
+      return true;
+    }
+    if (type === 'topper') return TOPPER_MESSAGES.indexOf(String(v.message)) >= 0;
+    if (type === 'label') return !!labelSizeByKey(v.labelSize) && designTrim(v.itemName) !== '';
+    if (type === 'etc') return designTrim(v.note) !== '';
+    return false;
+  }
+
+  function designFormHint(type, values) {
+    var v = values || {};
+    if (type === 'pop') return designTrim(v.content) ? '' : '공통 내용을 입력해 주세요. (예: 아메리카노 4,500원 · 원두 미국산)';
+    if (type === 'banner') {
+      if (!bannerSpecByKey(v.spec)) return '출력 규격을 선택해 주세요.';
+      if (v.spec === 'banner-etc') return '기타 규격 내용을 직접 입력해 주세요.';
+      return '';
+    }
+    if (type === 'topper') return TOPPER_MESSAGES.indexOf(String(v.message)) >= 0 ? '' : '토퍼 문구를 선택해 주세요.';
+    if (type === 'label') {
+      if (!labelSizeByKey(v.labelSize)) return '라벨 크기를 선택해 주세요.';
+      return designTrim(v.itemName) ? '' : '품목명을 입력해 주세요. (예: 서비스스티커)';
+    }
+    if (type === 'etc') return designTrim(v.note) ? '' : '요청 사항을 입력해 주세요. (필수)';
+    return '';
+  }
+
+  function normalizeDesignStatus(raw) {
+    var label = designTrim(raw);
+    var s = label.toLowerCase();
+    if (s === 'done' || s === 'complete' || s === 'completed' || label === '완료') return 'done';
+    if (s === 'progress' || s === 'inprogress' || s === 'in_progress' || label === '진행 중' || label === '진행중') return 'progress';
+    return 'before';
+  }
+
+  function designStatusLabel(key) {
+    return DESIGN_STATUS[key] ? DESIGN_STATUS[key].label : DESIGN_STATUS.before.label;
+  }
+
+  function normalizeDesignRequest(raw, fallbackId) {
+    if (!raw || typeof raw !== 'object') return null;
+    var id = String(raw.id || fallbackId || '');
+    if (!id) return null;
+    var type = normalizeDesignTypeKey(raw.type);
+    if (!type) return null;
+    var merged = assign({}, raw, raw.fields && typeof raw.fields === 'object' ? raw.fields : {});
+    if (raw.qty !== undefined) merged.qty = raw.qty;
+    else if (raw.fields && raw.fields.qty !== undefined) merged.qty = raw.fields.qty;
+    var vals = normalizeDesignValues(type, merged);
+    var qty = type === 'etc' ? 1 : vals.qty;
+    var fields = {};
+    Object.keys(vals).forEach(function (k) { if (k !== 'qty') fields[k] = vals[k]; });
+    return {
+      id: id,
+      type: type,
+      storeId: normalizeDesignStoreId(raw.storeId),
+      qty: qty,
+      fields: fields,
+      status: normalizeDesignStatus(raw.status),
+      adminMemo: String(raw.adminMemo !== undefined ? raw.adminMemo : (raw.memo || '')),
+      createdAt: String(raw.createdAt || ''),
+      createdBy: String(raw.createdBy || ''),
+      updatedAt: String(raw.updatedAt || '')
+    };
+  }
+
+  function normalizeDesignMap(raw) {
+    var out = {};
+    if (!raw || typeof raw !== 'object') return out;
+    Object.keys(raw).forEach(function (k) {
+      var row = normalizeDesignRequest(raw[k], k);
+      if (row) out[row.id] = row;
+    });
+    return out;
+  }
+
+  function readLocalDesignMap() {
+    try {
+      if (typeof localStorage === 'undefined' || !localStorage) return {};
+      var raw = localStorage.getItem(DESIGN_KEY);
+      if (!raw) return {};
+      return normalizeDesignMap(JSON.parse(raw));
+    } catch (e) { return {}; }
+  }
+
+  function writeLocalDesignMap(map) {
+    try {
+      if (typeof localStorage === 'undefined' || !localStorage) return;
+      localStorage.setItem(DESIGN_KEY, JSON.stringify(map || {}));
+    } catch (e) { /* 저장할 수 없으면 이번 화면에서만 유지 */ }
+  }
+
+  function newDesignId() {
+    var random = '';
+    try {
+      if (window.crypto && crypto.randomUUID) random = crypto.randomUUID().replace(/-/g, '');
+    } catch (e) { random = ''; }
+    if (!random) random = Math.random().toString(16).slice(2) + Math.random().toString(16).slice(2);
+    return 'dsr-' + Date.now().toString(36) + '-' + random.slice(0, 6);
+  }
+
+  function compareDesignAsc(a, b) {
+    var ca = String((a && a.createdAt) || '');
+    var cb = String((b && b.createdAt) || '');
+    if (ca !== cb) return ca.localeCompare(cb);
+    return String((a && a.id) || '').localeCompare(String((b && b.id) || ''));
+  }
+
+  function compareDesignDesc(a, b) { return compareDesignAsc(b, a); }
+
+  function legacyDesignRequests() {
+    return LEGACY_DESIGN_REQUESTS.map(function (r) {
+      var copy = JSON.parse(JSON.stringify(r));
+      return normalizeDesignRequest(copy, copy.id) || copy;
+    });
+  }
+
+  function legacyDesignMissing(existingIds) {
+    var have = {};
+    (existingIds || []).forEach(function (id) { have[String(id)] = true; });
+    return legacyDesignRequests().filter(function (r) { return !have[r.id]; });
+  }
+
+  /* ISO 시각 → 한국시간(KST) 날짜 키 · 제목(2026년 12월 28일 월) · 시각(16:44) */
+  function designDateParts(iso) {
+    var d = new Date(String(iso || ''));
+    if (isNaN(d.getTime())) return { dateKey: '', label: '날짜 미상', time: '' };
+    var k = new Date(d.getTime() + 9 * 60 * 60 * 1000);
+    var y = k.getUTCFullYear(), m = k.getUTCMonth() + 1, day = k.getUTCDate();
+    var wd = ['일', '월', '화', '수', '목', '금', '토'][k.getUTCDay()];
+    return {
+      dateKey: y + '-' + util.pad2(m) + '-' + util.pad2(day),
+      label: y + '년 ' + m + '월 ' + day + '일 ' + wd,
+      time: util.pad2(k.getUTCHours()) + ':' + util.pad2(k.getUTCMinutes())
+    };
+  }
+
+  function designCounts(list) {
+    var c = { before: 0, progress: 0, done: 0, total: 0, active: 0 };
+    (list || []).forEach(function (r) {
+      var s = DESIGN_STATUS[r && r.status] ? r.status : 'before';
+      c[s]++;
+      c.total++;
+    });
+    c.active = c.before + c.progress;
+    return c;
+  }
+
+  /* opts: { store: 'all' | '' | storeId, status: 'all' | before | progress | done, sort: 'desc' | 'asc' } */
+  function filterDesignList(list, opts) {
+    var o = opts || {};
+    var store = o.store === undefined ? 'all' : String(o.store);
+    var status = o.status || 'all';
+    var sort = o.sort === 'asc' ? 'asc' : 'desc';
+    var out = (list || []).filter(function (r) {
+      if (store !== 'all' && String(r.storeId || '') !== store) return false;
+      if (status !== 'all' && (r.status || 'before') !== status) return false;
+      return true;
+    });
+    out.sort(sort === 'asc' ? compareDesignAsc : compareDesignDesc);
+    return out;
+  }
+
+  function groupDesignByDate(list) {
+    var groups = [];
+    var map = {};
+    (list || []).forEach(function (r) {
+      var dp = designDateParts(r && r.createdAt);
+      var key = dp.dateKey || 'unknown';
+      if (!map[key]) {
+        map[key] = { dateKey: key, heading: dp.label || '날짜 미상', count: 0, items: [] };
+        groups.push(map[key]);
+      }
+      map[key].count++;
+      map[key].items.push(r);
+    });
+    return groups;
+  }
+
+  function designRecordSpecs(r) {
+    var rec = r || {};
+    var type = DESIGN_TYPES[rec.type] ? rec.type : 'etc';
+    var vals = designValuesFromRecord(rec);
+    var qty = type === 'etc' ? 1 : clampDesignQty(rec.qty === undefined ? vals.qty : rec.qty);
+    var out = [];
+    if (type === 'pop') {
+      out.push(['사이즈', vals.size]);
+      out.push(['방향', vals.orientation]);
+      out.push(['수량', qty + '개']);
+      out.push(['코팅', vals.coating ? 'O' : 'X']);
+    } else if (type === 'banner') {
+      out.push(['출력 규격', bannerSpecLabel(vals.spec, vals.specOther)]);
+      out.push(['수량', qty + '개']);
+    } else if (type === 'topper') {
+      out.push(['토퍼 문구', vals.message || '']);
+      out.push(['수량', qty + '개']);
+    } else if (type === 'label') {
+      var desc = labelSizeDesc(vals.labelSize);
+      out.push(['라벨 크기', String(vals.labelSize || '') + (desc ? ' · ' + desc : '')]);
+      out.push(['품목명', vals.itemName || '']);
+      out.push(['수량', qty + '개']);
+    }
+    return out;
+  }
+
+  function designRecordSummary(r) {
+    var rec = r || {};
+    var type = DESIGN_TYPES[rec.type] ? rec.type : 'etc';
+    var vals = designValuesFromRecord(rec);
+    if (type === 'pop') return '피오피 · ' + vals.size + ' ' + vals.orientation;
+    if (type === 'banner') return '배너 · ' + bannerSpecLabel(vals.spec, vals.specOther);
+    if (type === 'topper') return '케익 토퍼 · ' + (vals.message || '');
+    if (type === 'label') return '라벨출력 · ' + (vals.labelSize || '') + ' · ' + (vals.itemName || '');
+    return '기타';
+  }
+
+  function dfAttrs(scope, type, id, field) {
+    var s = ' data-df="' + esc(field) + '" data-df-scope="' + esc(scope || 'new') + '" data-df-type="' + esc(type) + '"';
+    if (scope === 'edit' && id) s += ' data-df-id="' + esc(id) + '"';
+    return s;
+  }
+
+  function dfSetAttrs(scope, type, id, field, value) {
+    var s = ' data-action="df-set" data-df-scope="' + esc(scope || 'new') + '" data-df-type="' + esc(type) + '" data-df-field="' + esc(field) + '" data-df-value="' + esc(value) + '"';
+    if (scope === 'edit' && id) s += ' data-df-id="' + esc(id) + '"';
+    return s;
+  }
+
+  /* 디자인 종류별 입력 필드 HTML (새 신청서 · 인박스 수정 폼 공용 — 순수 함수) */
+  function designFieldsHtml(type, values, opts) {
+    var o = opts || {};
+    var scope = o.scope || 'new';
+    var id = o.id || '';
+    var t = DESIGN_TYPES[type] ? type : 'etc';
+    var v = normalizeDesignValues(t, values || {});
+    var idAttr = (scope === 'edit' && id) ? ' data-df-id="' + esc(id) + '"' : '';
+    var A = function (field) { return dfAttrs(scope, t, id, field); };
+    var S = function (field, value) { return dfSetAttrs(scope, t, id, field, value); };
+    var noteField = '<label class="sc-df-field"><span class="sc-df-label">요청 사항 <small>(선택)</small></span>' +
+        '<textarea class="sc-df-input" rows="2" placeholder="필요한 문구와 내용을 구체적으로 적어 주시면 작업에 도움이 됩니다."' + A('note') + '>' + esc(v.note || '') + '</textarea></label>';
+    if (t === 'pop') {
+      return '<div class="sc-df-body" data-df-body="pop">' +
+          '<div class="sc-df-grid">' +
+            '<div class="sc-df-field sc-df-span"><span class="sc-df-label">크기 <em>*</em></span>' +
+              '<div class="sc-seg">' + POP_SIZES.map(function (k) {
+                return '<button type="button" class="sc-seg-btn' + (v.size === k ? ' is-active' : '') + '"' + S('size', k) + '>' + esc(k) + '</button>';
+              }).join('') + '</div></div>' +
+            '<div class="sc-df-field"><span class="sc-df-label">방향 <em>*</em></span>' +
+              '<div class="sc-seg">' + POP_ORIENTATIONS.map(function (k) {
+                return '<button type="button" class="sc-seg-btn' + (v.orientation === k ? ' is-active' : '') + '"' + S('orientation', k) + '>' + esc(k) + '</button>';
+              }).join('') + '</div></div>' +
+            '<label class="sc-df-field sc-df-qty-field"><span class="sc-df-label">수량 <em>*</em></span>' +
+              '<input type="number" class="sc-df-input sc-df-qty" min="1" max="' + DESIGN_MAX_QTY + '" step="1" value="' + esc(v.qty) + '"' + A('qty') + ' aria-label="수량"></label>' +
+          '</div>' +
+          '<label class="sc-df-field"><span class="sc-df-label">공통 내용 <em>*</em></span>' +
+            '<textarea class="sc-df-input" rows="2" placeholder="POP에 들어갈 문구를 적어 주세요. (예: 아메리카노 4,500원 · 원두 미국산)"' + A('content') + '>' + esc(v.content || '') + '</textarea></label>' +
+          '<div class="sc-df-field"><span class="sc-df-label">코팅 <em>*</em></span>' +
+            '<div class="sc-seg sc-seg-sm">' +
+              '<button type="button" class="sc-seg-btn' + (v.coating ? ' is-active' : '') + '"' + S('coating', 'O') + '>O</button>' +
+              '<button type="button" class="sc-seg-btn' + (!v.coating ? ' is-active' : '') + '"' + S('coating', 'X') + '>X</button>' +
+            '</div></div>' +
+          noteField +
+          '<p class="hint sc-df-notice" data-df-notice>입력한 내용과 코팅 여부가 신청서에 함께 전달됩니다. ' + esc(POP_NOTICE) + '</p>' +
+        '</div>';
+    }
+    if (t === 'banner') {
+      var specOpts = '<option value="">규격을 선택해 주세요</option>' + BANNER_SPECS.map(function (s) {
+        return '<option value="' + esc(s.key) + '"' + (v.spec === s.key ? ' selected' : '') + '>' + esc(s.label) + '</option>';
+      }).join('');
+      return '<div class="sc-df-body" data-df-body="banner">' +
+          '<label class="sc-df-field"><span class="sc-df-label">출력 규격 <em>*</em></span>' +
+            '<select class="sc-df-input" data-df="spec" data-df-scope="' + esc(scope) + '" data-df-type="banner"' + idAttr + '>' + specOpts + '</select></label>' +
+          (v.spec === 'banner-etc' ? '<label class="sc-df-field"><span class="sc-df-label">기타 규격 <em>*</em></span>' +
+            '<input type="text" class="sc-df-input" placeholder="예: 2000 × 900 mm · 현수막" value="' + esc(v.specOther || '') + '"' + A('specOther') + '></label>' : '') +
+          '<label class="sc-df-field sc-df-qty-field"><span class="sc-df-label">수량 <em>*</em></span>' +
+            '<input type="number" class="sc-df-input sc-df-qty" min="1" max="' + DESIGN_MAX_QTY + '" step="1" value="' + esc(v.qty) + '"' + A('qty') + ' aria-label="수량"></label>' +
+          noteField +
+        '</div>';
+    }
+    if (t === 'topper') {
+      var msgOpts = '<option value="">문구를 선택해 주세요</option>' + TOPPER_MESSAGES.map(function (m) {
+        return '<option value="' + esc(m) + '"' + (v.message === m ? ' selected' : '') + '>' + esc(m) + '</option>';
+      }).join('');
+      return '<div class="sc-df-body" data-df-body="topper">' +
+          '<label class="sc-df-field"><span class="sc-df-label">토퍼 문구 <em>*</em></span>' +
+            '<select class="sc-df-input" data-df="message" data-df-scope="' + esc(scope) + '" data-df-type="topper"' + idAttr + '>' + msgOpts + '</select></label>' +
+          '<label class="sc-df-field sc-df-qty-field"><span class="sc-df-label">수량 <em>*</em></span>' +
+            '<input type="number" class="sc-df-input sc-df-qty" min="1" max="' + DESIGN_MAX_QTY + '" step="1" value="' + esc(v.qty) + '"' + A('qty') + ' aria-label="수량"></label>' +
+          '<p class="hint sc-df-notice" data-df-notice>' + esc(TOPPER_NOTICE) + '</p>' +
+        '</div>';
+    }
+    if (t === 'label') {
+      var sizeOpts = '<option value="">라벨 크기를 선택해 주세요</option>' + LABEL_SIZES.map(function (s) {
+        return '<option value="' + esc(s.key) + '"' + (v.labelSize === s.key ? ' selected' : '') + '>' + esc(s.label) + '</option>';
+      }).join('');
+      return '<div class="sc-df-body" data-df-body="label">' +
+          '<label class="sc-df-field"><span class="sc-df-label">라벨 크기 <em>*</em></span>' +
+            '<select class="sc-df-input" data-df="labelSize" data-df-scope="' + esc(scope) + '" data-df-type="label"' + idAttr + '>' + sizeOpts + '</select></label>' +
+          '<label class="sc-df-field"><span class="sc-df-label">품목명 <em>*</em></span>' +
+            '<input type="text" class="sc-df-input" placeholder="예: 서비스스티커" value="' + esc(v.itemName || '') + '"' + A('itemName') + '></label>' +
+          '<label class="sc-df-field sc-df-qty-field"><span class="sc-df-label">수량 <em>*</em></span>' +
+            '<input type="number" class="sc-df-input sc-df-qty" min="1" max="' + DESIGN_MAX_QTY + '" step="1" value="' + esc(v.qty) + '"' + A('qty') + ' aria-label="수량"></label>' +
+          noteField +
+        '</div>';
+    }
+    return '<div class="sc-df-body" data-df-body="etc">' +
+        '<label class="sc-df-field"><span class="sc-df-label">요청 사항 <em>*</em></span>' +
+          '<textarea class="sc-df-input" rows="3" placeholder="필요한 문구와 내용을 구체적으로 적어 주세요. (예: 문보라 사물함, 신발장 이름표)"' + A('note') + '>' + esc(v.note || '') + '</textarea></label>' +
+        '<p class="hint sc-df-notice">기타 디자인 요청은 [신청하기]를 누르면 디자인 요청함으로 전송됩니다.</p>' +
+      '</div>';
+  }
+
+  function designEditFormHtml(rec, draft) {
+    var type = DESIGN_TYPES[rec.type] ? rec.type : 'etc';
+    var d = draft || { storeId: rec.storeId || '', values: designValuesFromRecord(rec) };
+    var storeOpts = designStoreOptions().map(function (s) {
+      return '<option value="' + esc(s.id) + '"' + (String(d.storeId || '') === s.id ? ' selected' : '') + '>' + esc(s.label) + '</option>';
+    }).join('');
+    var idAttr = esc(rec.id || '');
+    return '<div class="sc-dsr-edit" data-dsr-edit="' + idAttr + '">' +
+        '<div class="sc-df-grid">' +
+          '<label class="sc-df-field"><span class="sc-df-label">점포</span>' +
+            '<select class="sc-df-input" data-df="storeId" data-df-scope="edit" data-df-type="' + esc(type) + '" data-df-id="' + idAttr + '">' + storeOpts + '</select></label>' +
+        '</div>' +
+        designFieldsHtml(type, d.values || designValuesFromRecord(rec), { scope: 'edit', id: rec.id }) +
+        '<div class="sc-dsr-edit-btns">' +
+          '<button type="button" class="btn btn-sm btn-ghost" data-action="dsr-edit-cancel" data-dsr-id="' + idAttr + '">취소</button>' +
+          '<button type="button" class="btn btn-sm btn-primary" data-action="dsr-edit-save" data-dsr-id="' + idAttr + '">저장</button>' +
+        '</div>' +
+      '</div>';
+  }
+
+  /* 디자인 요청 카드 HTML (순수 함수)
+   * opts: { editable, editing, editDraft, memoEditing, memoDraft } */
+  function designCardHtml(r, opts) {
+    var o = opts || {};
+    var rec = r || {};
+    var type = DESIGN_TYPES[rec.type] ? rec.type : 'etc';
+    var status = DESIGN_STATUS[rec.status] ? rec.status : 'before';
+    var st = DESIGN_STATUS[status];
+    var dp = designDateParts(rec.createdAt);
+    var editable = !!o.editable;
+    var idAttr = esc(rec.id || '');
+    if (o.editing && o.editDraft) {
+      return '<article class="sc-dsr-card is-editing" data-dsr-card="' + idAttr + '" data-dsr-type="' + esc(type) + '" data-dsr-status="' + esc(status) + '">' +
+          '<header class="sc-dsr-card-head">' +
+            '<span class="badge sc-dsr-store" data-dsr-store>' + esc(designStoreLabel(rec.storeId)) + '</span>' +
+            '<span class="sc-dsr-status ' + st.cls + '" data-dsr-status-badge>' + esc(st.label) + '</span>' +
+          '</header>' +
+          designEditFormHtml(rec, o.editDraft) +
+        '</article>';
+    }
+    var specs = designRecordSpecs(rec);
+    var specsHtml = specs.map(function (pair) {
+      return '<span class="sc-dsr-spec"><em>' + esc(pair[0]) + '</em><strong>' + esc(pair[1]) + '</strong></span>';
+    }).join('');
+    var vals = designValuesFromRecord(rec);
+    var extraHtml = '';
+    if (type === 'pop' && designTrim(vals.content)) {
+      extraHtml += '<p class="sc-dsr-text"><em>공통 내용</em> <span>' + esc(vals.content) + '</span></p>';
+    }
+    if (type === 'etc') {
+      extraHtml += '<p class="sc-dsr-etc-text" data-dsr-text>' + esc(vals.note || '') + '</p>';
+    }
+    var noteHtml = '';
+    if (type !== 'etc' && designTrim(vals.note)) {
+      noteHtml = '<p class="sc-dsr-text sc-dsr-note"><em>요청 사항</em> <span>' + esc(vals.note) + '</span></p>';
+    }
+    var memo = designTrim(rec.adminMemo);
+    var memoBlock;
+    if (o.memoEditing) {
+      memoBlock = '<div class="sc-dsr-memo-edit" data-dsr-memo-edit="' + idAttr + '">' +
+          '<label class="sc-df-label" for="dsr-memo-' + idAttr + '">관리자 의견</label>' +
+          '<textarea class="sc-df-input sc-dsr-memo-input" id="dsr-memo-' + idAttr + '" rows="2" data-dsr-memo-input data-dsr-id="' + idAttr + '" placeholder="진행 상황이나 전달할 의견을 적어 주세요">' + esc(o.memoDraft || '') + '</textarea>' +
+          '<div class="sc-dsr-memo-btns">' +
+            '<button type="button" class="btn btn-sm btn-ghost" data-action="dsr-memo-cancel" data-dsr-id="' + idAttr + '">취소</button>' +
+            '<button type="button" class="btn btn-sm btn-primary" data-action="dsr-memo-save" data-dsr-id="' + idAttr + '">의견 저장</button>' +
+          '</div>' +
+        '</div>';
+    } else {
+      memoBlock = '<p class="sc-dsr-memo' + (memo ? '' : ' is-empty') + '" data-dsr-memo><em>의견</em> <span>' + esc(memo || '아직 없음') + '</span></p>';
+    }
+    var actions;
+    if (editable) {
+      var statusOpts = DESIGN_STATUS_KEYS.map(function (k) {
+        return '<option value="' + k + '"' + (k === status ? ' selected' : '') + '>' + esc(DESIGN_STATUS[k].label) + '</option>';
+      }).join('');
+      actions = '<div class="sc-dsr-actions">' +
+          '<label class="sc-dsr-status-change"><span class="sc-dsr-action-cap">상태 변경</span>' +
+            '<select class="sc-select sc-dsr-status-select" data-dsr-status-select data-dsr-id="' + idAttr + '" aria-label="상태 변경">' + statusOpts + '</select></label>' +
+          '<button type="button" class="btn btn-sm" data-action="dsr-memo-edit" data-dsr-id="' + idAttr + '">의견 수정</button>' +
+          '<button type="button" class="btn btn-sm btn-ghost" data-action="dsr-edit" data-dsr-id="' + idAttr + '">수정</button>' +
+          '<button type="button" class="btn btn-sm btn-ghost sc-req-del" data-action="dsr-delete" data-dsr-id="' + idAttr + '">삭제</button>' +
+        '</div>';
+    } else {
+      actions = '<p class="hint sc-dsr-lock" data-dsr-lock>관리자 로그인 시 상태 변경 · 의견 수정 · 수정 · 삭제할 수 있습니다.</p>';
+    }
+    var srcBadge = (rec._source === 'remote') ? '실시간' : (o.sourceLabel || '이 기기');
+    return '<article class="sc-dsr-card" data-dsr-card="' + idAttr + '" data-dsr-type="' + esc(type) + '" data-dsr-status="' + esc(status) + '">' +
+        '<header class="sc-dsr-card-head">' +
+          '<span class="badge sc-dsr-store" data-dsr-store>' + esc(designStoreLabel(rec.storeId)) + '</span>' +
+          '<span class="sc-dsr-status ' + st.cls + '" data-dsr-status-badge>' + esc(st.label) + '</span>' +
+        '</header>' +
+        '<h4 class="sc-dsr-title">' + esc(designTypeLabel(type)) + ' <span class="sc-dsr-kind">' + esc(designBadgeLabel(type)) + '</span></h4>' +
+        (specsHtml ? '<div class="sc-dsr-specs">' + specsHtml + '</div>' : '') +
+        extraHtml + noteHtml +
+        '<p class="sc-dsr-meta"><time>' + esc(dp.time || '') + '</time> · <span class="badge badge-muted">' + esc(srcBadge) + '</span></p>' +
+        memoBlock +
+        actions +
+      '</article>';
+  }
+
+  /* ---------------- root-v13/v14 · 영수증형 신청서 장바구니 ----------------
    * 왼쪽에서 고른 항목을 오른쪽 영수증 신청서에 담아 두고 한 번에 신청합니다.
-   *  - 같은 점포+제품+사이즈+디자인+원산지 유무 조합은 한 줄로 합쳐 수량만 합산
+   *  - 쇼카드: 점포+제품+사이즈+디자인+원산지+코팅+요청 사항 조합이 같으면 수량 합산
+   *  - 디자인 요청(피오피·배너·케익 토퍼·라벨출력·기타): 같은 스펙이면 수량 합산 (기타는 매번 별도 줄)
    *  - 초안은 이 기기 localStorage('hare-ws-showcard-draft-receipt')에만 자동 보존 (DB write 0건)
    * ------------------------------------------------------------------------- */
+  function isDesignReceiptItem(it) {
+    return !!(it && DESIGN_TYPES[it.type]);
+  }
+
   function receiptLineKey(it) {
     var x = it || {};
+    if (isDesignReceiptItem(x)) {
+      var f = x.fields || {};
+      var t = x.type;
+      var parts;
+      if (t === 'pop') parts = [t, f.size || '', f.orientation || '', f.coating === false ? 'X' : 'O', designTrim(f.content), designTrim(f.note)];
+      else if (t === 'banner') parts = [t, f.spec || '', designTrim(f.specOther), designTrim(f.note)];
+      else if (t === 'topper') parts = [t, f.message || ''];
+      else if (t === 'label') parts = [t, f.labelSize || '', designTrim(f.itemName), designTrim(f.note)];
+      else parts = [t, designTrim(f.note), String(x.addedAt || '')];
+      return 'design|' + String(x.storeId || '') + '||' + parts.join('|');
+    }
     return [
       String(x.storeId || ''),
       String(x.productId || x.productName || ''),
       SIZES[x.size] ? x.size : 'std',
       SEASONS[x.season] ? x.season : 'basic',
-      x.showOrigin === false ? '0' : '1'
+      x.showOrigin === false ? '0' : '1',
+      x.coating === false ? '0' : '1',
+      designTrim(x.note)
     ].join('|');
+  }
+
+  function normalizeDesignReceiptItem(raw) {
+    var type = normalizeDesignTypeKey(raw && raw.type);
+    if (!type) return null;
+    var merged = copyDesignValues(type, raw.fields && typeof raw.fields === 'object' ? raw.fields : {});
+    if (raw.qty !== undefined) merged.qty = raw.qty;
+    var vals = normalizeDesignValues(type, merged);
+    var qty = type === 'etc' ? 1 : vals.qty;
+    var fields = {};
+    Object.keys(vals).forEach(function (k) { if (k !== 'qty') fields[k] = vals[k]; });
+    return {
+      type: type,
+      storeId: normalizeDesignStoreId(raw.storeId),
+      qty: qty,
+      fields: fields,
+      addedAt: String(raw.addedAt || raw.createdAt || '')
+    };
   }
 
   function normalizeReceiptItem(raw) {
     if (!raw || typeof raw !== 'object') return null;
+    if (isDesignReceiptItem(raw)) return normalizeDesignReceiptItem(raw);
     var name = String(raw.productName || raw.name || '').trim();
     if (!name) return null;
     var priceText = raw.priceText === undefined || raw.priceText === null || raw.priceText === '' ? '—' : String(raw.priceText);
     return {
+      type: 'showcard',
       productId: String(raw.productId || ''),
       productName: name,
       description: String(raw.description || ''),
@@ -998,6 +1704,8 @@
       size: SIZES[raw.size] ? raw.size : 'std',
       season: SEASONS[raw.season] ? raw.season : 'basic',
       showOrigin: raw.showOrigin !== false,
+      coating: !(raw.coating === false || raw.coating === 'X' || raw.coating === 'x' || raw.coating === 0 || raw.coating === '0'),
+      note: String(raw.note || ''),
       qty: clampQty(raw.qty === undefined ? 1 : raw.qty),
       addedAt: String(raw.addedAt || raw.createdAt || '')
     };
@@ -1014,7 +1722,8 @@
       var k = receiptLineKey(it);
       if (Object.prototype.hasOwnProperty.call(atKey, k)) {
         var ex = out[atKey[k]];
-        ex.qty = clampQty(ex.qty + it.qty);
+        if (ex.type === 'etc') return;
+        ex.qty = isDesignReceiptItem(ex) ? clampDesignQty(ex.qty + it.qty) : clampQty(ex.qty + it.qty);
         return;
       }
       atKey[k] = out.length;
@@ -1041,13 +1750,16 @@
     } catch (e) { /* 저장할 수 없으면 이번 화면에서만 유지 */ }
   }
 
-  /* 영수증 합계 — 총 N종 · M장 + 사이즈별 A4 장수 예상 */
+  /* 영수증 합계 — 총 N건 + 쇼카드 A4 장수 예상 + 분류별 건수 */
   function receiptTotals(items) {
     var list = items || [];
-    var kinds = list.length;
+    var showcardKinds = 0;
+    var designKinds = 0;
     var cards = 0;
     var bySize = {};
     list.forEach(function (it) {
+      if (isDesignReceiptItem(it)) { designKinds++; return; }
+      showcardKinds++;
       var q = clampQty(it && it.qty === undefined ? 1 : it.qty);
       cards += q;
       var s = (it && SIZES[it.size]) ? it.size : 'std';
@@ -1063,32 +1775,99 @@
       pages += p;
       sizes.push({ size: k, label: meta.label, dims: meta.dims, cards: n, pages: p, perPage: meta.perPage });
     });
-    return { kinds: kinds, cards: cards, bySize: bySize, a4Pages: pages, sizes: sizes };
+    return { kinds: list.length, showcardKinds: showcardKinds, designKinds: designKinds, cards: cards, bySize: bySize, a4Pages: pages, sizes: sizes };
+  }
+
+  function receiptCountText(t) {
+    if (!t.designKinds) return t.kinds + '종 · ' + t.cards + '장';
+    return t.kinds + '건';
+  }
+
+  function receiptTotalText(t) {
+    if (!t.designKinds) return '총 ' + t.kinds + '종 · ' + t.cards + '장';
+    if (!t.showcardKinds) return '총 ' + t.designKinds + '건';
+    return '총 ' + t.kinds + '건 · 쇼카드 ' + t.cards + '장';
+  }
+
+  function receiptSubmitLabel(t, submitting) {
+    if (submitting) return '보내는 중…';
+    var count = '<span class="sc-receipt-submit-count">' + t.kinds + '건</span>';
+    if (!t.designKinds) return '신청하기 (A4 출력함으로 보내기) ' + count;
+    if (!t.showcardKinds) return '신청하기 (디자인 요청함으로 보내기) ' + count;
+    return '신청하기 (자동 분류 전송) ' + count;
   }
 
   /* 영수증 상단 점포 요약 — 한 곳이면 점포명, 여러 곳이면 "둔산점 외 1곳" */
   function receiptStoreSummary(items) {
     var names = [];
     (items || []).forEach(function (it) {
-      var nm = storeLabel(it && it.storeId ? it.storeId : '');
+      var nm = isDesignReceiptItem(it) ? designStoreLabel(it.storeId) : storeLabel(it && it.storeId ? it.storeId : '');
       if (names.indexOf(nm) < 0) names.push(nm);
     });
     if (!names.length) return '';
     return names.length === 1 ? names[0] : (names[0] + ' 외 ' + (names.length - 1) + '곳');
   }
 
-  /* 영수증 한 줄 — 제품명 · 옵션 요약 · 점포/금액 · 수량 − n + · × 삭제 */
-  function receiptLineHtml(it, idx) {
-    var size = SIZES[it.size] || SIZES.std;
-    var season = SEASONS[it.season] || SEASONS.basic;
-    var key = receiptLineKey(it);
-    var qty = clampQty(it.qty === undefined ? 1 : it.qty);
-    return '<li class="sc-receipt-line" data-receipt-line="' + esc(key) + '">' +
+  function designReceiptLineHtml(it, idx, key) {
+    var type = it.type;
+    var f = it.fields || {};
+    var qty = it.qty === undefined ? 1 : it.qty;
+    var isEtc = type === 'etc';
+    var badge = designBadgeLabel(type);
+    var title = designTypeLabel(type);
+    var opts = [];
+    if (type === 'pop') {
+      opts.push(f.size || '');
+      opts.push(f.orientation || '');
+      opts.push('코팅 ' + (f.coating === false ? 'X' : 'O'));
+    } else if (type === 'banner') {
+      opts.push(bannerSpecLabel(f.spec, f.specOther));
+    } else if (type === 'topper') {
+      opts.push(f.message || '');
+    } else if (type === 'label') {
+      opts.push(f.labelSize || '');
+      if (f.itemName) opts.push(f.itemName);
+    } else {
+      opts.push(f.note || '');
+    }
+    var extra = '';
+    if (type === 'pop' && designTrim(f.content)) extra += ' · ' + designTrim(f.content);
+    if (type !== 'etc' && designTrim(f.note)) extra += ' · 요청: ' + designTrim(f.note);
+    var subParts = [designStoreLabel(it.storeId)];
+    if (!isEtc) subParts.push('수량 ' + qty + '개');
+    return '<li class="sc-receipt-line sc-receipt-line-design' + (isEtc ? ' is-etc' : '') + '" data-receipt-line="' + esc(key) + '" data-receipt-type="' + esc(type) + '">' +
         '<span class="sc-receipt-no">' + (idx + 1) + '</span>' +
         '<div class="sc-receipt-body">' +
-          '<strong class="sc-receipt-name">' + esc(it.productName) + '</strong>' +
-          '<span class="sc-receipt-opts">' + esc(size.label + ' ' + String(size.dims).replace(/mm$/, '') + ' · ' + season.label + ' · 원산지 ' + (it.showOrigin === false ? 'X' : 'O')) + '</span>' +
-          '<span class="sc-receipt-sub">' + esc(storeLabel(it.storeId || '')) + ' · ' + esc(it.priceText || '—') + '</span>' +
+          '<span class="sc-receipt-title-row"><span class="sc-receipt-typebadge sc-type-' + esc(type) + '" data-receipt-badge="' + esc(badge) + '">' + esc(badge) + '</span>' +
+          '<strong class="sc-receipt-name">' + esc(title) + '</strong></span>' +
+          '<span class="sc-receipt-opts">' + esc(opts.filter(Boolean).join(' · ') + extra) + '</span>' +
+          '<span class="sc-receipt-sub">' + esc(subParts.join(' · ')) + '</span>' +
+        '</div>' +
+        (isEtc ? '' :
+          '<div class="sc-receipt-qty" role="group" aria-label="' + esc(title) + ' 수량">' +
+            '<button type="button" class="sc-receipt-qty-btn" data-action="rcpt-dec" data-rcpt-key="' + esc(key) + '"' + (qty <= 1 ? ' disabled' : '') + ' aria-label="수량 줄이기">−</button>' +
+            '<span class="sc-receipt-qty-num" data-receipt-qty>' + qty + '</span>' +
+            '<button type="button" class="sc-receipt-qty-btn" data-action="rcpt-inc" data-rcpt-key="' + esc(key) + '"' + (qty >= DESIGN_MAX_QTY ? ' disabled' : '') + ' aria-label="수량 늘리기">+</button>' +
+          '</div>') +
+        '<button type="button" class="sc-receipt-x" data-action="rcpt-remove" data-rcpt-key="' + esc(key) + '" aria-label="' + esc(title) + ' 삭제">×</button>' +
+      '</li>';
+  }
+
+  /* 영수증 한 줄 — 종류 배지 · 이름/제품명 · 옵션 요약 · 점포/금액 · 수량 − n + · × 삭제 */
+  function receiptLineHtml(it, idx) {
+    var key = receiptLineKey(it);
+    if (isDesignReceiptItem(it)) return designReceiptLineHtml(it, idx, key);
+    var size = SIZES[it.size] || SIZES.std;
+    var season = SEASONS[it.season] || SEASONS.basic;
+    var qty = clampQty(it.qty === undefined ? 1 : it.qty);
+    var noteText = designTrim(it.note);
+    return '<li class="sc-receipt-line" data-receipt-line="' + esc(key) + '" data-receipt-type="showcard">' +
+        '<span class="sc-receipt-no">' + (idx + 1) + '</span>' +
+        '<div class="sc-receipt-body">' +
+          '<span class="sc-receipt-title-row"><span class="sc-receipt-typebadge sc-type-showcard" data-receipt-badge="쇼카드">쇼카드</span>' +
+          '<strong class="sc-receipt-name">' + esc(it.productName) + '</strong></span>' +
+          '<span class="sc-receipt-opts">' + esc(size.label + ' ' + String(size.dims).replace(/mm$/, '') + ' · ' + season.label + ' · 원산지 ' + (it.showOrigin === false ? 'X' : 'O') + ' · 코팅 ' + (it.coating === false ? 'X' : 'O')) + '</span>' +
+          '<span class="sc-receipt-sub">' + esc(storeLabel(it.storeId || '')) + ' · ' + esc(it.priceText || '—') + (noteText ? ' · 요청: ' + esc(noteText) : '') + '</span>' +
         '</div>' +
         '<div class="sc-receipt-qty" role="group" aria-label="' + esc(it.productName) + ' 수량">' +
           '<button type="button" class="sc-receipt-qty-btn" data-action="rcpt-dec" data-rcpt-key="' + esc(key) + '"' + (qty <= 1 ? ' disabled' : '') + ' aria-label="수량 줄이기">−</button>' +
@@ -1110,9 +1889,10 @@
     var html = '<header class="sc-receipt-head">' +
         '<div class="sc-receipt-title">' +
           '<span class="sc-receipt-brand">HARE,HARE</span>' +
-          '<h3>쇼카드 신청서</h3>' +
+          '<h3>디자인 신청서</h3>' +
+          '<span class="sc-receipt-kinds">쇼카드 · 피오피 · 배너 · 케익 토퍼 · 라벨출력 · 기타</span>' +
         '</div>' +
-        '<span class="sc-receipt-count badge badge-muted" data-sc-receipt-count>' + totals.kinds + '종 · ' + totals.cards + '장</span>' +
+        '<span class="sc-receipt-count badge badge-muted" data-sc-receipt-count>' + esc(receiptCountText(totals)) + '</span>' +
       '</header>';
     var metaParts = [];
     if (list.length) {
@@ -1123,10 +1903,30 @@
     }
     html += '<p class="sc-receipt-meta hint" data-sc-receipt-meta>' + esc(metaParts.join(' · ')) + '</p>';
     if (notice) {
+      var splitNotice = (notice.showKinds !== undefined || notice.designKinds !== undefined);
+      var nShow = splitNotice ? (notice.showKinds || 0) : (notice.kinds || 0);
+      var nDesign = splitNotice ? (notice.designKinds || 0) : 0;
+      var nShowCards = notice.showCards !== undefined ? notice.showCards : notice.cards;
+      var nTitle, nSub, nBtns = '';
+      if (splitNotice) {
+        if (nShow && nDesign) nTitle = '쇼카드 ' + nShow + '건 → A4 출력함, 디자인 요청 ' + nDesign + '건 → 디자인 요청함으로 보냈어요!';
+        else if (nShow) nTitle = nShow + '건(' + (nShowCards || 0) + '장)을 A4 출력함으로 보냈어요!';
+        else nTitle = '디자인 요청 ' + nDesign + '건을 디자인 요청함으로 보냈어요!';
+        var subs = [];
+        if (nShow) subs.push((notice.a4Pages ? 'A4 ' + notice.a4Pages + '장 예상 · ' : '') + '같은 사이즈끼리 자동 배치됩니다.');
+        if (nDesign) subs.push('디자인 요청함에서 진행 상태를 확인할 수 있습니다.');
+        nSub = subs.join(' ');
+        if (nShow) nBtns += '<button type="button" class="btn btn-sm btn-primary" data-action="rcpt-goto-a4">A4 출력함 보기</button>';
+        if (nDesign) nBtns += '<button type="button" class="btn btn-sm btn-primary" data-action="rcpt-goto-design">디자인 요청함 보기</button>';
+      } else {
+        nTitle = notice.kinds + '건(' + notice.cards + '장)을 A4 출력함으로 보냈어요!';
+        nSub = (notice.a4Pages ? 'A4 ' + notice.a4Pages + '장 예상 · ' : '') + '같은 사이즈끼리 자동 배치됩니다.';
+        nBtns = '<button type="button" class="btn btn-sm btn-primary" data-action="rcpt-goto-a4">A4 출력함 보기</button>';
+      }
       html += '<div class="sc-receipt-notice" data-sc-receipt-notice>' +
-          '<strong class="sc-receipt-notice-title">' + notice.kinds + '건(' + notice.cards + '장)을 A4 출력함으로 보냈어요!</strong>' +
-          '<span class="hint sc-receipt-notice-sub">' + esc((notice.a4Pages ? 'A4 ' + notice.a4Pages + '장 예상 · ' : '') + '같은 사이즈끼리 자동 배치됩니다.') + '</span>' +
-          '<button type="button" class="btn btn-sm btn-primary" data-action="rcpt-goto-a4">A4 출력함 보기</button>' +
+          '<strong class="sc-receipt-notice-title">' + esc(nTitle) + '</strong>' +
+          '<span class="hint sc-receipt-notice-sub">' + esc(nSub) + '</span>' +
+          nBtns +
         '</div>';
     }
     html += '<div class="sc-receipt-rule" aria-hidden="true"></div>';
@@ -1135,27 +1935,31 @@
     } else {
       html += '<div class="sc-receipt-empty">' +
           '<span class="sc-receipt-empty-mark" aria-hidden="true">🧾</span>' +
-          '<strong>아직 담은 쇼카드가 없습니다</strong>' +
-          '<p class="hint">왼쪽에서 <b>점포 → 제품 → 사이즈 → 원산지 표시 / 수량</b> 순서로 고르고 <b>+ 추가하기</b>를 누르면 여기에 영수증처럼 차례로 담깁니다.</p>' +
+          '<strong>아직 담은 신청 항목이 없습니다</strong>' +
+          '<p class="hint">왼쪽 위 <b>신청 종류</b>(쇼카드 · 피오피 · 배너 · 케익 토퍼 · 라벨출력 · 기타)를 고르고 항목을 채운 뒤 <b>+ 추가하기</b>를 누르면 여기에 영수증처럼 차례로 담깁니다.</p>' +
         '</div>';
     }
     html += '<div class="sc-receipt-rule" aria-hidden="true"></div>';
     var sizeSum = totals.sizes.map(function (p) {
       return p.label + ' ' + p.cards + '장 → A4 ' + p.pages + '장';
     }).join(' · ');
+    var splitText = list.length
+      ? '쇼카드 ' + totals.showcardKinds + '건 → A4 출력함 · 기타 디자인 ' + totals.designKinds + '건 → 디자인 요청함'
+      : '';
     html += '<footer class="sc-receipt-foot">' +
         '<div class="sc-receipt-total-row">' +
-          '<strong class="sc-receipt-total" data-sc-receipt-total>총 ' + totals.kinds + '종 · ' + totals.cards + '장</strong>' +
-          '<span class="sc-receipt-a4" data-sc-receipt-a4>' + (totals.a4Pages ? 'A4 ' + totals.a4Pages + '장 예상' : 'A4 0장') + '</span>' +
+          '<strong class="sc-receipt-total" data-sc-receipt-total>' + esc(receiptTotalText(totals)) + '</strong>' +
+          '<span class="sc-receipt-a4" data-sc-receipt-a4>' + (totals.a4Pages ? 'A4 ' + totals.a4Pages + '장 예상' : (totals.designKinds ? '디자인 요청 ' + totals.designKinds + '건' : 'A4 0장')) + '</span>' +
         '</div>' +
+        (splitText ? '<p class="sc-receipt-split" data-sc-receipt-split>' + esc(splitText) + '</p>' : '') +
         '<p class="hint sc-receipt-sizes" data-sc-receipt-sizes>' + esc(sizeSum || '사이즈별로 A4 한 장에 자동 배치됩니다.') + '</p>' +
         '<div class="sc-receipt-btns">' +
           '<button type="button" class="btn btn-sm btn-ghost" data-action="rcpt-clear"' + ((list.length && !submitting) ? '' : ' disabled') + '>비우기</button>' +
           '<button type="button" class="btn btn-primary sc-receipt-submit" data-action="rcpt-submit"' + ((list.length && !submitting) ? '' : ' disabled') + '>' +
-            (submitting ? '보내는 중…' : '신청하기 (A4 출력함으로 보내기) <span class="sc-receipt-submit-count">' + totals.kinds + '건</span>') +
+            receiptSubmitLabel(totals, submitting) +
           '</button>' +
         '</div>' +
-        '<p class="hint sc-receipt-local">' + esc(o.localNote || '영수증 초안은 이 기기에 자동 보관됩니다. [신청하기]를 누르면 담은 항목이 한 번에 A4 출력함으로 전송됩니다.') + '</p>' +
+        '<p class="hint sc-receipt-local">' + esc(o.localNote || '영수증 초안은 이 기기에 자동 보관됩니다. [신청하기]를 누르면 쇼카드는 A4 출력함, 나머지 디자인은 디자인 요청함으로 전송됩니다.') + '</p>' +
       '</footer>';
     return html;
   }
@@ -1499,8 +2303,22 @@
       search: '',
       selectedId: readSelectedId(),
       manualIngId: '',
-      /* 탭 1 · 점포 신청 */
-      req: { storeId: '', productId: '', size: 'std', season: 'basic', showOrigin: true, qty: 1, search: '' },
+      /* 탭 1 · 점포 신청 (root-v14 · 신청 종류 6종 + 통합 영수증) */
+      req: { type: 'showcard', storeId: '', productId: '', size: 'std', season: 'basic', showOrigin: true, coating: true, note: '', qty: 1, search: '' },
+      /* root-v14 · 디자인 종류별 입력값 (피오피·배너·케익 토퍼·라벨출력·기타) */
+      reqDesign: {
+        pop: defaultDesignValues('pop'),
+        banner: defaultDesignValues('banner'),
+        topper: defaultDesignValues('topper'),
+        label: defaultDesignValues('label'),
+        etc: defaultDesignValues('etc')
+      },
+      /* root-v14 · 디자인 요청함 (shared/catalog/designRequests 실시간 읽기 + 이 기기 저장 fallback) */
+      dsr: {
+        live: false, ready: false, error: '', remote: {}, local: readLocalDesignMap(),
+        filterStore: 'all', filterStatus: 'all', sort: 'desc',
+        memoEditId: '', memoDraft: '', editId: '', editDraft: null
+      },
       editingId: '',
       /* 탭 2 · A4 출력함 */
       a4: { size: 'std', status: 'pending', storeId: '' },
@@ -1535,7 +2353,7 @@
         '<div>' +
           '<span class="eyebrow">SHOWCARD · POP</span>' +
           '<h2>쇼카드 및 POP 스튜디오</h2>' +
-          '<p>점포에서 제품 이름표(쇼카드)를 신청할 때 왼쪽에서 점포 · 제품 · 사이즈 · 원산지 표시 / 수량을 고르고 [+ 추가하기]로 오른쪽 영수증 신청서에 차곡차곡 담은 뒤, [신청하기]로 한 번에 A4 출력함에 보내면 같은 사이즈끼리 A4 한 장에 자동 배치되어 인쇄 · PDF로 출력됩니다.</p>' +
+          '<p>점포에서 쇼카드 · 피오피 · 배너(실사 출력) · 케익 토퍼 · 라벨출력 · 기타 디자인을 신청합니다. 왼쪽 위 <b>신청 종류</b>를 고르고 항목을 채워 [+ 추가하기]로 오른쪽 영수증 신청서에 차곡차곡 담은 뒤, [신청하기] 한 번으로 쇼카드는 A4 출력함에, 나머지 디자인은 디자인 요청함에 자동으로 나뉘어 전송됩니다.</p>' +
         '</div>' +
         '<div class="page-actions">' +
           '<a class="link-quiet" href="#/origin">원산지 관리 →</a>' +
@@ -1545,52 +2363,67 @@
       '<div class="tabs showcard-tabs" role="tablist" aria-label="쇼카드 스튜디오 탭">' +
         '<button type="button" class="auth-tab is-active" role="tab" data-sc-tab="request" aria-selected="true">점포 신청</button>' +
         '<button type="button" class="auth-tab" role="tab" data-sc-tab="a4" aria-selected="false">A4 출력함 <span class="sc-tab-count" id="sc-tab-count-a4">(0)</span></button>' +
+        '<button type="button" class="auth-tab" role="tab" data-sc-tab="design" aria-selected="false">디자인 요청함 <span class="sc-tab-count" id="sc-tab-count-design">(0)</span></button>' +
         '<button type="button" class="auth-tab" role="tab" data-sc-tab="preview" aria-selected="false">미리보기 · 원산지</button>' +
         '<button type="button" class="auth-tab" role="tab" data-sc-tab="manage" aria-selected="false">관리</button>' +
       '</div>' +
 
-      /* ---------- 탭 1 · 점포 신청 (root-v13 · 왼쪽 입력 → 오른쪽 영수증 신청서 일괄 신청) ---------- */
+      /* ---------- 탭 1 · 점포 신청 (root-v14 · 6종 통합 영수증 신청서) ---------- */
       '<section class="sc-panel" data-sc-panel="request" role="tabpanel">' +
         '<div class="sc-request-layout">' +
           '<div class="sc-request-left">' +
             '<section class="card sc-request-form">' +
+              '<div class="sc-step sc-type-step">' +
+                '<div class="sc-step-head"><span class="sc-step-no">0</span><h3>신청 종류</h3><p class="hint">6가지 중 원하는 출력물을 고르세요. 종류에 따라 입력 항목이 바뀝니다.</p></div>' +
+                '<div id="sc-type-tabs" class="sc-type-tabs" role="tablist" aria-label="신청 종류"></div>' +
+              '</div>' +
               '<div id="sc-req-editing"></div>' +
               '<div class="sc-step">' +
-                '<div class="sc-step-head"><span class="sc-step-no">1</span><h3>점포 선택</h3><p class="hint">점포별 별도 금액이 있으면 자동 우선 적용됩니다. 담은 항목은 담았을 때의 점포가 유지됩니다.</p></div>' +
+                '<div class="sc-step-head"><span class="sc-step-no">1</span><h3>점포 선택</h3><p class="hint" id="sc-store-hint">점포별 별도 금액이 있으면 자동 우선 적용됩니다. 담은 항목은 담았을 때의 점포가 유지됩니다.</p></div>' +
                 '<div id="sc-store-chips" class="sc-chip-row"></div>' +
               '</div>' +
-              '<div class="sc-step">' +
-                '<div class="sc-step-head"><span class="sc-step-no">2</span><h3>제품 검색</h3><p class="hint">고객 판매명 · 약칭 · 카테고리로 찾습니다.</p></div>' +
-                '<label class="search-box showcard-search-box"><span class="sr-only">제품 검색</span>' +
-                  '<input type="search" class="search-input" data-sc-req-search placeholder="예: 우유마들렌, 초코, 마들렌" autocomplete="off">' +
-                '</label>' +
-                '<div id="sc-req-results" class="sc-req-results"></div>' +
-                '<div id="sc-req-selected" class="sc-req-selected"></div>' +
-              '</div>' +
-              '<div class="sc-step">' +
-                '<div class="sc-step-head"><span class="sc-step-no">3</span><h3>사이즈</h3><p class="hint">같은 사이즈끼리 A4 한 장에 모여 출력됩니다.</p></div>' +
-                '<div id="sc-size-btns" class="sc-seg"></div>' +
-              '</div>' +
-              '<div class="sc-step">' +
-                '<div class="sc-step-head"><span class="sc-step-no">4</span><h3>디자인</h3><p class="hint">기본 · 시즌1 · 시즌2 배경을 고릅니다.</p></div>' +
-                '<div id="sc-season-btns" class="sc-seg"></div>' +
-              '</div>' +
-              '<div class="sc-step">' +
-                '<div class="sc-step-head"><span class="sc-step-no">5</span><h3>원산지 표시 유무 · 수량</h3><p class="hint">원산지 OFF는 원산지·알레르기 없이 크게 표시합니다.</p></div>' +
-                '<div class="sc-opt-row">' +
-                  '<label class="sc-switch"><input type="checkbox" data-sc-origin-toggle checked><span>원산지 표시</span></label>' +
-                  '<div class="sc-qty">' +
-                    '<span class="sc-opt-label sc-qty-label">수량</span>' +
-                    '<button type="button" class="sc-qty-btn" data-action="req-qty-down" aria-label="수량 줄이기">−</button>' +
-                    '<input type="number" class="sc-qty-input" min="1" max="' + MAX_QTY + '" step="1" data-sc-qty value="1" aria-label="수량">' +
-                    '<button type="button" class="sc-qty-btn" data-action="req-qty-up" aria-label="수량 늘리기">+</button>' +
-                    '<span class="hint">장 (1~' + MAX_QTY + ')</span>' +
+              '<div id="sc-req-showcard-body" class="sc-req-type-body">' +
+                '<div class="sc-step">' +
+                  '<div class="sc-step-head"><span class="sc-step-no">2</span><h3>제품 검색</h3><p class="hint">고객 판매명 · 약칭 · 카테고리로 찾습니다.</p></div>' +
+                  '<label class="search-box showcard-search-box"><span class="sr-only">제품 검색</span>' +
+                    '<input type="search" class="search-input" data-sc-req-search placeholder="예: 우유마들렌, 초코, 마들렌" autocomplete="off">' +
+                  '</label>' +
+                  '<div id="sc-req-results" class="sc-req-results"></div>' +
+                  '<div id="sc-req-selected" class="sc-req-selected"></div>' +
+                '</div>' +
+                '<div class="sc-step">' +
+                  '<div class="sc-step-head"><span class="sc-step-no">3</span><h3>사이즈</h3><p class="hint">같은 사이즈끼리 A4 한 장에 모여 출력됩니다.</p></div>' +
+                  '<div id="sc-size-btns" class="sc-seg"></div>' +
+                '</div>' +
+                '<div class="sc-step">' +
+                  '<div class="sc-step-head"><span class="sc-step-no">4</span><h3>디자인</h3><p class="hint">기본 · 시즌1 · 시즌2 배경을 고릅니다.</p></div>' +
+                  '<div id="sc-season-btns" class="sc-seg"></div>' +
+                '</div>' +
+                '<div class="sc-step">' +
+                  '<div class="sc-step-head"><span class="sc-step-no">5</span><h3>원산지 표시 유무 · 코팅 · 수량</h3><p class="hint">원산지 OFF는 원산지·알레르기 없이 크게 표시합니다.</p></div>' +
+                  '<div class="sc-opt-row">' +
+                    '<label class="sc-switch"><input type="checkbox" data-sc-origin-toggle checked><span>원산지 표시</span></label>' +
+                    '<div class="sc-coating"><span class="sc-opt-label">코팅</span><div id="sc-coating-btns" class="sc-seg sc-seg-sm"></div></div>' +
+                    '<div class="sc-qty">' +
+                      '<span class="sc-opt-label sc-qty-label">수량</span>' +
+                      '<button type="button" class="sc-qty-btn" data-action="req-qty-down" aria-label="수량 줄이기">−</button>' +
+                      '<input type="number" class="sc-qty-input" min="1" max="' + MAX_QTY + '" step="1" data-sc-qty value="1" aria-label="수량">' +
+                      '<button type="button" class="sc-qty-btn" data-action="req-qty-up" aria-label="수량 늘리기">+</button>' +
+                      '<span class="hint">장 (1~' + MAX_QTY + ')</span>' +
+                    '</div>' +
                   '</div>' +
                 '</div>' +
+                '<div class="sc-step">' +
+                  '<div class="sc-step-head"><span class="sc-step-no">6</span><h3>요청 사항 <small>(선택)</small></h3><p class="hint">문구 수정 · 배치 등 전달할 내용이 있으면 적어 주세요.</p></div>' +
+                  '<textarea class="sc-df-input" rows="2" data-sc-req-note placeholder="예: 가격 글씨 조금 크게, 문구 수정 등"></textarea>' +
+                '</div>' +
+              '</div>' +
+              '<div id="sc-req-design-body" class="sc-req-type-body" hidden>' +
+                '<div id="sc-req-design-fields"></div>' +
               '</div>' +
               '<div id="sc-req-submit" class="sc-req-submit"></div>' +
             '</section>' +
-            '<section class="card sc-request-preview">' +
+            '<section class="card sc-request-preview" id="sc-req-preview-card">' +
               '<header class="card-head">' +
                 '<div>' +
                   '<span class="eyebrow">LIVE PREVIEW</span>' +
@@ -1602,8 +2435,11 @@
               '<div id="sc-req-card-preview" class="sc-card-stage"></div>' +
               '<div id="sc-req-a4-info" class="sc-a4-info"></div>' +
             '</section>' +
+            '<section class="card sc-request-preview" id="sc-req-design-preview" hidden>' +
+              '<div id="sc-req-design-summary"></div>' +
+            '</section>' +
           '</div>' +
-          '<section class="card sc-receipt-card" aria-label="쇼카드 신청서 영수증">' +
+          '<section class="card sc-receipt-card" aria-label="디자인 신청서 영수증">' +
             '<div id="sc-receipt" class="sc-receipt" data-sc-receipt></div>' +
           '</section>' +
         '</div>' +
@@ -1662,7 +2498,28 @@
         '</div>' +
       '</section>' +
 
-      /* ---------- 탭 3 · 미리보기 · 원산지 (root-v7 유지) ---------- */
+      /* ---------- 탭 3 · 디자인 요청함 (root-v14 · 피오피·배너·케익 토퍼·라벨출력·기타) ---------- */
+      '<section class="sc-panel" data-sc-panel="design" role="tabpanel" hidden>' +
+        '<div class="card sc-dsr-toolbar">' +
+          '<div class="sc-dsr-top">' +
+            '<div class="sc-dsr-summary-wrap">' +
+              '<span class="eyebrow">DESIGN REQUESTS</span>' +
+              '<h3>디자인 요청함</h3>' +
+              '<p class="sc-dsr-summary" id="sc-dsr-summary" data-dsr-summary></p>' +
+            '</div>' +
+            '<div id="sc-dsr-legacy" class="sc-dsr-legacy"></div>' +
+          '</div>' +
+          '<div class="sc-a4-row sc-dsr-filters">' +
+            '<div class="sc-a4-group"><span class="origin-preview-cap">점포</span><div id="sc-dsr-store-filter" class="sc-chip-row"></div></div>' +
+            '<div class="sc-a4-group"><span class="origin-preview-cap">상태</span><div id="sc-dsr-status-filter" class="sc-chip-row"></div></div>' +
+            '<div class="sc-a4-group"><span class="origin-preview-cap">정렬</span><div id="sc-dsr-sort" class="sc-seg"></div></div>' +
+          '</div>' +
+          '<p id="sc-dsr-sync-note" class="hint sc-a4-sync-note"></p>' +
+        '</div>' +
+        '<div id="sc-dsr-list" class="sc-dsr-list"></div>' +
+      '</section>' +
+
+      /* ---------- 탭 4 · 미리보기 · 원산지 (root-v7 유지) ---------- */
       '<section class="sc-panel" data-sc-panel="preview" role="tabpanel" hidden>' +
         '<div class="showcard-layout">' +
           '<section class="card showcard-picker">' +
@@ -1681,7 +2538,7 @@
         '</div>' +
       '</section>' +
 
-      /* ---------- 탭 4 · 관리 (root-v12 디자인 · 위치 · 프리셋) ---------- */
+      /* ---------- 탭 5 · 관리 (root-v12 디자인 · 위치 · 프리셋) ---------- */
       '<section class="sc-panel" data-sc-panel="manage" role="tabpanel" hidden>' +
         '<div id="sc-manage-root"></div>' +
       '</section>';
@@ -1701,7 +2558,25 @@
     var reqA4InfoHost = container.querySelector('#sc-req-a4-info');
     var reqSubmitHost = container.querySelector('#sc-req-submit');
     var reqEditingHost = container.querySelector('#sc-req-editing');
+    var reqTypeHost = container.querySelector('#sc-type-tabs');
+    var reqShowcardBody = container.querySelector('#sc-req-showcard-body');
+    var reqDesignBody = container.querySelector('#sc-req-design-body');
+    var reqDesignFieldsHost = container.querySelector('#sc-req-design-fields');
+    var reqPreviewCard = container.querySelector('#sc-req-preview-card');
+    var reqDesignPreviewHost = container.querySelector('#sc-req-design-preview');
+    var reqDesignSummaryHost = container.querySelector('#sc-req-design-summary');
+    var reqCoatingHost = container.querySelector('#sc-coating-btns');
+    var reqNoteInput = container.querySelector('[data-sc-req-note]');
+    var reqStoreHintHost = container.querySelector('#sc-store-hint');
     var receiptHost = container.querySelector('#sc-receipt');
+    var designTabCountHost = container.querySelector('#sc-tab-count-design');
+    var dsrSummaryHost = container.querySelector('#sc-dsr-summary');
+    var dsrStoreFilterHost = container.querySelector('#sc-dsr-store-filter');
+    var dsrStatusFilterHost = container.querySelector('#sc-dsr-status-filter');
+    var dsrSortHost = container.querySelector('#sc-dsr-sort');
+    var dsrSyncNoteHost = container.querySelector('#sc-dsr-sync-note');
+    var dsrLegacyHost = container.querySelector('#sc-dsr-legacy');
+    var dsrListHost = container.querySelector('#sc-dsr-list');
     var a4SizeTabsHost = container.querySelector('#sc-a4-size-tabs');
     var a4StatusHost = container.querySelector('#sc-a4-status-filter');
     var a4StoreSel = container.querySelector('#sc-a4-store');
@@ -1824,6 +2699,217 @@
         return '<span class="sc-sync-off">● 실시간 연결 없음</span> — 규칙 추가 전까지 이 기기 저장 / 관리자 로그인 시 실시간. (' + esc(rq.error) + ')';
       }
       return '<span class="sc-sync-off">● 이 기기 저장</span> — 규칙 추가 전까지 이 기기 저장 / 관리자 로그인 시 실시간.';
+    }
+
+    /* ============================================================
+     * root-v14 · 디자인 요청함 상태 · 저장 (shared/catalog/designRequests)
+     * ============================================================ */
+    function canWriteDesignRealtime() {
+      if (!firebaseAvailable()) return false;
+      if (state.dsr.error) return false;
+      return canManageCatalog();
+    }
+
+    function mergedDesignRequests() {
+      var out = {};
+      Object.keys(state.dsr.remote || {}).forEach(function (k) {
+        out[k] = Object.assign({}, state.dsr.remote[k], { _source: 'remote' });
+      });
+      Object.keys(state.dsr.local || {}).forEach(function (k) {
+        out[k] = Object.assign({}, state.dsr.local[k], { _source: 'local' });
+      });
+      return Object.keys(out).map(function (k) { return out[k]; });
+    }
+
+    function findMergedDesign(id) {
+      var list = mergedDesignRequests();
+      for (var i = 0; i < list.length; i++) if (list[i].id === id) return list[i];
+      return null;
+    }
+
+    function setLocalDesignMap(map) {
+      writeLocalDesignMap(map);
+      state.dsr.local = map;
+    }
+
+    function cleanDesignRecord(rec) {
+      var out = {};
+      for (var k in rec) { if (Object.prototype.hasOwnProperty.call(rec, k) && k !== '_source') out[k] = rec[k]; }
+      return out;
+    }
+
+    /* 이 기기(local) 기록은 로컬 체험으로 편집 가능, 실시간(remote) 기록은 관리자만 편집 가능 */
+    function canEditDesignRecord(rec) {
+      if (!rec) return false;
+      if (rec._source === 'remote') return canWriteDesignRealtime();
+      return true;
+    }
+
+    function designSyncNoteHtml() {
+      var d = state.dsr;
+      if (d.live && !d.error) {
+        if (canWriteDesignRealtime()) {
+          return '<span class="sc-sync-on">● 실시간 동기화</span> — 관리자 로그인: 디자인 요청함이 shared/catalog/designRequests에 저장되어 전 기기에 실시간 반영됩니다.';
+        }
+        return '<span class="sc-sync-on">● 실시간 동기화 (읽기)</span> — 규칙 추가 전까지 이 기기 저장 / 관리자 로그인 시 실시간. 지금 신청한 내역은 이 기기의 로컬 체험으로 저장되고, 관리자가 저장한 디자인 요청은 실시간으로 표시됩니다. (운영 DB 쓰기는 관리자 로그인 시에만) ';
+      }
+      if (d.ready && d.error) {
+        return '<span class="sc-sync-off">● 실시간 연결 없음</span> — 규칙 추가 전까지 이 기기 저장 / 관리자 로그인 시 실시간. (' + esc(d.error) + ')';
+      }
+      return '<span class="sc-sync-off">● 이 기기 저장</span> — 규칙 추가 전까지 이 기기 저장 / 관리자 로그인 시 실시간.';
+    }
+
+    function saveDesignRecord(rec) {
+      var inRemote = rec._source === 'remote' || !!state.dsr.remote[rec.id];
+      var clean = cleanDesignRecord(rec);
+      if (inRemote) {
+        if (!canWriteDesignRealtime()) {
+          util.toast('관리자가 저장한 디자인 요청은 관리자 로그인 시 변경할 수 있습니다.', 'error');
+          return Promise.resolve(null);
+        }
+        return Promise.resolve(WS.store.set(DESIGN_PATH + '/' + clean.id, clean)).then(function () {
+          state.dsr.remote[clean.id] = clean;
+          var local = readLocalDesignMap();
+          if (local[clean.id]) { delete local[clean.id]; setLocalDesignMap(local); }
+          renderDesignRequests();
+          return clean;
+        });
+      }
+      var map = readLocalDesignMap();
+      map[clean.id] = clean;
+      setLocalDesignMap(map);
+      renderDesignRequests();
+      return Promise.resolve(clean);
+    }
+
+    function setDesignStatus(id, status) {
+      var rec = findMergedDesign(id);
+      if (!rec || !DESIGN_STATUS[status]) return;
+      if (!canEditDesignRecord(rec)) {
+        util.toast('관리자가 저장한 디자인 요청은 관리자 로그인 시 상태를 변경할 수 있습니다.', 'error');
+        renderDesignRequests();
+        return;
+      }
+      var next = cleanDesignRecord(rec);
+      next.status = status;
+      next.updatedAt = new Date().toISOString();
+      saveDesignRecord(assign({}, next, { _source: rec._source })).then(function (saved) {
+        if (saved) util.toast('상태를 "' + designStatusLabel(status) + '"로 변경했습니다.');
+      }).catch(function (err) {
+        util.toast('상태를 변경하지 못했습니다. ' + (err && err.message ? err.message : ''), 'error');
+        renderDesignRequests();
+      });
+    }
+
+    function saveDesignMemo(id, text) {
+      var rec = findMergedDesign(id);
+      if (!rec) return;
+      if (!canEditDesignRecord(rec)) {
+        util.toast('관리자가 저장한 디자인 요청은 관리자 로그인 시 의견을 수정할 수 있습니다.', 'error');
+        return;
+      }
+      var next = cleanDesignRecord(rec);
+      next.adminMemo = designTrim(text);
+      next.updatedAt = new Date().toISOString();
+      state.dsr.memoEditId = '';
+      state.dsr.memoDraft = '';
+      saveDesignRecord(assign({}, next, { _source: rec._source })).then(function (saved) {
+        if (saved) util.toast('관리자 의견을 저장했습니다.');
+      });
+    }
+
+    function saveDesignEdit(id) {
+      var rec = findMergedDesign(id);
+      if (!rec || state.dsr.editId !== id || !state.dsr.editDraft) return;
+      if (!canEditDesignRecord(rec)) {
+        util.toast('관리자가 저장한 디자인 요청은 관리자 로그인 시 수정할 수 있습니다.', 'error');
+        return;
+      }
+      var draft = state.dsr.editDraft;
+      var type = rec.type;
+      if (!designFormValid(type, draft.values)) {
+        util.toast('입력 내용을 확인해 주세요. ' + designFormHint(type, draft.values), 'error');
+        return;
+      }
+      var vals = normalizeDesignValues(type, draft.values);
+      var next = cleanDesignRecord(rec);
+      next.storeId = normalizeDesignStoreId(draft.storeId);
+      next.qty = type === 'etc' ? 1 : vals.qty;
+      next.fields = designFieldsFromValues(type, vals);
+      next.updatedAt = new Date().toISOString();
+      saveDesignRecord(assign({}, next, { _source: rec._source })).then(function (saved) {
+        if (!saved) return;
+        state.dsr.editId = '';
+        state.dsr.editDraft = null;
+        renderDesignRequests();
+        util.toast('디자인 요청을 수정했습니다.');
+      });
+    }
+
+    function removeDesignRecord(id) {
+      var rec = findMergedDesign(id);
+      if (!rec) return;
+      var inRemote = rec._source === 'remote';
+      var local = readLocalDesignMap();
+      var inLocal = !!local[id];
+      if (inRemote && !canWriteDesignRealtime()) {
+        util.toast('관리자가 저장한 디자인 요청은 관리자 로그인 시 삭제할 수 있습니다.', 'error');
+        return;
+      }
+      if (inRemote && canWriteDesignRealtime()) {
+        Promise.resolve(WS.store.set(DESIGN_PATH + '/' + id, null)).then(function () {
+          delete state.dsr.remote[id];
+          if (inLocal) { delete local[id]; setLocalDesignMap(local); }
+          renderDesignRequests();
+          util.toast('디자인 요청을 삭제했습니다.');
+        }).catch(function (err) {
+          util.toast('삭제하지 못했습니다. ' + (err && err.message ? err.message : ''), 'error');
+        });
+        return;
+      }
+      if (inLocal) {
+        delete local[id];
+        setLocalDesignMap(local);
+        renderDesignRequests();
+        util.toast('디자인 요청을 삭제했습니다.');
+      }
+    }
+
+    /* 기존 신청 3건 불러오기 — 클릭 시에만 저장(중복 id 자동 제외) */
+    function importLegacyDesignRequests() {
+      var all = mergedDesignRequests();
+      var missing = legacyDesignMissing(all.map(function (r) { return r.id; }));
+      if (!missing.length) {
+        util.toast('기존 신청 3건이 이미 모두 들어와 있습니다.');
+        renderDesignRequests();
+        return;
+      }
+      var recs = missing.map(function (r) { return normalizeDesignRequest(JSON.parse(JSON.stringify(r)), r.id) || r; });
+      if (canWriteDesignRealtime()) {
+        var patch = {};
+        recs.forEach(function (r) { patch[r.id] = r; });
+        var job;
+        if (typeof WS.store.update === 'function') job = WS.store.update(DESIGN_PATH, patch);
+        else job = Promise.all(recs.map(function (r) { return WS.store.set(DESIGN_PATH + '/' + r.id, r); }));
+        Promise.resolve(job).then(function () {
+          recs.forEach(function (r) { state.dsr.remote[r.id] = r; });
+          var local = readLocalDesignMap();
+          var changed = false;
+          recs.forEach(function (r) { if (local[r.id]) { delete local[r.id]; changed = true; } });
+          if (changed) setLocalDesignMap(local);
+          renderDesignRequests();
+          util.toast('기존 신청 ' + recs.length + '건을 디자인 요청함에 불러왔습니다.');
+        }).catch(function (err) {
+          util.toast('기존 신청을 불러오지 못했습니다. ' + (err && err.message ? err.message : ''), 'error');
+          renderDesignRequests();
+        });
+        return;
+      }
+      var map = readLocalDesignMap();
+      recs.forEach(function (r) { map[r.id] = r; });
+      setLocalDesignMap(map);
+      renderDesignRequests();
+      util.toast('기존 신청 ' + recs.length + '건을 이 기기에 불러왔습니다.');
     }
 
     /* ============================================================
@@ -2519,13 +3605,34 @@
       });
     }
 
+    function renderReqTypeTabs() {
+      if (!reqTypeHost) return;
+      reqTypeHost.innerHTML = REQUEST_TYPES.map(function (t) {
+        var on = state.req.type === t.key;
+        return '<button type="button" class="sc-type-btn' + (on ? ' is-active' : '') + '" role="tab" aria-selected="' + (on ? 'true' : 'false') + '" data-action="req-type" data-type="' + esc(t.key) + '">' + esc(t.label) + '</button>';
+      }).join('');
+    }
+
     function renderReqChips() {
       if (!reqChipsHost) return;
-      var html = '<button type="button" class="chip-btn' + (state.req.storeId === '' ? ' is-active' : '') + '" data-action="req-store" data-store-id="">전체</button>';
-      html += storeList().map(function (s) {
-        return '<button type="button" class="chip-btn' + (state.req.storeId === s.id ? ' is-active' : '') + '" data-action="req-store" data-store-id="' + esc(s.id) + '" title="' + esc(s.name) + '">' + esc(s.short) + '</button>';
-      }).join('');
+      var isShowcard = state.req.type === 'showcard';
+      var html;
+      if (isShowcard) {
+        html = '<button type="button" class="chip-btn' + (state.req.storeId === '' ? ' is-active' : '') + '" data-action="req-store" data-store-id="">전체</button>';
+        html += storeList().map(function (s) {
+          return '<button type="button" class="chip-btn' + (state.req.storeId === s.id ? ' is-active' : '') + '" data-action="req-store" data-store-id="' + esc(s.id) + '" title="' + esc(s.name) + '">' + esc(s.short) + '</button>';
+        }).join('');
+      } else {
+        html = designStoreOptions().map(function (s) {
+          return '<button type="button" class="chip-btn' + (String(state.req.storeId || '') === s.id ? ' is-active' : '') + '" data-action="req-store" data-store-id="' + esc(s.id) + '" title="' + esc(s.label) + '">' + esc(s.label) + '</button>';
+        }).join('');
+      }
       reqChipsHost.innerHTML = html;
+      if (reqStoreHintHost) {
+        reqStoreHintHost.textContent = isShowcard
+          ? '점포별 별도 금액이 있으면 자동 우선 적용됩니다. 담은 항목은 담았을 때의 점포가 유지됩니다.'
+          : '전 지점 또는 신청할 점포를 고르세요. 담은 항목은 담았을 때의 점포가 유지됩니다.';
+      }
     }
 
     function renderReqResults() {
@@ -2579,10 +3686,79 @@
           return '<button type="button" class="sc-seg-btn' + (state.req.season === k ? ' is-active' : '') + '" data-action="req-season" data-season="' + k + '">' + esc(s.label) + '</button>';
         }).join('');
       }
+      if (reqCoatingHost) {
+        reqCoatingHost.innerHTML =
+          '<button type="button" class="sc-seg-btn' + (state.req.coating !== false ? ' is-active' : '') + '" data-action="req-coating" data-coating="1">O</button>' +
+          '<button type="button" class="sc-seg-btn' + (state.req.coating === false ? ' is-active' : '') + '" data-action="req-coating" data-coating="0">X</button>';
+      }
       if (reqQtyInput && reqQtyInput.value !== undefined && String(reqQtyInput.value) !== String(state.req.qty)) {
         reqQtyInput.value = String(state.req.qty);
       }
       if (reqOriginInput && reqOriginInput.checked !== undefined) reqOriginInput.checked = state.req.showOrigin !== false;
+      if (reqNoteInput && reqNoteInput.value !== undefined && String(reqNoteInput.value || '') !== String(state.req.note || '')) {
+        reqNoteInput.value = state.req.note || '';
+      }
+    }
+
+    /* ---------------- root-v14 · 신청 종류 전환 · 디자인 입력 필드 ---------------- */
+    function renderReqMode() {
+      var isShowcard = state.req.type === 'showcard';
+      if (reqShowcardBody) reqShowcardBody.hidden = !isShowcard;
+      if (reqDesignBody) reqDesignBody.hidden = isShowcard;
+      if (reqPreviewCard) reqPreviewCard.hidden = !isShowcard;
+      if (reqDesignPreviewHost) reqDesignPreviewHost.hidden = isShowcard;
+    }
+
+    function currentDesignValues(type) {
+      var t = DESIGN_TYPES[type] ? type : state.req.type;
+      if (!state.reqDesign[t]) state.reqDesign[t] = defaultDesignValues(t);
+      return state.reqDesign[t];
+    }
+
+    function renderDesignFields() {
+      if (!reqDesignFieldsHost) return;
+      var type = state.req.type;
+      if (!DESIGN_TYPES[type]) { reqDesignFieldsHost.innerHTML = ''; return; }
+      reqDesignFieldsHost.innerHTML = designFieldsHtml(type, currentDesignValues(type), { scope: 'new' });
+    }
+
+    function renderDesignPreview() {
+      if (!reqDesignSummaryHost) return;
+      var type = state.req.type;
+      if (!DESIGN_TYPES[type]) { reqDesignSummaryHost.innerHTML = ''; return; }
+      var vals = currentDesignValues(type);
+      var ok = designFormValid(type, vals);
+      var hint = designFormHint(type, vals);
+      var rec = { type: type, storeId: state.req.storeId, qty: vals.qty !== undefined ? vals.qty : 1, fields: designFieldsFromValues(type, vals) };
+      var specs = designRecordSpecs(rec);
+      var specsHtml = specs.map(function (p) {
+        return '<span class="sc-dsr-spec"><em>' + esc(p[0]) + '</em><strong>' + esc(p[1]) + '</strong></span>';
+      }).join('');
+      var details = [];
+      if (type === 'pop' && designTrim(vals.content)) {
+        details.push('<p class="sc-dsr-text"><em>공통 내용</em> <span>' + esc(vals.content) + '</span></p>');
+      }
+      if (type === 'etc') {
+        details.push('<p class="sc-dsr-etc-text">' + esc(vals.note || '요청 사항을 입력하면 여기에 미리 보입니다.') + '</p>');
+      }
+      if (type !== 'etc' && designTrim(vals.note)) {
+        details.push('<p class="sc-dsr-text"><em>요청 사항</em> <span>' + esc(vals.note) + '</span></p>');
+      }
+      var notice = type === 'pop' ? POP_NOTICE : (type === 'topper' ? TOPPER_NOTICE : '');
+      reqDesignSummaryHost.innerHTML = '<header class="card-head"><div>' +
+          '<span class="eyebrow">DESIGN REQUEST</span>' +
+          '<h3>' + esc(designTypeLabel(type)) + ' 신청 요약</h3>' +
+          '<p class="hint">' + esc(designStoreLabel(state.req.storeId)) + ' · [신청하기]를 누르면 디자인 요청함으로 전송됩니다.</p>' +
+        '</div>' +
+        '<span class="badge ' + (ok ? 'badge-accent' : 'badge-muted') + '" data-df-valid>' + (ok ? '담을 준비 완료' : '입력 필요') + '</span>' +
+      '</header>' +
+      '<div class="sc-df-summary-card" data-df-summary>' +
+        '<div class="sc-df-summary-title"><span class="sc-receipt-typebadge sc-type-' + esc(type) + '">' + esc(designBadgeLabel(type)) + '</span><strong>' + esc(designTypeLabel(type)) + '</strong></div>' +
+        (specsHtml ? '<div class="sc-dsr-specs">' + specsHtml + '</div>' : '') +
+        details.join('') +
+        (notice ? '<p class="hint sc-df-notice">' + esc(notice) + '</p>' : '') +
+        '<p class="hint sc-df-hint" data-df-hint>' + esc(ok ? '왼쪽 아래 [+ 추가하기]로 영수증에 담은 뒤, [신청하기]로 한 번에 보냅니다.' : hint) + '</p>' +
+      '</div>';
     }
 
     function pendingCountForSize(sizeKey, storeId) {
@@ -2629,8 +3805,20 @@
         esc(rec ? rec.productName : '') + ' 신청을 수정하고 있습니다. <button type="button" class="btn btn-sm btn-ghost" data-action="req-cancel-edit">수정 취소</button></div>';
     }
 
+    function renderDesignSubmitState() {
+      if (!reqSubmitHost) return;
+      var type = state.req.type;
+      var vals = currentDesignValues(type);
+      var ok = designFormValid(type, vals);
+      var hint = designFormHint(type, vals);
+      reqSubmitHost.innerHTML =
+        '<button type="button" class="btn btn-primary sc-submit-btn sc-add-btn" data-action="req-add"' + (ok ? '' : ' disabled') + '>+ 추가하기</button>' +
+        '<p class="hint sc-submit-hint">' + esc(ok ? '누르면 오른쪽 영수증 신청서에 담깁니다. [신청하기]를 누르면 디자인 요청함으로 전송됩니다.' : (hint || '입력 항목을 채워 주세요.')) + '</p>';
+    }
+
     function renderReqSubmitState() {
       if (!reqSubmitHost) return;
+      if (state.req.type !== 'showcard') { renderDesignSubmitState(); return; }
       var entry = (state.loading || state.error) ? null : findCanonicalEntry(state.index, state.req.productId);
       var editing = !!state.editingId;
       if (editing) {
@@ -2648,9 +3836,9 @@
     /* ---------------- root-v13 · 영수증 신청서 렌더 · 조작 ---------------- */
     function receiptLocalNote() {
       if (canWriteRealtime()) {
-        return '관리자 로그인: [신청하기]를 누르면 담은 항목이 한 번에 실시간 신청함(shared/catalog/showcardRequests)으로 전송됩니다.';
+        return '관리자 로그인: [신청하기]를 누르면 쇼카드는 A4 출력함(showcardRequests), 피오피·배너·케익 토퍼·라벨출력·기타는 디자인 요청함(designRequests)으로 한 번에 전송됩니다.';
       }
-      return '영수증 초안은 이 기기에 자동 보관됩니다. [신청하기]를 누르면 담은 항목이 한 번에 A4 출력함으로 전송됩니다.';
+      return '영수증 초안은 이 기기에 자동 보관됩니다. [신청하기]를 누르면 쇼카드는 A4 출력함, 피오피·배너·케익 토퍼·라벨출력·기타는 디자인 요청함으로 전송됩니다.';
     }
 
     function renderReceipt() {
@@ -2672,9 +3860,66 @@
       return null;
     }
 
+    function addCurrentDesignToReceipt() {
+      var type = state.req.type;
+      var vals = currentDesignValues(type);
+      if (!designFormValid(type, vals)) {
+        util.toast(designFormHint(type, vals) || '입력 항목을 채워 주세요.', 'error');
+        return;
+      }
+      var norm = normalizeDesignValues(type, vals);
+      var item = {
+        type: type,
+        storeId: normalizeDesignStoreId(state.req.storeId),
+        qty: type === 'etc' ? 1 : clampDesignQty(norm.qty),
+        fields: designFieldsFromValues(type, norm),
+        addedAt: new Date().toISOString()
+      };
+      if (type === 'etc') {
+        var guard = 0;
+        while (guard < 50 && state.receipt.items.some(function (x) { return receiptLineKey(x) === receiptLineKey(item); })) {
+          guard++;
+          item.addedAt = new Date(new Date(item.addedAt).getTime() + 1).toISOString();
+        }
+      }
+      var key = receiptLineKey(item);
+      var next = state.receipt.items.map(function (it) { return assign({}, it); });
+      var merged = false;
+      var prevQty = 0;
+      for (var i = 0; i < next.length; i++) {
+        if (receiptLineKey(next[i]) === key) {
+          if (type === 'etc') break;
+          prevQty = clampDesignQty(next[i].qty);
+          next[i].qty = clampDesignQty(prevQty + item.qty);
+          merged = true;
+          break;
+        }
+      }
+      if (!merged) next.push(item);
+      state.receipt.items = next;
+      state.receipt.notice = null;
+      persistReceipt();
+      /* 연속 추가 준비: 수량은 1로, 라벨 품목명·기타 내용은 비움 (같은 스펙은 수량 합산) */
+      if (type === 'etc') {
+        state.reqDesign.etc.note = '';
+      } else {
+        if (type === 'label' && state.reqDesign.label) state.reqDesign.label.itemName = '';
+        if (state.reqDesign[type]) state.reqDesign[type].qty = 1;
+      }
+      renderRequestPanel();
+      var totals = receiptTotals(state.receipt.items);
+      var title = designRecordSummary(item);
+      if (merged) {
+        util.toast('같은 요청이 이미 담겨 있어 수량을 합쳤어요. ' + title + ' (' + prevQty + '→' + clampDesignQty(prevQty + item.qty) + '개 · 총 ' + totals.kinds + '건)');
+      } else {
+        util.toast('영수증에 담았어요. ' + title + (type === 'etc' ? '' : ' ×' + item.qty + '개') + ' (총 ' + totals.kinds + '건)');
+      }
+    }
+
     function addCurrentToReceipt() {
       if (state.loading || state.error) return;
       if (state.editingId) { util.toast('수정 중에는 [수정 저장]을 눌러 주세요.', 'error'); return; }
+      if (state.req.type !== 'showcard') { addCurrentDesignToReceipt(); return; }
       var entry = findCanonicalEntry(state.index, state.req.productId);
       if (!entry) { util.toast('먼저 제품을 검색해 선택해 주세요.', 'error'); return; }
       var model = buildCardModel(entry, {
@@ -2685,6 +3930,7 @@
         qty: state.req.qty
       });
       var item = {
+        type: 'showcard',
         productId: model.productId,
         productName: model.productName,
         description: model.description,
@@ -2695,6 +3941,8 @@
         size: model.size,
         season: model.season,
         showOrigin: model.showOrigin,
+        coating: state.req.coating !== false,
+        note: designTrim(state.req.note),
         qty: clampQty(model.qty),
         addedAt: new Date().toISOString()
       };
@@ -2714,11 +3962,13 @@
       state.receipt.items = next;
       state.receipt.notice = null;
       persistReceipt();
-      /* 연속 추가가 편하도록 제품 선택·검색어·수량만 초기화하고 점포/사이즈/디자인/원산지는 유지 */
+      /* 연속 추가가 편하도록 제품 선택·검색어·수량·요청 사항만 초기화하고 점포/사이즈/디자인/원산지/코팅은 유지 */
       state.req.productId = '';
       state.req.search = '';
+      state.req.note = '';
       state.req.qty = 1;
       if (reqSearchInput && reqSearchInput.value !== undefined) reqSearchInput.value = '';
+      if (reqNoteInput && reqNoteInput.value !== undefined) reqNoteInput.value = '';
       renderRequestPanel();
       if (reqSearchInput && typeof reqSearchInput.focus === 'function') {
         try { reqSearchInput.focus(); } catch (e) { /* ignore */ }
@@ -2737,8 +3987,10 @@
     function changeReceiptQty(key, delta) {
       var item = receiptItemByKey(key);
       if (!item) return;
-      var cur = clampQty(item.qty);
-      var nextQty = clampQty(cur + delta);
+      if (item.type === 'etc') return;
+      var isDesign = isDesignReceiptItem(item);
+      var cur = isDesign ? clampDesignQty(item.qty) : clampQty(item.qty);
+      var nextQty = isDesign ? clampDesignQty(cur + delta) : clampQty(cur + delta);
       if (nextQty === cur) return;
       item.qty = nextQty;
       state.receipt.notice = null;
@@ -2765,18 +4017,29 @@
       util.toast('영수증을 비웠습니다.');
     }
 
+    function receiptDoneToast(notice) {
+      var s = notice.showKinds || 0;
+      var d = notice.designKinds || 0;
+      if (s && d) return '쇼카드 ' + s + '건 → A4 출력함, 디자인 요청 ' + d + '건 → 디자인 요청함으로 보냈어요!';
+      if (s) return s + '건(' + (notice.showCards || 0) + '장)을 A4 출력함으로 보냈어요!';
+      if (d) return '디자인 요청 ' + d + '건을 디자인 요청함으로 보냈어요!';
+      return '';
+    }
+
     function submitReceipt() {
       if (state.receipt.submitting) return;
       var items = state.receipt.items.slice();
       if (!items.length) {
-        util.toast('영수증에 담긴 쇼카드가 없습니다. 먼저 [+ 추가하기]로 담아 주세요.', 'error');
+        util.toast('영수증에 담긴 항목이 없습니다. 먼저 [+ 추가하기]로 담아 주세요.', 'error');
         return;
       }
       var totals = receiptTotals(items);
       var acc = account();
       var createdBy = acc ? (acc.id || acc.displayName || acc.name || acc.uid || '') : '비로그인';
       var now = new Date().toISOString();
-      var recs = items.map(function (it) {
+      var showItems = items.filter(function (it) { return !isDesignReceiptItem(it); });
+      var designItems = items.filter(function (it) { return isDesignReceiptItem(it); });
+      var showRecs = showItems.map(function (it) {
         return {
           id: newRequestId(),
           storeId: it.storeId || '',
@@ -2789,26 +4052,49 @@
           size: SIZES[it.size] ? it.size : 'std',
           season: SEASONS[it.season] ? it.season : 'basic',
           showOrigin: it.showOrigin !== false,
+          coating: it.coating !== false,
+          note: designTrim(it.note),
           qty: clampQty(it.qty === undefined ? 1 : it.qty),
           status: 'pending',
           createdAt: now,
           createdBy: createdBy
         };
       });
+      var designRecs = designItems.map(function (it) {
+        var type = it.type;
+        return {
+          id: newDesignId(),
+          type: type,
+          storeId: normalizeDesignStoreId(it.storeId),
+          qty: type === 'etc' ? 1 : clampDesignQty(it.qty === undefined ? 1 : it.qty),
+          fields: designFieldsFromValues(type, assign({}, it.fields || {}, { qty: it.qty })),
+          status: 'before',
+          adminMemo: '',
+          createdAt: now,
+          createdBy: createdBy,
+          updatedAt: now
+        };
+      });
+      var showCards = 0;
+      showRecs.forEach(function (r) { showCards += r.qty; });
       state.receipt.submitting = true;
       renderReceipt();
+      var notice = {
+        showKinds: showRecs.length, designKinds: designRecs.length,
+        showCards: showCards, cards: showCards, kinds: showRecs.length,
+        a4Pages: totals.a4Pages, size: showRecs.length ? showRecs[0].size : 'std',
+        at: new Date().toISOString()
+      };
       var afterSuccess = function () {
         state.receipt.submitting = false;
         state.receipt.items = [];
-        state.receipt.notice = {
-          kinds: totals.kinds, cards: totals.cards, a4Pages: totals.a4Pages,
-          size: recs.length ? recs[0].size : 'std', at: new Date().toISOString()
-        };
+        state.receipt.notice = notice;
         persistReceipt();
         state.req.qty = 1;
         renderRequestPanel();
         renderRequests();
-        util.toast(totals.kinds + '건(' + totals.cards + '장)을 A4 출력함으로 보냈어요!');
+        renderDesignRequests();
+        util.toast(receiptDoneToast(notice));
       };
       var onFail = function (err) {
         state.receipt.submitting = false;
@@ -2816,26 +4102,50 @@
         util.toast('신청을 저장하지 못했습니다. ' + (err && err.message ? err.message : '연결 상태를 확인해 주세요.'), 'error');
       };
       if (canWriteRealtime()) {
-        /* 관리자 실시간 모드: 신청함에 한 번의 batch update 로 일괄 추가 (기존 다른 신청 보존) */
-        var patch = {};
-        recs.forEach(function (r) { patch[r.id] = r; });
-        var job;
-        if (typeof WS.store.update === 'function') job = WS.store.update(REQUESTS_PATH, patch);
-        else job = Promise.all(recs.map(function (r) { return WS.store.set(REQUESTS_PATH + '/' + r.id, r); }));
-        Promise.resolve(job).then(function () {
-          recs.forEach(function (r) { state.requests.remote[r.id] = r; });
-          var local = readLocalRequestsMap();
-          var changed = false;
-          recs.forEach(function (r) { if (local[r.id]) { delete local[r.id]; changed = true; } });
-          if (changed) setLocalMap(local);
-          afterSuccess();
-        }).catch(onFail);
+        /* 관리자 실시간 모드: 경로별로 한 번의 batch update 로 일괄 추가 (기존 다른 신청 보존) */
+        var jobs = [];
+        if (showRecs.length) {
+          var patch = {};
+          showRecs.forEach(function (r) { patch[r.id] = r; });
+          var showJob;
+          if (typeof WS.store.update === 'function') showJob = WS.store.update(REQUESTS_PATH, patch);
+          else showJob = Promise.all(showRecs.map(function (r) { return WS.store.set(REQUESTS_PATH + '/' + r.id, r); }));
+          jobs.push(Promise.resolve(showJob).then(function () {
+            showRecs.forEach(function (r) { state.requests.remote[r.id] = r; });
+            var local = readLocalRequestsMap();
+            var changed = false;
+            showRecs.forEach(function (r) { if (local[r.id]) { delete local[r.id]; changed = true; } });
+            if (changed) setLocalMap(local);
+          }));
+        }
+        if (designRecs.length) {
+          var designPatch = {};
+          designRecs.forEach(function (r) { designPatch[r.id] = r; });
+          var designJob;
+          if (typeof WS.store.update === 'function') designJob = WS.store.update(DESIGN_PATH, designPatch);
+          else designJob = Promise.all(designRecs.map(function (r) { return WS.store.set(DESIGN_PATH + '/' + r.id, r); }));
+          jobs.push(Promise.resolve(designJob).then(function () {
+            designRecs.forEach(function (r) { state.dsr.remote[r.id] = r; });
+            var dlocal = readLocalDesignMap();
+            var dchanged = false;
+            designRecs.forEach(function (r) { if (dlocal[r.id]) { delete dlocal[r.id]; dchanged = true; } });
+            if (dchanged) setLocalDesignMap(dlocal);
+          }));
+        }
+        Promise.all(jobs).then(afterSuccess).catch(onFail);
         return;
       }
-      /* 비로그인/직원: 이 기기(localStorage)에 한 번에 저장 */
-      var map = readLocalRequestsMap();
-      recs.forEach(function (r) { map[r.id] = r; });
-      setLocalMap(map);
+      /* 비로그인/직원: 이 기기(localStorage)에 한 번에 저장 — 쇼카드/디자인은 각각 다른 키 */
+      if (showRecs.length) {
+        var map = readLocalRequestsMap();
+        showRecs.forEach(function (r) { map[r.id] = r; });
+        setLocalMap(map);
+      }
+      if (designRecs.length) {
+        var dmap = readLocalDesignMap();
+        designRecs.forEach(function (r) { dmap[r.id] = r; });
+        setLocalDesignMap(dmap);
+      }
       afterSuccess();
     }
 
@@ -2848,14 +4158,26 @@
       renderRequests();
     }
 
+    function gotoDesignFromReceipt() {
+      state.dsr.filterStore = 'all';
+      state.dsr.filterStatus = 'all';
+      setTab('design');
+      renderDesignRequests();
+    }
+
     function renderRequestPanel() {
+      renderReqTypeTabs();
       renderReqChips();
       renderReqResults();
       renderReqSelected();
       renderReqOptions();
+      renderReqMode();
       renderReqPreview();
+      renderDesignFields();
+      renderDesignPreview();
       renderReqEditing();
       renderReceipt();
+      renderReqSubmitState();
     }
 
     /* ---------------- 탭 2 · A4 출력함 ---------------- */
@@ -2910,6 +4232,7 @@
               '<span class="badge badge-muted">' + (r._source === 'remote' ? '실시간' : '이 기기') + '</span>' +
             '</div>' +
             '<span class="hint sc-req-sub">' + esc(storeLabel(r.storeId)) + ' · 수량 ' + r.qty + '장 · ' + esc(r.priceText) +
+              (r.coating === false ? ' · 코팅 X' : '') + (r.note ? ' · 요청: ' + esc(r.note) : '') +
               (r.originText ? ' · ' + esc(r.originText) : '') + '</span>' +
           '</div>' +
           '<div class="sc-req-actions">' +
@@ -2965,6 +4288,89 @@
       if (a4CompleteBtn && a4CompleteBtn.disabled !== undefined) a4CompleteBtn.disabled = !pendingInFilter;
     }
 
+    /* ---------------- 탭 3 · 디자인 요청함 (root-v14) ---------------- */
+    function renderDesignFilters(storeScoped) {
+      if (dsrStoreFilterHost) {
+        var storeOpts = [{ id: 'all', label: '전체' }].concat(designStoreOptions().map(function (s) { return { id: s.id, label: s.label }; }));
+        dsrStoreFilterHost.innerHTML = storeOpts.map(function (s) {
+          var on = String(state.dsr.filterStore) === String(s.id);
+          return '<button type="button" class="chip-btn' + (on ? ' is-active' : '') + '" data-action="dsr-store" data-store="' + esc(s.id) + '">' + esc(s.label) + '</button>';
+        }).join('');
+      }
+      if (dsrStatusFilterHost) {
+        var counts = designCounts(storeScoped || []);
+        var statusOpts = [{ key: 'all', label: '전체', n: counts.total }].concat(DESIGN_STATUS_KEYS.map(function (k) { return { key: k, label: DESIGN_STATUS[k].label, n: counts[k] }; }));
+        dsrStatusFilterHost.innerHTML = statusOpts.map(function (s) {
+          return '<button type="button" class="chip-btn' + (state.dsr.filterStatus === s.key ? ' is-active' : '') + '" data-action="dsr-status" data-status="' + esc(s.key) + '">' + esc(s.label) + ' <span class="chip-count">' + s.n + '</span></button>';
+        }).join('');
+      }
+      if (dsrSortHost) {
+        var sorts = [{ key: 'desc', label: '최신순' }, { key: 'asc', label: '오래된순' }];
+        dsrSortHost.innerHTML = sorts.map(function (s) {
+          return '<button type="button" class="sc-seg-btn' + (state.dsr.sort === s.key ? ' is-active' : '') + '" data-action="dsr-sort" data-sort="' + s.key + '">' + esc(s.label) + '</button>';
+        }).join('');
+      }
+    }
+
+    function renderDesignLegacy(all) {
+      if (!dsrLegacyHost) return;
+      var missing = legacyDesignMissing(all.map(function (r) { return r.id; }));
+      if (!missing.length) {
+        dsrLegacyHost.innerHTML = '<span class="badge sc-dsr-legacy-done" data-dsr-legacy-done>기존 신청 3건 불러오기 완료</span>';
+        return;
+      }
+      var label = missing.length === LEGACY_DESIGN_REQUESTS.length ? '기존 신청 3건 불러오기' : ('기존 신청 ' + missing.length + '건 더 불러오기');
+      dsrLegacyHost.innerHTML = '<button type="button" class="btn btn-sm" data-action="dsr-legacy-import">' + esc(label) + ' <span class="sc-dsr-legacy-count">' + missing.length + '/3</span></button>' +
+        '<span class="hint">예전 사이트의 디자인 신청 3건(12-28 라벨출력 · 12-11 기타 · 12-05 기타)을 그대로 가져옵니다.</span>';
+    }
+
+    function designCardOpts(r) {
+      var editing = state.dsr.editId === r.id && !!state.dsr.editDraft;
+      return {
+        editable: canEditDesignRecord(r),
+        memoEditing: state.dsr.memoEditId === r.id,
+        memoDraft: state.dsr.memoEditId === r.id ? state.dsr.memoDraft : '',
+        editing: editing,
+        editDraft: editing ? state.dsr.editDraft : null
+      };
+    }
+
+    function renderDesignRequests() {
+      var all = mergedDesignRequests();
+      var active = all.filter(function (r) { return r.status !== 'done'; }).length;
+      if (designTabCountHost) designTabCountHost.textContent = '(' + active + ')';
+
+      var storeScoped = all.filter(function (r) {
+        if (state.dsr.filterStore === 'all') return true;
+        return String(r.storeId || '') === String(state.dsr.filterStore);
+      });
+      var c = designCounts(storeScoped);
+      if (dsrSummaryHost) {
+        dsrSummaryHost.innerHTML = '<strong data-dsr-summary-text>진행 중 ' + c.progress + '건 · 시작 전 ' + c.before + '건 · 완료 ' + c.done + '건</strong>' +
+          '<span class="badge badge-muted">전체 ' + c.total + '건</span>';
+      }
+      renderDesignFilters(storeScoped);
+      if (dsrSyncNoteHost) dsrSyncNoteHost.innerHTML = designSyncNoteHtml();
+      renderDesignLegacy(all);
+
+      if (!dsrListHost) return;
+      var filtered = filterDesignList(all, { store: state.dsr.filterStore, status: state.dsr.filterStatus, sort: state.dsr.sort });
+      var groups = groupDesignByDate(filtered);
+      if (!filtered.length) {
+        var msg = all.length
+          ? '조건에 맞는 디자인 요청이 없습니다. 필터를 바꿔 보세요.'
+          : '아직 디자인 요청이 없습니다. [점포 신청] 탭에서 피오피 · 배너(실사 출력) · 케익 토퍼 · 라벨출력 · 기타를 신청하면 여기에 날짜별로 모입니다.';
+        dsrListHost.innerHTML = '<div class="card sc-dsr-empty" data-dsr-empty><span class="badge badge-muted">디자인 요청함</span><p class="hint">' + esc(msg) + '</p></div>';
+        return;
+      }
+      dsrListHost.innerHTML = groups.map(function (g) {
+        return '<section class="sc-dsr-group" data-dsr-date="' + esc(g.dateKey) + '">' +
+            '<header class="sc-dsr-group-head"><h3>' + esc(g.heading) + ' <span class="sc-dsr-group-count">· ' + g.count + '건</span></h3></header>' +
+            '<div class="sc-dsr-cards">' + g.items.map(function (r) { return designCardHtml(r, designCardOpts(r)); }).join('') + '</div>' +
+          '</section>';
+      }).join('');
+    }
+
     function buildPrintRoot() {
       var root = null;
       try { root = document.getElementById('showcard-print-root'); } catch (e) { root = null; }
@@ -3007,7 +4413,7 @@
     }
 
     function setTab(tab) {
-      if (['request', 'a4', 'preview', 'manage'].indexOf(tab) < 0) tab = 'request';
+      if (['request', 'a4', 'design', 'preview', 'manage'].indexOf(tab) < 0) tab = 'request';
       state.tab = tab;
       var tabs = container.querySelectorAll ? container.querySelectorAll('[data-sc-tab]') : [];
       for (var i = 0; i < tabs.length; i++) {
@@ -3020,6 +4426,7 @@
         panels[j].hidden = panels[j].getAttribute('data-sc-panel') !== tab;
       }
       if (tab === 'a4') { renderRequests(); renderSaved(); }
+      if (tab === 'design') renderDesignRequests();
       if (tab === 'manage') renderManage();
     }
 
@@ -3269,12 +4676,26 @@
       var reqId = actionBtn.getAttribute('data-req-id');
 
       /* 탭 1 · 점포 신청 */
+      if (action === 'req-type') {
+        var nt = actionBtn.getAttribute('data-type');
+        if (REQUEST_TYPE_KEYS.indexOf(nt) < 0 || state.req.type === nt) return;
+        state.req.type = nt;
+        if (nt !== 'showcard' && state.editingId) state.editingId = '';
+        renderRequestPanel();
+        return;
+      }
       if (action === 'req-store') {
         state.req.storeId = actionBtn.getAttribute('data-store-id') || '';
         renderReqChips();
         renderReqResults();
         renderReqSelected();
         renderReqPreview();
+        renderDesignPreview();
+        return;
+      }
+      if (action === 'req-coating') {
+        state.req.coating = actionBtn.getAttribute('data-coating') !== '0';
+        renderReqOptions();
         return;
       }
       if (action === 'req-pick') {
@@ -3333,10 +4754,105 @@
         gotoA4FromReceipt();
         return;
       }
+      if (action === 'rcpt-goto-design') {
+        gotoDesignFromReceipt();
+        return;
+      }
+      /* root-v14 · 디자인 종류별 입력 필드 세그먼트 버튼 */
+      if (action === 'df-set') {
+        var dfScope = actionBtn.getAttribute('data-df-scope') || 'new';
+        var dfType = actionBtn.getAttribute('data-df-type') || state.req.type;
+        var dfId = actionBtn.getAttribute('data-df-id') || '';
+        applyDesignField(dfScope, dfType, dfId, actionBtn.getAttribute('data-df-field') || '', actionBtn.getAttribute('data-df-value') || '');
+        if (dfScope === 'edit') {
+          renderDesignRequests();
+        } else {
+          renderDesignFields();
+          renderDesignSubmitState();
+          renderDesignPreview();
+        }
+        return;
+      }
       if (action === 'req-cancel-edit') {
         state.editingId = '';
         renderReqEditing();
         renderReqSubmitState();
+        return;
+      }
+
+      /* 탭 3 · 디자인 요청함 (root-v14) */
+      if (action === 'dsr-store') {
+        var dsStore = actionBtn.getAttribute('data-store');
+        state.dsr.filterStore = (dsStore === null || dsStore === undefined) ? 'all' : String(dsStore);
+        renderDesignRequests();
+        return;
+      }
+      if (action === 'dsr-status') {
+        state.dsr.filterStatus = actionBtn.getAttribute('data-status') || 'all';
+        renderDesignRequests();
+        return;
+      }
+      if (action === 'dsr-sort') {
+        state.dsr.sort = actionBtn.getAttribute('data-sort') === 'asc' ? 'asc' : 'desc';
+        renderDesignRequests();
+        return;
+      }
+      if (action === 'dsr-legacy-import') {
+        importLegacyDesignRequests();
+        return;
+      }
+      if (action === 'dsr-memo-edit') {
+        var memoId = actionBtn.getAttribute('data-dsr-id') || '';
+        var memoRec = findMergedDesign(memoId);
+        if (!memoRec) return;
+        if (!canEditDesignRecord(memoRec)) {
+          util.toast('관리자가 저장한 디자인 요청은 관리자 로그인 시 의견을 수정할 수 있습니다.', 'error');
+          return;
+        }
+        state.dsr.memoEditId = memoId;
+        state.dsr.memoDraft = memoRec.adminMemo || '';
+        state.dsr.editId = '';
+        state.dsr.editDraft = null;
+        renderDesignRequests();
+        return;
+      }
+      if (action === 'dsr-memo-cancel') {
+        state.dsr.memoEditId = '';
+        state.dsr.memoDraft = '';
+        renderDesignRequests();
+        return;
+      }
+      if (action === 'dsr-memo-save') {
+        saveDesignMemo(actionBtn.getAttribute('data-dsr-id') || '', state.dsr.memoDraft);
+        return;
+      }
+      if (action === 'dsr-edit') {
+        var editRecId = actionBtn.getAttribute('data-dsr-id') || '';
+        var editRec = findMergedDesign(editRecId);
+        if (!editRec) return;
+        if (!canEditDesignRecord(editRec)) {
+          util.toast('관리자가 저장한 디자인 요청은 관리자 로그인 시 수정할 수 있습니다.', 'error');
+          return;
+        }
+        state.dsr.editId = editRecId;
+        state.dsr.editDraft = { storeId: editRec.storeId || '', values: designValuesFromRecord(editRec) };
+        state.dsr.memoEditId = '';
+        state.dsr.memoDraft = '';
+        renderDesignRequests();
+        return;
+      }
+      if (action === 'dsr-edit-cancel') {
+        state.dsr.editId = '';
+        state.dsr.editDraft = null;
+        renderDesignRequests();
+        return;
+      }
+      if (action === 'dsr-edit-save') {
+        saveDesignEdit(actionBtn.getAttribute('data-dsr-id') || '');
+        return;
+      }
+      if (action === 'dsr-delete') {
+        removeDesignRecord(actionBtn.getAttribute('data-dsr-id') || '');
         return;
       }
 
@@ -3522,6 +5038,30 @@
       }
     }
 
+    /* root-v14 · 디자인 입력 필드 값 반영 (scope: 'new' 신청 폼 / 'edit' 인박스 수정 폼) */
+    function applyDesignField(scope, type, id, field, value) {
+      if (scope === 'edit') {
+        if (!state.dsr.editId || state.dsr.editId !== id || !state.dsr.editDraft) return;
+        if (field === 'storeId') {
+          state.dsr.editDraft.storeId = normalizeDesignStoreId(value);
+          return;
+        }
+        var rec = findMergedDesign(id);
+        var base = state.dsr.editDraft.values || (rec ? designValuesFromRecord(rec) : defaultDesignValues(type));
+        var tvals = assign({}, base);
+        if (field === 'qty') tvals.qty = clampDesignQty(value);
+        else if (field === 'coating') tvals.coating = !(value === false || value === 'X' || value === 'x' || value === '0' || value === 0);
+        else tvals[field] = String(value === null || value === undefined ? '' : value);
+        state.dsr.editDraft.values = normalizeDesignValues(type, tvals);
+        return;
+      }
+      var vals = assign({}, currentDesignValues(type));
+      if (field === 'qty') vals.qty = clampDesignQty(value);
+      else if (field === 'coating') vals.coating = !(value === false || value === 'X' || value === 'x' || value === '0' || value === 0);
+      else vals[field] = String(value === null || value === undefined ? '' : value);
+      state.reqDesign[type] = normalizeDesignValues(type, vals);
+    }
+
     function handleInput(e) {
       var t = e.target;
       if (!t || !t.matches) return;
@@ -3541,6 +5081,27 @@
           state.req.qty = Math.round(v);
           renderReqPreview();
         }
+        return;
+      }
+      if (t.matches('[data-sc-req-note]')) {
+        state.req.note = t.value || '';
+        return;
+      }
+      /* root-v14 · 디자인 입력 필드 (텍스트·숫자·textarea) */
+      if (t.matches('[data-df]')) {
+        var dfScope = t.getAttribute ? (t.getAttribute('data-df-scope') || 'new') : 'new';
+        var dfType = t.getAttribute ? (t.getAttribute('data-df-type') || state.req.type) : state.req.type;
+        var dfId = t.getAttribute ? (t.getAttribute('data-df-id') || '') : '';
+        var dfField = t.getAttribute ? (t.getAttribute('data-df') || '') : '';
+        applyDesignField(dfScope, dfType, dfId, dfField, t.value);
+        if (dfScope !== 'edit') {
+          renderDesignSubmitState();
+          renderDesignPreview();
+        }
+        return;
+      }
+      if (t.matches('[data-dsr-memo-input]')) {
+        state.dsr.memoDraft = t.value || '';
         return;
       }
       /* root-v12 · 임시 저장함 이름 · 관리 탭 실시간 입력 */
@@ -3579,6 +5140,27 @@
         renderRequests();
         return;
       }
+      /* root-v14 · 디자인 입력 select(규격·문구·라벨 크기·점포) · 인박스 상태 변경 */
+      if (t.matches('[data-df]')) {
+        var dfScope = t.getAttribute ? (t.getAttribute('data-df-scope') || 'new') : 'new';
+        var dfType = t.getAttribute ? (t.getAttribute('data-df-type') || state.req.type) : state.req.type;
+        var dfId = t.getAttribute ? (t.getAttribute('data-df-id') || '') : '';
+        var dfField = t.getAttribute ? (t.getAttribute('data-df') || '') : '';
+        applyDesignField(dfScope, dfType, dfId, dfField, t.value);
+        if (dfScope === 'edit') {
+          renderDesignRequests();
+        } else {
+          renderDesignFields();
+          renderDesignSubmitState();
+          renderDesignPreview();
+        }
+        return;
+      }
+      if (t.matches('[data-dsr-status-select]')) {
+        var dsrId = t.getAttribute ? (t.getAttribute('data-dsr-id') || '') : '';
+        setDesignStatus(dsrId, t.value);
+        return;
+      }
       /* root-v12 · 관리 탭 select/색상/숫자 확정 · 임시 저장함 JSON 가져오기 */
       if (t.matches('[data-mg-align]')) { applyManageAlign(t); return; }
       if (t.matches('[data-mg-font]')) { applyManageFont(t); return; }
@@ -3591,7 +5173,7 @@
 
     function onStorage(e) {
       var key = e && e.key;
-      if (key && key !== (productsLayer && productsLayer.ORIGIN_SELECTION_KEY) && key !== REQUESTS_KEY && key !== SETTINGS_KEY && key !== SAVED_KEY && key !== RECEIPT_KEY) return;
+      if (key && key !== (productsLayer && productsLayer.ORIGIN_SELECTION_KEY) && key !== REQUESTS_KEY && key !== DESIGN_KEY && key !== SETTINGS_KEY && key !== SAVED_KEY && key !== RECEIPT_KEY) return;
       if (key === RECEIPT_KEY) {
         state.receipt.items = readLocalReceipt();
         if (!state.receipt.items.length) state.receipt.notice = null;
@@ -3601,6 +5183,11 @@
       if (key === REQUESTS_KEY) {
         state.requests.local = readLocalRequestsMap();
         renderRequests();
+        return;
+      }
+      if (key === DESIGN_KEY) {
+        state.dsr.local = readLocalDesignMap();
+        renderDesignRequests();
         return;
       }
       if (key === SAVED_KEY) {
@@ -3636,6 +5223,7 @@
         if (previewHost) previewHost.innerHTML = previewHtml({ loading: state.loading, error: state.error, preview: null });
         renderRequestPanel();
         renderRequests();
+        renderDesignRequests();
         renderSaved();
         renderManage();
         return;
@@ -3644,6 +5232,7 @@
       renderPreview();
       renderRequestPanel();
       renderRequests();
+      renderDesignRequests();
       renderSaved();
       renderManage();
     }
@@ -3680,6 +5269,29 @@
         state.requests.live = false;
         state.requests.ready = true;
         state.requests.error = e && e.message ? e.message : '연결 오류';
+      }
+    }
+
+    /* root-v14 · 디자인 요청함 실시간 읽기 — shared/catalog/designRequests 공개 읽기 · 자동 write 0건 */
+    var offDesign = null;
+    if (firebaseAvailable()) {
+      try {
+        offDesign = store.onValue(DESIGN_PATH, function (raw) {
+          state.dsr.remote = normalizeDesignMap(raw);
+          state.dsr.live = true;
+          state.dsr.ready = true;
+          state.dsr.error = '';
+          renderDesignRequests();
+        }, function (err) {
+          state.dsr.live = false;
+          state.dsr.ready = true;
+          state.dsr.error = err && err.message ? err.message : '권한 없음';
+          renderDesignRequests();
+        });
+      } catch (e) {
+        state.dsr.live = false;
+        state.dsr.ready = true;
+        state.dsr.error = e && e.message ? e.message : '연결 오류';
       }
     }
 
@@ -3739,12 +5351,14 @@
     window.addEventListener('afterprint', afterPrint);
     renderRequestPanel();
     renderRequests();
+    renderDesignRequests();
     renderSaved();
     renderAll();
 
     return function cleanup() {
       if (offCatalog) { try { offCatalog(); } catch (e) { /* ignore */ } }
       if (offRequests) { try { offRequests(); } catch (e) { /* ignore */ } }
+      if (offDesign) { try { offDesign(); } catch (e) { /* ignore */ } }
       if (offSettings) { try { offSettings(); } catch (e) { /* ignore */ } }
       if (offSaved) { try { offSaved(); } catch (e) { /* ignore */ } }
       if (offOriginSync) { try { offOriginSync(); } catch (e) { /* ignore */ } }
@@ -3860,7 +5474,64 @@
       receiptTotals: receiptTotals,
       receiptStoreSummary: receiptStoreSummary,
       receiptLineHtml: receiptLineHtml,
-      receiptHtml: receiptHtml
+      receiptHtml: receiptHtml,
+      /* root-v14 · 6종 통합 디자인 신청 + 디자인 요청함 */
+      DESIGN_KEY: DESIGN_KEY,
+      DESIGN_PATH: DESIGN_PATH,
+      REQUEST_TYPES: REQUEST_TYPES,
+      REQUEST_TYPE_KEYS: REQUEST_TYPE_KEYS,
+      DESIGN_TYPES: DESIGN_TYPES,
+      DESIGN_TYPE_KEYS: DESIGN_TYPE_KEYS,
+      DESIGN_STATUS: DESIGN_STATUS,
+      DESIGN_STATUS_KEYS: DESIGN_STATUS_KEYS,
+      POP_SIZES: POP_SIZES,
+      POP_ORIENTATIONS: POP_ORIENTATIONS,
+      BANNER_SPECS: BANNER_SPECS,
+      TOPPER_MESSAGES: TOPPER_MESSAGES,
+      LABEL_SIZES: LABEL_SIZES,
+      POP_NOTICE: POP_NOTICE,
+      TOPPER_NOTICE: TOPPER_NOTICE,
+      DESIGN_MAX_QTY: DESIGN_MAX_QTY,
+      LEGACY_DESIGN_REQUESTS: LEGACY_DESIGN_REQUESTS,
+      designTypeLabel: designTypeLabel,
+      designBadgeLabel: designBadgeLabel,
+      normalizeDesignTypeKey: normalizeDesignTypeKey,
+      designStoreOptions: designStoreOptions,
+      designStoreLabel: designStoreLabel,
+      normalizeDesignStoreId: normalizeDesignStoreId,
+      clampDesignQty: clampDesignQty,
+      bannerSpecByKey: bannerSpecByKey,
+      bannerSpecLabel: bannerSpecLabel,
+      labelSizeByKey: labelSizeByKey,
+      labelSizeLabel: labelSizeLabel,
+      defaultDesignValues: defaultDesignValues,
+      normalizeDesignValues: normalizeDesignValues,
+      designFieldsFromValues: designFieldsFromValues,
+      designValuesFromRecord: designValuesFromRecord,
+      designFormValid: designFormValid,
+      designFormHint: designFormHint,
+      normalizeDesignStatus: normalizeDesignStatus,
+      designStatusLabel: designStatusLabel,
+      normalizeDesignRequest: normalizeDesignRequest,
+      normalizeDesignMap: normalizeDesignMap,
+      readLocalDesignMap: readLocalDesignMap,
+      writeLocalDesignMap: writeLocalDesignMap,
+      legacyDesignRequests: legacyDesignRequests,
+      legacyDesignMissing: legacyDesignMissing,
+      designDateParts: designDateParts,
+      designCounts: designCounts,
+      filterDesignList: filterDesignList,
+      groupDesignByDate: groupDesignByDate,
+      designRecordSpecs: designRecordSpecs,
+      designRecordSummary: designRecordSummary,
+      designFieldsHtml: designFieldsHtml,
+      designEditFormHtml: designEditFormHtml,
+      designCardHtml: designCardHtml,
+      isDesignReceiptItem: isDesignReceiptItem,
+      normalizeDesignReceiptItem: normalizeDesignReceiptItem,
+      receiptCountText: receiptCountText,
+      receiptTotalText: receiptTotalText,
+      receiptSubmitLabel: receiptSubmitLabel
     }
   };
 })();
