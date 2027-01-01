@@ -1,7 +1,7 @@
 /*
  * HARE,HARE 업무 포털 — 정식(v2) 루트 서비스 워커
  * ------------------------------------------------------------
- * · 캐시 이름을 hare-ws-v2-root-v8 로 새로 시작합니다(2026-12-31 쇼카드 및 POP 스튜디오 3탭 업그레이드: 점포 신청함(shared/catalog/showcardRequests) + 사이즈 3종(90×60·85×48·60×60) A4 자동 배치 인쇄(8/10/12장) + 원산지·시즌 디자인·root-v7 연결 재료·라벨 유지 빌드).
+ * · 캐시 이름을 hare-ws-v2-root-v9 로 새로 시작합니다(2027-01-01 전지점 발주표 모바일 한 화면 맞춤(root-v9): ≤700px에서 품목+6개 점포+합계 8열 가로 스크롤 0 · 품목 열 sticky left 0 고정 · 모바일 헤더 2글자 약칭(둔산·갤러·도안·유성·건양·둔곡·합계) · 표 래퍼 overflow-x hidden/overscroll-behavior-x none으로 세로 스크롤 중 좌우 흔들림 차단 빌드).
  *   activate 시 기존 v1(구 포털) 캐시(hare-ws-v1)와 미리보기 캐시(hare-ws-v2-preview-*)를 자동 삭제합니다.
  *   (같은 도메인 harebakery-cmd.github.io 의 다른 앱 캐시는 건드리지 않도록 'hare-ws' 접두어만 정리)
  * · 범위: /hare-workspace/ 하위 정적 자산 (index.html, css, js, icons, manifest)
@@ -9,7 +9,7 @@
  *   페이지 이동(navigate)이며 캐시에도 없으면 index.html 셸로 폴백합니다.
  * · /hare-workspace/v2/ 는 리다이렉트 페이지만 두므로 가로채지 않습니다.
  */
-const CACHE_NAME = 'hare-ws-v2-root-v8';
+const CACHE_NAME = 'hare-ws-v2-root-v9';
 const SCOPE_URL = new URL('./', self.location.href);
 const SCOPE_PATH = SCOPE_URL.pathname; /* '/hare-workspace/' */
 

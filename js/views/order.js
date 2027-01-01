@@ -29,8 +29,10 @@
   var CATALOG_PATH = cfg.paths.catalog;
 
   var ROLE_LABELS = { staff: '직원', manager: '매니저', admin: '관리자', super: '최고관리자' };
-  /* 전지점 발주표 헤더 표기: 둔산 · 갤러리아 · 도안 · 유성 · 건양대 · 둔곡 (한 줄 고정) */
+  /* 전지점 발주표 헤더 표기: 둔산 · 갤러리아 · 도안 · 유성 · 건양대 · 둔곡 (PC 한 줄 고정) */
   var SHORT_STORE = { dunsan: '둔산', galleria: '갤러리아', doan: '도안', yuseong: '유성', kundae: '건양대', dungok: '둔곡' };
+  /* 모바일(≤700px) 전지점 발주표 헤더 2글자 약칭: 둔산 · 갤러 · 도안 · 유성 · 건양 · 둔곡 (한 화면 8열 맞춤, root-v9) */
+  var MOBILE_SHORT_STORE = { dunsan: '둔산', galleria: '갤러', doan: '도안', yuseong: '유성', kundae: '건양', dungok: '둔곡' };
   /* 품목 관리 모달의 지점 pill 라벨 (6곳) — 표 헤더와 동일 표기 */
   var MANAGE_STORE_LABELS = { dunsan: '둔산', galleria: '갤러리아', doan: '도안', yuseong: '유성', kundae: '건양대', dungok: '둔곡' };
   /* 품목 관리 · 현재 발주 품목 탭의 보기 모드 3종 (store: 점포별로 보기 / matrix: 한눈에 표 보기 / cards: 제품별 편집) */
@@ -944,11 +946,23 @@
     return String(s.name || s.id || '').slice(0, 1);
   }
 
+  /* 모바일 전지점 발주표 헤더용 2글자 약칭 (PC는 shortStoreName 풀네임 유지) */
+  function mobileStoreName(s) {
+    if (!s) return '';
+    if (MOBILE_SHORT_STORE[s.id]) return MOBILE_SHORT_STORE[s.id];
+    return String(shortStoreName(s) || '').slice(0, 2);
+  }
+
   /* ---------------- 뷰 ---------------- */
 
   function mount(container, item, params) {
     var separate = !!(item && (item.mode === 'dungok' || item.id === 'dungok'));
     var modeLabel = separate ? '제품발주표 (둔곡)' : '제품 발주표';
+
+    /* 모바일 전지점 발주표 전용 화면 표시(좌우 여백 최소화 · 가로 흔들림 차단, root-v9). cleanup에서 제거합니다. */
+    if (container && container.classList) container.classList.add('order-page');
+    var contentEl = (container && container.closest) ? container.closest('.content') : null;
+    if (contentEl && contentEl.classList) contentEl.classList.add('order-bleed');
 
     /* 대시보드 매장 카드에서 #/order?store=dunsan · #/order?store=dungok 로 바로 진입 가능
        (전지점 모드에도 둔곡점이 포함되므로 store=dungok 딥링크를 그대로 허용합니다.) */
@@ -1470,7 +1484,10 @@
         (showInput
           ? '<th>수량</th>'
           : visibleStores.map(function (s) {
-              return '<th title="' + esc(s.name) + '">' + esc(shortStoreName(s)) + '</th>';
+              /* PC: 풀네임(둔산·갤러리아·건양대…) / 모바일(≤700px): 2글자 약칭(둔산·갤러·건양…) */
+              return '<th title="' + esc(s.name) + '">' +
+                '<span class="col-full">' + esc(shortStoreName(s)) + '</span>' +
+                '<span class="col-short" aria-hidden="true">' + esc(mobileStoreName(s)) + '</span></th>';
             }).join('') + '<th>합계</th>') +
         '</tr>';
 
@@ -1518,9 +1535,11 @@
         });
       });
 
+      /* is-all: 품목 + 6개 점포 + 합계 = 8열 전지점 조회 표 (모바일 한 화면 맞춤 CSS 대상) */
+      var isAllStores = !showInput && visibleStores.length >= 6;
       tableHost.innerHTML =
         '<div class="table-scroll" data-order-scroll>' +
-          '<table class="data-table order-table' + (showInput ? ' is-entry' : '') + '">' +
+          '<table class="data-table order-table' + (showInput ? ' is-entry' : '') + (isAllStores ? ' is-all' : '') + '">' +
             '<thead>' + thead + '</thead>' +
             '<tbody>' + tbody + '</tbody>' +
           '</table>' +
@@ -3111,6 +3130,8 @@
     return function cleanup() {
       state.destroyed = true;
       state.manage.open = false;
+      if (container && container.classList) container.classList.remove('order-page');
+      if (contentEl && contentEl.classList) contentEl.classList.remove('order-bleed');
       if (manageDialog) {
         try { matrixResetDrag(); } catch (e) { /* ignore */ }
         if (manageDialog.open && typeof manageDialog.close === 'function') { try { manageDialog.close(); } catch (e) { /* ignore */ } }
@@ -3159,6 +3180,7 @@
       buildOrderRecord: buildOrderRecord,
       computeBoardTotals: computeBoardTotals,
       shortStoreName: shortStoreName,
+      mobileStoreName: mobileStoreName,
       /* 품목 관리 */
       canManageCatalog: canManageCatalog,
       boardStoresFrom: boardStoresFrom,
@@ -3201,6 +3223,7 @@
       buildBoardAddFields: buildBoardAddFields,
       orderNameParts: orderNameParts,
       SHORT_STORE: SHORT_STORE,
+      MOBILE_SHORT_STORE: MOBILE_SHORT_STORE,
       MANAGE_STORE_LABELS: MANAGE_STORE_LABELS
     }
   };
