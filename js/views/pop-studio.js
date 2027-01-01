@@ -308,23 +308,26 @@
 
   /* ---------------- 공통 제품 목록 (WS.products 활성 제품) ---------------- */
 
+  /*
+   * 공통 제품 목록 — WS.products 인덱스의 활성 제품(운영 카탈로그 377종 · 원산지 변형 포함)을 그대로 씁니다.
+   * (참고 사이트와 같은 기준 — active !== false 인 제품 전체)
+   */
   function buildCatalogProducts(index) {
     var list = [];
     var seen = {};
-    var src = (index && (index.canonicalProducts || index.products)) || [];
+    var src = (index && Array.isArray(index.products)) ? index.products : ((index && index.canonicalProducts) || []);
     src.forEach(function (e) {
       if (!e || typeof e !== 'object') return;
       if (e.active === false) return;
-      var id = e.canonicalId || e.id || '';
+      var id = e.id || e.canonicalId || '';
       if (!id || seen[id]) return;
-      if (e.canonicalId && e.id && e.id !== e.canonicalId && index.canonicalProducts) return;
       seen[id] = true;
       var raw = e.raw || {};
       var storeIds = Array.isArray(e.storeIds) ? e.storeIds.slice() : [];
       var sp = raw.storePrices || raw['점포별금액'] || {};
       list.push({
         id: id,
-        name: e.canonicalName || e.name || '',
+        name: e.name || e.canonicalName || '',
         price: Number(e.price) || 0,
         category: e.category || '미분류',
         description: String(e.description || raw.description || ''),
