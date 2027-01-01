@@ -4874,9 +4874,11 @@ html[data-theme="dark"] .contacts-group-title.tone-green, html[data-theme="dark"
 .sc-panel { display: block; }
 .sc-panel[hidden] { display: none !important; }
 
-/* ---------- 탭 1 · 점포 신청 ---------- */
-.sc-request-layout { display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(300px, .88fr); gap: 14px; align-items: start; }
+/* ---------- 탭 1 · 점포 신청 (root-v13 · 왼쪽 입력 + 오른쪽 영수증 신청서) ---------- */
+.sc-request-layout { display: grid; grid-template-columns: minmax(0, 1.08fr) minmax(320px, .92fr); gap: 14px; align-items: start; }
 .sc-request-layout > .card + .card { margin-top: 0; }
+.sc-request-left { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.sc-request-left > .card + .card { margin-top: 0; }
 .sc-request-form { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 .sc-step { display: flex; flex-direction: column; gap: 8px; padding-bottom: 14px; border-bottom: 1px dashed var(--line-strong); }
 .sc-step:last-of-type { border-bottom: 0; padding-bottom: 0; }
@@ -4920,6 +4922,49 @@ html[data-theme="dark"] .contacts-group-title.tone-green, html[data-theme="dark"
 .sc-a4-info { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface-2); }
 .sc-a4-info-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; font-size: 12.5px; }
 
+/* ---------- root-v13 · 영수증형 신청서 패널 (PC sticky / 모바일 하단) ---------- */
+.sc-receipt-card { position: sticky; top: 76px; min-width: 0; padding: 0; overflow: hidden; }
+.sc-receipt { display: flex; flex-direction: column; gap: 10px; padding: 18px 16px 16px; background: var(--surface); }
+.sc-receipt-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.sc-receipt-title { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.sc-receipt-brand { font-size: 10.5px; font-weight: 800; letter-spacing: .16em; color: var(--accent); }
+.sc-receipt-head h3 { margin: 0; font-size: 17px; font-weight: 800; letter-spacing: -.01em; }
+.sc-receipt-count { flex: none; white-space: nowrap; }
+.sc-receipt-meta { margin: 0; }
+.sc-receipt-notice { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border: 1px solid var(--ok); border-radius: var(--radius-sm); background: var(--ok-soft); }
+.sc-receipt-notice-title { font-size: 13px; font-weight: 800; color: var(--ok); }
+.sc-receipt-notice-sub { margin: 0; }
+.sc-receipt-notice .btn { align-self: flex-start; margin-top: 2px; }
+.sc-receipt-rule { height: 0; border-top: 1px dashed var(--line-strong); }
+.sc-receipt-lines { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.sc-receipt-line { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto auto; align-items: center; gap: 6px 8px; padding: 9px 0; border-bottom: 1px dashed var(--line); }
+.sc-receipt-line:last-child { border-bottom: 0; }
+.sc-receipt-no { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 50%; background: var(--surface-3); color: var(--ink-soft); font-size: 11px; font-weight: 800; font-variant-numeric: tabular-nums; align-self: start; margin-top: 2px; }
+.sc-receipt-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.sc-receipt-name { font-size: 13.5px; font-weight: 800; color: var(--ink); line-height: 1.3; overflow-wrap: anywhere; }
+.sc-receipt-opts { font-size: 11px; font-weight: 600; color: var(--ink-soft); line-height: 1.4; overflow-wrap: anywhere; }
+.sc-receipt-sub { font-size: 11px; color: var(--muted); line-height: 1.4; overflow-wrap: anywhere; }
+.sc-receipt-qty { display: inline-flex; align-items: center; gap: 4px; }
+.sc-receipt-qty-btn { width: 26px; height: 26px; padding: 0; border: 1px solid var(--line-strong); border-radius: 7px; background: var(--surface-2); color: var(--ink); font: inherit; font-size: 15px; font-weight: 800; line-height: 1; cursor: pointer; }
+.sc-receipt-qty-btn:hover:not(:disabled) { background: var(--accent-soft); border-color: var(--accent); }
+.sc-receipt-qty-btn:disabled { opacity: .4; cursor: not-allowed; }
+.sc-receipt-qty-num { min-width: 22px; text-align: center; font-size: 13px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.sc-receipt-x { width: 26px; height: 26px; padding: 0; border: 1px solid transparent; border-radius: 7px; background: transparent; color: var(--muted); font: inherit; font-size: 16px; font-weight: 700; line-height: 1; cursor: pointer; }
+.sc-receipt-x:hover { color: var(--danger); background: var(--danger-soft); }
+.sc-receipt-empty { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 22px 12px; text-align: center; border: 1px dashed var(--line-strong); border-radius: var(--radius-sm); background: var(--surface-2); }
+.sc-receipt-empty-mark { font-size: 26px; line-height: 1; }
+.sc-receipt-empty strong { font-size: 13.5px; color: var(--ink); }
+.sc-receipt-empty p { margin: 0; line-height: 1.6; max-width: 320px; }
+.sc-receipt-foot { display: flex; flex-direction: column; gap: 6px; }
+.sc-receipt-total-row { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 10px; }
+.sc-receipt-total { font-size: 16px; font-weight: 800; letter-spacing: -.01em; color: var(--ink); }
+.sc-receipt-a4 { font-size: 12px; font-weight: 700; color: var(--accent); }
+.sc-receipt-sizes { margin: 0; line-height: 1.5; }
+.sc-receipt-btns { display: flex; flex-wrap: wrap; align-items: stretch; gap: 6px; margin-top: 4px; }
+.sc-receipt-submit { flex: 1 1 200px; min-height: 44px; padding: 8px 14px; border-radius: 10px; font-size: 14px; font-weight: 800; line-height: 1.3; }
+.sc-receipt-submit-count { display: inline-flex; align-items: center; justify-content: center; min-width: 30px; height: 20px; padding: 0 7px; margin-left: 4px; border-radius: 999px; background: rgba(255, 255, 255, .24); font-size: 11.5px; font-weight: 800; vertical-align: 1px; }
+.sc-receipt-local { margin: 2px 0 0; line-height: 1.5; }
+
 /* ---------- 쇼카드 (예전 쇼카드 앱 디자인 재현 · 단위는 mm/pt 그대로) ---------- */
 .sc-card {
   position: relative; box-sizing: border-box; background: #ffffff; color: #231916; overflow: hidden;
@@ -4962,12 +5007,16 @@ html[data-theme="dark"] .contacts-group-title.tone-green, html[data-theme="dark"
 .sc-a4-empty { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 22px 14px; border: 1px dashed var(--line-strong); border-radius: var(--radius-sm); background: var(--surface-2); }
 .sc-a4-empty p { margin: 0; line-height: 1.6; }
 
-/* A4 시트 (210×297mm · 실제 비율) */
+/* A4 시트 (210×297mm · 실제 비율) — root-v13: 열 수 고정 grid라서 마지막 줄의 홀수 카드도 왼쪽부터 차례로 정렬 */
 .a4-sheet {
   width: 210mm; height: 297mm; box-sizing: border-box; background: #ffffff; color: #231916;
-  padding: 28.5mm 0; display: flex; flex-wrap: wrap; justify-content: center; align-content: flex-start;
+  padding: 28.5mm 0; display: grid; justify-content: center; align-content: start; justify-items: start;
+  grid-auto-flow: row; grid-auto-rows: max-content;
   overflow: hidden; page: sc-a4; flex: none;
 }
+.a4-sheet-std { grid-template-columns: repeat(2, max-content); }
+.a4-sheet-small { grid-template-columns: repeat(2, max-content); }
+.a4-sheet-cookie { grid-template-columns: repeat(3, max-content); }
 .sc-slot { box-sizing: border-box; border: 0.25mm dashed #c2b2a2; flex: none; overflow: hidden; }
 .sc-slot > .sc-card { width: 100%; height: 100%; }
 .sc-slot-std { width: 90mm; height: 60mm; }
@@ -4991,9 +5040,13 @@ html[data-theme="dark"] .contacts-group-title.tone-green, html[data-theme="dark"
 
 @media screen and (max-width: 1040px) {
   .sc-request-layout, .sc-a4-layout { grid-template-columns: 1fr; }
+  .sc-receipt-card { position: static; }
 }
 @media screen and (max-width: 700px) {
   .sc-request-preview .sc-card-stage { overflow-x: auto; justify-content: flex-start; }
+  .sc-receipt-line { grid-template-columns: 20px minmax(0, 1fr) auto auto; gap: 4px 6px; }
+  .sc-receipt-submit { flex-basis: 100%; }
+  .sc-receipt-btns .btn-ghost { flex: 1 1 auto; }
   .sc-a4-sheet-viewport .a4-sheet { zoom: .5; }
   .sc-a4-summary { width: 100%; }
   .sc-a4-btns { width: 100%; }
@@ -5234,6 +5287,27 @@ html[data-theme="dark"] .contacts-group-title.tone-green, html[data-theme="dark"
 .sc-mg-compare-item { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 10.5px; color: var(--muted); font-weight: 700; }
 .sc-mg-mini { width: 168px; height: 112px; display: flex; align-items: center; justify-content: center; overflow: hidden; border-radius: 4px; background: #ffffff; box-shadow: 0 1px 4px rgba(17, 24, 39, .14); }
 .sc-mg-mini .sc-card { zoom: .46; }
+
+/* ---------- 관리 탭 · 배경 디자인 이미지 변경 안내 (root-v13) ---------- */
+.sc-bg-guide { display: flex; flex-direction: column; gap: 10px; margin-bottom: 12px; border-color: var(--accent); background: var(--accent-soft); }
+.sc-bg-guide-head { display: flex; align-items: flex-start; gap: 10px; }
+.sc-bg-guide-icon { flex: none; font-size: 22px; line-height: 1.2; }
+.sc-bg-guide-head h3 { margin: 0; font-size: 15px; font-weight: 800; color: var(--ink); }
+.sc-bg-guide-head .hint { margin: 4px 0 0; line-height: 1.55; }
+.sc-bg-guide-where { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.sc-bg-guide-path { margin: 0; font-size: 13px; font-weight: 600; color: var(--ink); line-height: 1.5; }
+.sc-bg-guide-path code { padding: 1px 5px; border: 1px solid var(--line-strong); border-radius: 5px; background: var(--surface); color: var(--ink); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; }
+.sc-bg-guide-link { align-self: flex-start; }
+.sc-bg-guide-files-wrap { display: flex; flex-direction: column; gap: 4px; }
+.sc-bg-guide-files { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 10px; }
+.sc-bg-guide-file { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 7px; background: var(--surface); }
+.sc-bg-guide-fname { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11.5px; font-weight: 700; color: var(--ink); }
+.sc-bg-guide-flabel { font-size: 11px; color: var(--muted); font-weight: 600; }
+.sc-bg-guide-tip { margin: 0; padding: 8px 10px; border-radius: var(--radius-sm); background: var(--surface); border: 1px solid var(--line); font-size: 12px; line-height: 1.55; color: var(--ink-soft); }
+.sc-bg-guide-tip strong { color: var(--ink); margin-right: 4px; }
+@media screen and (max-width: 700px) {
+  .sc-bg-guide-files { grid-template-columns: 1fr; }
+}
 
 @media screen and (max-width: 1040px) {
   .sc-manage-layout { grid-template-columns: 1fr; }
