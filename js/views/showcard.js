@@ -1,5 +1,5 @@
 /*
- * 쇼카드 및 POP 스튜디오 (root-v14 · 5탭 · 6종 통합 디자인 신청 + 디자인 요청함)
+ * 쇼카드 및 POP 스튜디오 (root-v15 · 6탭 · 6종 통합 디자인 신청 + 피오피 스튜디오 + 이미지 A4 인쇄)
  * ------------------------------------------------------------
  * 1) 점포 신청 (기본 진입) — root-v14 · 6종 통합 영수증형 장바구니 일괄 신청
  *    - 왼쪽 입력 상단에 신청 종류 6종 버튼: 쇼카드 | 피오피 | 배너(실사 출력) | 케익 토퍼 | 라벨출력 | 기타
@@ -39,9 +39,15 @@
  *      · 관리자 의견 메모 · 관리자/권한 보유 시 상태 변경 / 의견 수정 / 수정 / 삭제
  *    - 저장: shared/catalog/designRequests 실시간 읽기(공개) · 관리자만 쓰기 · 이 기기 fallback localStorage('hare-ws-design-requests')
  *    - [기존 신청 3건 불러오기] — 클릭 시에만 누락된 기존 신청을 store.update 1회 batch(로컬은 localStorage)로 가져옵니다. (자동 write 0건)
- * 4) 미리보기 · 원산지
- *    - 기존 단일 제품 미리보기 + 다중 원산지 버전 전환(originSelection 실시간 공유)
- *    - root-v7 연결된 재료·라벨 섹션 그대로 유지
+ * 3-1) 피오피 (root-v15 · js/views/pop-studio.js)
+ *    - 별도 사이트였던 HAREHARE POP Studio를 탭 안으로 통합 (4종 템플릿 · 용지 A6~A2 · 자유 편집 대지 ·
+ *      공통 제품 목록 연동 · 글자 스타일 px/pt · 이미지 편집 · 출력 미리보기/A2 분할 출력 · 템플릿 보관함)
+ *    - 저장은 localStorage('hare-ws-pop-templates')만 사용 (운영 DB 자동 write 0건)
+ * 4) 이미지 A4 인쇄 (root-v15 · 기존 '미리보기 · 원산지' 탭 정리)
+ *    - 원라벨 관리(등록/수정/삭제)는 '원산지(원라벨 관리)' 게시판에서 하고, 여기서는 안내 링크만 제공합니다.
+ *    - 쇼카드 이미지(배경 디자인 8종) · 원라벨 라벨 사진 · 직접 업로드한 쇼카드 이미지를 골라
+ *      A4 한 장에 자동 배치(열 2/3/4 · 여백 · 재단선 점선)해 인쇄합니다.
+ *    - 기존 '점포 신청 → A4 출력함'의 원산지 데이터 자동 연결은 그대로 유지됩니다.
  * 5) 관리 (root-v12 + root-v13)
  *    - 예전 원본 쇼카드 앱(https://harebakery-cmd.github.io/showcard/)의 디자인 · 폰트 · 좌표 · 프리셋 이식
  *    - root-v13: 배경 디자인 이미지(PNG 8종) 변경 위치 안내 박스(GitHub hare-allergen images/showcard)
@@ -2292,6 +2298,103 @@
     }).join('');
   }
 
+  /* ---------------- root-v15 · 이미지 A4 인쇄 헬퍼 ---------------- */
+
+  var IMGPRINT_GAP_MM = 4;
+  var IMGPRINT_GROUPS = ['쇼카드 이미지', '원라벨 이미지', '직접 업로드'];
+
+  /* A4(210×297mm) 자동 배치 계산 — 열 수(2/3/4) · 여백(mm) · 4:3 칸 비율 · 페이지당 칸 수 */
+  function computeImageA4Layout(opts) {
+    var o = opts || {};
+    var cols = Math.floor(Number(o.cols) || 2);
+    if (cols < 1) cols = 1;
+    if (cols > 6) cols = 6;
+    var m = Number(o.margin);
+    if (!isFinite(m) || m < 0) m = 10;
+    if (m > 40) m = 40;
+    var gap = IMGPRINT_GAP_MM;
+    var pageW = 210, pageH = 297;
+    var usableW = pageW - m * 2;
+    var usableH = pageH - m * 2;
+    var cellW = Math.round(((usableW - gap * (cols - 1)) / cols) * 10) / 10;
+    var cellH = Math.round((cellW * 0.75) * 10) / 10;
+    var rows = Math.floor((usableH + gap) / (cellH + gap));
+    if (rows < 1) rows = 1;
+    return {
+      cols: cols, rows: rows, perPage: cols * rows, cellW: cellW, cellH: cellH,
+      gap: gap, margin: m, pageW: pageW, pageH: pageH, usableW: usableW, usableH: usableH
+    };
+  }
+
+  function paginateImages(images, perPage) {
+    var list = Array.isArray(images) ? images : [];
+    var n = Math.max(1, Math.floor(Number(perPage) || 1));
+    var pages = [];
+    for (var i = 0; i < list.length; i += n) pages.push(list.slice(i, i + n));
+    return pages;
+  }
+
+  /*
+   * 이미지 A4 인쇄 소스 목록
+   *   · 쇼카드 이미지 — 배경 디자인 이미지 8종 (designImageFor)
+   *   · 원라벨 이미지 — WS.ingredients 라벨 사진 (labelImageDataUrl)
+   *   · 직접 업로드   — 사용자가 올린 쇼카드 이미지 (Data URL)
+   */
+  function imgprintSources(cardTypes, designFn, ingredients, uploads) {
+    var out = [];
+    (cardTypes || []).forEach(function (t) {
+      if (!t || !t.id) return;
+      out.push({
+        key: 'card:' + t.id, group: '쇼카드 이미지', label: '쇼카드 · ' + (t.label || t.id),
+        sub: (t.mode === 'season' ? '시즌 쇼카드 배경' : '기본 쇼카드 배경'),
+        url: typeof designFn === 'function' ? designFn(t.id) : ''
+      });
+    });
+    (ingredients || []).forEach(function (it) {
+      if (!it || !it.labelImageDataUrl) return;
+      out.push({
+        key: 'label:' + it.id, group: '원라벨 이미지',
+        label: it.ingredientName || it.productName || '라벨',
+        sub: it.productName ? ('제품명 · ' + it.productName) : '원라벨 라벨 사진',
+        url: it.labelImageDataUrl
+      });
+    });
+    (uploads || []).forEach(function (u) {
+      if (!u || !u.dataUrl) return;
+      out.push({ key: 'upload:' + u.id, group: '직접 업로드', label: u.name || '업로드 이미지', sub: '직접 업로드한 쇼카드 이미지', url: u.dataUrl });
+    });
+    return out;
+  }
+
+  /* 선택한 이미지를 A4 페이지들로 자동 배치 — 페이지마다 .img-a4-page (210×297mm) */
+  function imgA4PagesHtml(images, layout, opts) {
+    var o = opts || {};
+    var lay = layout || computeImageA4Layout(opts);
+    var pages = paginateImages(images || [], lay.perPage);
+    var cutCls = (o.cut === false) ? '' : ' has-cut';
+    return pages.map(function (page, pi) {
+      var cells = page.map(function (img, ii) {
+        var slot = pi * lay.perPage + ii + 1;
+        return '<div class="img-a4-cell" data-img-slot="' + slot + '">' +
+          '<img src="' + esc(img && img.url ? img.url : '') + '" alt="' + esc((img && img.label) || ('이미지 ' + slot)) + '">' +
+        '</div>';
+      }).join('');
+      return '<section class="img-a4-page" data-img-page="' + (pi + 1) + '" style="width:' + lay.pageW + 'mm;height:' + lay.pageH + 'mm;">' +
+        '<div class="img-a4-grid' + cutCls + '" style="padding:' + lay.margin + 'mm;gap:' + lay.gap + 'mm;grid-template-columns:repeat(' + lay.cols + ',minmax(0,1fr));grid-auto-rows:' + lay.cellH + 'mm;">' +
+          cells +
+        '</div>' +
+      '</section>';
+    }).join('');
+  }
+
+  function buildImgPrintRootHtml(images, opts) {
+    var layout = computeImageA4Layout(opts);
+    var pages = imgA4PagesHtml(images, layout, opts);
+    var count = Array.isArray(images) ? images.length : 0;
+    var pageCount = paginateImages(images || [], layout.perPage).length;
+    return { layout: layout, count: count, pageCount: pageCount, html: pages };
+  }
+
   /* ---------------- 뷰 ---------------- */
   function mount(container) {
     var state = {
@@ -2299,10 +2402,12 @@
       loading: true,
       error: '',
       tab: 'request',
-      /* 탭 3 · 미리보기 / 원산지 */
+      /* root-v15 · 예전 '미리보기 · 원산지' 상태 (탭은 '이미지 A4 인쇄'로 정리 · 헬퍼는 유지) */
       search: '',
       selectedId: readSelectedId(),
       manualIngId: '',
+      /* root-v15 · 이미지 A4 인쇄 (쇼카드·원라벨 이미지 / 직접 업로드 → A4 자동 배치) */
+      imgprint: { uploads: [], selected: {}, cols: 2, margin: 10, cut: true },
       /* 탭 1 · 점포 신청 (root-v14 · 신청 종류 6종 + 통합 영수증) */
       req: { type: 'showcard', storeId: '', productId: '', size: 'std', season: 'basic', showOrigin: true, coating: true, note: '', qty: 1, search: '' },
       /* root-v14 · 디자인 종류별 입력값 (피오피·배너·케익 토퍼·라벨출력·기타) */
@@ -2363,8 +2468,9 @@
       '<div class="tabs showcard-tabs" role="tablist" aria-label="쇼카드 스튜디오 탭">' +
         '<button type="button" class="auth-tab is-active" role="tab" data-sc-tab="request" aria-selected="true">점포 신청</button>' +
         '<button type="button" class="auth-tab" role="tab" data-sc-tab="a4" aria-selected="false">A4 출력함 <span class="sc-tab-count" id="sc-tab-count-a4">(0)</span></button>' +
+        '<button type="button" class="auth-tab" role="tab" data-sc-tab="pop" aria-selected="false">피오피</button>' +
         '<button type="button" class="auth-tab" role="tab" data-sc-tab="design" aria-selected="false">디자인 요청함 <span class="sc-tab-count" id="sc-tab-count-design">(0)</span></button>' +
-        '<button type="button" class="auth-tab" role="tab" data-sc-tab="preview" aria-selected="false">미리보기 · 원산지</button>' +
+        '<button type="button" class="auth-tab" role="tab" data-sc-tab="imgprint" aria-selected="false">이미지 A4 인쇄</button>' +
         '<button type="button" class="auth-tab" role="tab" data-sc-tab="manage" aria-selected="false">관리</button>' +
       '</div>' +
 
@@ -2498,6 +2604,11 @@
         '</div>' +
       '</section>' +
 
+      /* ---------- 탭 · 피오피 스튜디오 (root-v15 · js/views/pop-studio.js) ---------- */
+      '<section class="sc-panel" data-sc-panel="pop" role="tabpanel" hidden>' +
+        '<div id="sc-pop-root" class="sc-pop-root"></div>' +
+      '</section>' +
+
       /* ---------- 탭 3 · 디자인 요청함 (root-v14 · 피오피·배너·케익 토퍼·라벨출력·기타) ---------- */
       '<section class="sc-panel" data-sc-panel="design" role="tabpanel" hidden>' +
         '<div class="card sc-dsr-toolbar">' +
@@ -2519,22 +2630,47 @@
         '<div id="sc-dsr-list" class="sc-dsr-list"></div>' +
       '</section>' +
 
-      /* ---------- 탭 4 · 미리보기 · 원산지 (root-v7 유지) ---------- */
-      '<section class="sc-panel" data-sc-panel="preview" role="tabpanel" hidden>' +
-        '<div class="showcard-layout">' +
-          '<section class="card showcard-picker">' +
-            '<header class="card-head">' +
-              '<div>' +
-                '<h3>제품 검색</h3>' +
-                '<p class="hint">제품명 · 분류 · 원산지로 검색합니다.</p>' +
-              '</div>' +
-            '</header>' +
-            '<label class="search-box showcard-search-box"><span class="sr-only">제품 검색</span>' +
-              '<input type="search" class="search-input" data-showcard-search placeholder="예: 우유마들렌, 딸기잼" value="" autocomplete="off">' +
+      /* ---------- 탭 4 · 이미지 A4 인쇄 (root-v15 · 원라벨 관리는 원산지 게시판으로 안내만) ---------- */
+      '<section class="sc-panel" data-sc-panel="imgprint" role="tabpanel" hidden>' +
+        '<div class="card sc-imgprint-guide">' +
+          '<div>' +
+            '<span class="eyebrow">IMAGE · A4 PRINT</span>' +
+            '<h3>이미지 A4 인쇄</h3>' +
+            '<p class="hint">쇼카드 이미지 · 원라벨 라벨 사진 · 직접 업로드한 쇼카드 이미지를 골라 A4 한 장에 자동으로 배치해 인쇄합니다. 원라벨 등록 · 수정 · 삭제는 <a href="#/origin?tab=library">원산지(원라벨 관리)</a> 게시판에서 하고, 여기서는 불러온 이미지를 A4로 출력만 합니다.</p>' +
+          '</div>' +
+          '<a class="btn btn-sm btn-ghost" href="#/origin?tab=library" data-sc-imgprint-origin-link>원산지(원라벨 관리)로 이동 →</a>' +
+        '</div>' +
+        '<div class="card sc-imgprint-toolbar">' +
+          '<div class="sc-imgprint-toolrow">' +
+            '<label class="sc-imgprint-field sc-imgprint-upload"><span>직접 업로드 (여러 장 선택 가능)</span>' +
+              '<input type="file" accept="image/*" multiple data-sc-imgprint-file class="sc-imgprint-file">' +
             '</label>' +
-            '<div id="showcard-results" class="showcard-results"></div>' +
+            '<label class="sc-imgprint-field"><span>한 줄에</span>' +
+              '<select class="sc-select" data-sc-imgprint-cols aria-label="한 줄에 배치할 이미지 수"><option value="2">2장</option><option value="3">3장</option><option value="4">4장</option></select>' +
+            '</label>' +
+            '<label class="sc-imgprint-field"><span>여백</span>' +
+              '<select class="sc-select" data-sc-imgprint-margin aria-label="용지 여백"><option value="0">0mm</option><option value="10">10mm</option><option value="15">15mm</option></select>' +
+            '</label>' +
+            '<label class="sc-switch sc-imgprint-switch"><input type="checkbox" data-sc-imgprint-cut checked><span>재단선 점선 표시</span></label>' +
+          '</div>' +
+          '<div class="sc-imgprint-toolrow sc-imgprint-actions">' +
+            '<span id="sc-imgprint-info" class="sc-imgprint-info"></span>' +
+            '<div class="sc-imgprint-btns">' +
+              '<button type="button" class="btn btn-sm btn-ghost" data-action="imgprint-clear">선택 해제</button>' +
+              '<button type="button" class="btn btn-sm btn-ghost" data-action="imgprint-select-all">전체 선택</button>' +
+              '<button type="button" class="btn btn-primary" data-action="imgprint-print" id="sc-imgprint-print-btn">A4 인쇄 / PDF</button>' +
+            '</div>' +
+          '</div>' +
+        '</div>' +
+        '<div class="sc-imgprint-layout">' +
+          '<section class="card sc-imgprint-picker">' +
+            '<header class="card-head"><div><h3>이미지 고르기</h3><p class="hint" id="sc-imgprint-source-info"></p></div></header>' +
+            '<div id="sc-imgprint-sources" class="sc-imgprint-sources"></div>' +
           '</section>' +
-          '<section class="card showcard-preview" id="showcard-preview" aria-live="polite"></section>' +
+          '<section class="card sc-imgprint-preview-card">' +
+            '<header class="card-head"><div><h3>A4 자동 배치 미리보기</h3><p class="hint" id="sc-imgprint-page-info"></p></div><span class="badge badge-muted">A4 210 × 297mm</span></header>' +
+            '<div id="sc-imgprint-pages" class="sc-imgprint-pages"></div>' +
+          '</section>' +
         '</div>' +
       '</section>' +
 
@@ -2543,8 +2679,20 @@
         '<div id="sc-manage-root"></div>' +
       '</section>';
 
-    var resultsHost = container.querySelector('#showcard-results');
-    var previewHost = container.querySelector('#showcard-preview');
+    /* root-v15: 예전 '미리보기 · 원산지' 탭 제거 — 헬퍼(previewHtml 등)는 남아 있고 호스트는 null 로 둡니다. */
+    var resultsHost = null;
+    var previewHost = null;
+    var popRoot = container.querySelector('#sc-pop-root');
+    var imgprintSourcesHost = container.querySelector('#sc-imgprint-sources');
+    var imgprintPagesHost = container.querySelector('#sc-imgprint-pages');
+    var imgprintInfoHost = container.querySelector('#sc-imgprint-info');
+    var imgprintPageInfoHost = container.querySelector('#sc-imgprint-page-info');
+    var imgprintSourceInfoHost = container.querySelector('#sc-imgprint-source-info');
+    var imgprintColsSel = container.querySelector('[data-sc-imgprint-cols]');
+    var imgprintMarginSel = container.querySelector('[data-sc-imgprint-margin]');
+    var imgprintCutChk = container.querySelector('[data-sc-imgprint-cut]');
+    var popMounted = false;
+    var popCleanup = null;
     var reqSearchInput = container.querySelector('[data-sc-req-search]');
     var reqChipsHost = container.querySelector('#sc-store-chips');
     var reqResultsHost = container.querySelector('#sc-req-results');
@@ -3591,6 +3739,187 @@
       });
     }
 
+    /* ---------------- root-v15 · 피오피 탭 (WS.popStudio) · 이미지 A4 인쇄 ---------------- */
+
+    function ensurePopStudio() {
+      if (!popRoot || popMounted) return;
+      if (WS.popStudio && typeof WS.popStudio.mount === 'function') {
+        try {
+          popCleanup = WS.popStudio.mount(popRoot);
+          popMounted = true;
+        } catch (err) {
+          popRoot.innerHTML = '<div class="empty is-error">피오피 스튜디오를 불러오지 못했습니다. ' + esc(err && err.message ? err.message : '') + '</div>';
+        }
+      } else {
+        popRoot.innerHTML = '<div class="empty is-error">피오피 스튜디오 모듈을 찾을 수 없습니다.</div>';
+      }
+    }
+
+    function imgprintIngredients() {
+      try { return (WS.ingredients && WS.ingredients.getList) ? WS.ingredients.getList() : []; } catch (e) { return []; }
+    }
+
+    function imgprintSourceList() {
+      return imgprintSources(CARD_TYPE_LIST, designImageFor, imgprintIngredients(), state.imgprint.uploads);
+    }
+
+    function imgprintSelectedImages() {
+      var sel = state.imgprint.selected || {};
+      return imgprintSourceList().filter(function (s) { return !!sel[s.key]; });
+    }
+
+    /*
+     * 이미지 A4 인쇄 탭 렌더
+     *   · 왼쪽: 쇼카드 이미지(배경 디자인 8종) · 원라벨 이미지(WS.ingredients 라벨 사진) · 직접 업로드
+     *   · 오른쪽: 고른 이미지를 A4 자동 배치(열 2/3/4 · 여백 · 재단선 점선)한 페이지 미리보기
+     */
+    function renderImgPrint() {
+      if (!imgprintSourcesHost || !imgprintPagesHost) return;
+      var sources = imgprintSourceList();
+      var sel = state.imgprint.selected || (state.imgprint.selected = {});
+      var i;
+      for (i = sources.length - 1; i >= 0; i--) { /* noop — 키 정리는 아래 filter */ }
+      Object.keys(sel).forEach(function (k) {
+        if (!sources.some(function (s) { return s.key === k; })) delete sel[k];
+      });
+      var html = '';
+      IMGPRINT_GROUPS.forEach(function (group) {
+        var items = sources.filter(function (s) { return s.group === group; });
+        if (!items.length) return;
+        html += '<div class="sc-imgprint-group" data-imgprint-group="' + esc(group) + '">' +
+          '<div class="sc-imgprint-group-head"><h4>' + esc(group) + '</h4><span class="hint">' + items.length + '개</span></div>' +
+          '<div class="sc-imgprint-grid">' + items.map(function (s) {
+            var on = !!sel[s.key];
+            return '<label class="sc-imgprint-item' + (on ? ' is-on' : '') + '">' +
+              '<input type="checkbox" data-sc-imgpick="' + esc(s.key) + '"' + (on ? ' checked' : '') + '>' +
+              '<span class="sc-imgprint-thumb"><img src="' + esc(s.url) + '" alt="" loading="lazy"></span>' +
+              '<span class="sc-imgprint-meta"><b>' + esc(s.label) + '</b><small>' + esc(s.sub || '') + '</small></span>' +
+              '<span class="sc-imgprint-checkmark" aria-hidden="true">✓</span>' +
+            '</label>';
+          }).join('') + '</div>' +
+        '</div>';
+      });
+      var labelCount = sources.filter(function (s) { return s.group === '원라벨 이미지'; }).length;
+      if (!labelCount) {
+        html += '<p class="hint sc-imgprint-empty-labels">등록된 원라벨 라벨 사진이 없습니다. 라벨 사진은 <a href="#/origin?tab=library">원산지(원라벨 관리)</a> 게시판의 재료 · 라벨 라이브러리에서 등록합니다.</p>';
+      }
+      imgprintSourcesHost.innerHTML = html;
+
+      var selected = sources.filter(function (s) { return !!sel[s.key]; });
+      var layout = computeImageA4Layout({ cols: state.imgprint.cols, margin: state.imgprint.margin });
+      var pages = paginateImages(selected, layout.perPage);
+      if (imgprintColsSel) imgprintColsSel.value = String(state.imgprint.cols);
+      if (imgprintMarginSel) imgprintMarginSel.value = String(state.imgprint.margin);
+      if (imgprintCutChk) imgprintCutChk.checked = state.imgprint.cut !== false;
+      if (imgprintInfoHost) imgprintInfoHost.textContent = selected.length
+        ? (selected.length + '장 선택 → A4 ' + pages.length + '장 (' + layout.cols + '열 × ' + layout.rows + '행 · 페이지당 ' + layout.perPage + '칸)')
+        : '인쇄할 이미지를 골라 주세요.';
+      if (imgprintPageInfoHost) imgprintPageInfoHost.textContent = selected.length
+        ? ('A4 ' + pages.length + '장 · 페이지당 ' + layout.perPage + '칸 (' + layout.cols + '열 × ' + layout.rows + '행) · 칸 ' + layout.cellW + '×' + layout.cellH + 'mm')
+        : '이미지를 선택하면 A4 배치가 자동으로 만들어집니다.';
+      if (imgprintSourceInfoHost) imgprintSourceInfoHost.textContent = sources.length + '개 이미지 · 쇼카드 ' +
+        sources.filter(function (s) { return s.group === '쇼카드 이미지'; }).length + ' · 원라벨 ' + labelCount + ' · 직접 업로드 ' + state.imgprint.uploads.length;
+      if (!selected.length) {
+        imgprintPagesHost.innerHTML = '<div class="empty sc-imgprint-empty"><span class="badge badge-muted">선택 없음</span><p class="hint">왼쪽에서 쇼카드 이미지 · 원라벨 라벨 사진을 고르거나 직접 업로드해 보세요.</p></div>';
+        return;
+      }
+      var sheets = imgA4PagesHtml(selected, layout, { cut: state.imgprint.cut });
+      imgprintPagesHost.innerHTML = sheets
+        .replace(/<section class="img-a4-page"/g, '<div class="img-a4-preview-box"><section class="img-a4-page"')
+        .replace(/<\/section>/g, '</section></div>');
+    }
+
+    function resizeUploadImage(dataUrl, maxSide) {
+      return new Promise(function (resolve, reject) {
+        try {
+          var img = new Image();
+          img.onload = function () {
+            try {
+              var w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
+              var scale = Math.min(1, maxSide / Math.max(w, h));
+              var tw = Math.max(1, Math.round(w * scale)), th = Math.max(1, Math.round(h * scale));
+              var canvas = document.createElement('canvas');
+              canvas.width = tw; canvas.height = th;
+              var ctx = canvas.getContext('2d');
+              ctx.fillStyle = '#ffffff';
+              ctx.fillRect(0, 0, tw, th);
+              ctx.drawImage(img, 0, 0, tw, th);
+              resolve(canvas.toDataURL('image/jpeg', 0.86));
+            } catch (e) { reject(e); }
+          };
+          img.onerror = function () { reject(new Error('이미지 형식을 읽지 못했습니다.')); };
+          img.src = dataUrl;
+        } catch (e) { reject(e); }
+      });
+    }
+
+    function handleImgPrintFiles(files) {
+      if (!files || !files.length) return;
+      var list = [];
+      for (var i = 0; i < files.length && i < 12; i++) list.push(files[i]);
+      util.toast('이미지를 처리하는 중…');
+      var jobs = list.map(function (file) {
+        return new Promise(function (resolve) {
+          var reader = new FileReader();
+          reader.onload = function () {
+            var raw = String(reader.result || '');
+            var id = 'up-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6);
+            resizeUploadImage(raw, 1400).then(function (out) {
+              resolve({ id: id, name: file.name || '업로드 이미지', dataUrl: out });
+            }).catch(function () {
+              resolve({ id: id, name: file.name || '업로드 이미지', dataUrl: raw });
+            });
+          };
+          reader.onerror = function () { resolve(null); };
+          reader.readAsDataURL(file);
+        });
+      });
+      Promise.all(jobs).then(function (results) {
+        var added = 0;
+        results.forEach(function (u) {
+          if (!u) return;
+          state.imgprint.uploads.push(u);
+          state.imgprint.selected['upload:' + u.id] = true;
+          added++;
+        });
+        if (added) util.toast(added + '장의 이미지를 추가했습니다.');
+        else util.toast('이미지를 읽지 못했습니다.', 'error');
+        renderImgPrint();
+      });
+    }
+
+    function cleanupImgPrintMode() {
+      try {
+        if (document.body && document.body.classList) document.body.classList.remove('sc-imgprint-mode');
+        var root = document.getElementById('sc-imgprint-root');
+        if (root && root.parentNode) root.parentNode.removeChild(root);
+      } catch (e) { /* ignore */ }
+    }
+
+    function printImgPrint() {
+      var selected = imgprintSelectedImages();
+      if (!selected.length) { util.toast('먼저 인쇄할 이미지를 선택해 주세요.', 'error'); return; }
+      var built = buildImgPrintRootHtml(selected, { cols: state.imgprint.cols, margin: state.imgprint.margin, cut: state.imgprint.cut });
+      var root = null;
+      try { root = document.getElementById('sc-imgprint-root'); } catch (e) { root = null; }
+      if (!root) {
+        root = document.createElement('div');
+        root.id = 'sc-imgprint-root';
+        root.className = 'img-a4-print-root';
+        document.body.appendChild(root);
+      }
+      root.innerHTML = built.html;
+      if (document.body && document.body.classList) document.body.classList.add('sc-imgprint-mode');
+      try {
+        window.print();
+      } catch (e2) {
+        cleanupImgPrintMode();
+        util.toast('인쇄 창을 열지 못했습니다.', 'error');
+        return;
+      }
+      setTimeout(cleanupImgPrintMode, 1500);
+    }
+
     /* ---------------- 탭 1 · 점포 신청 ---------------- */
     function reqCardModel() {
       if (state.loading || state.error) return null;
@@ -4393,6 +4722,7 @@
 
     function afterPrint() {
       if (document.body && document.body.classList) document.body.classList.remove('showcard-print-mode');
+      cleanupImgPrintMode();
     }
 
     function printA4() {
@@ -4413,7 +4743,8 @@
     }
 
     function setTab(tab) {
-      if (['request', 'a4', 'design', 'preview', 'manage'].indexOf(tab) < 0) tab = 'request';
+      /* root-v15 최종 탭 순서: 점포 신청 | A4 출력함 | 피오피 | 디자인 요청함 | 이미지 A4 인쇄 | 관리 */
+      if (['request', 'a4', 'pop', 'design', 'imgprint', 'manage'].indexOf(tab) < 0) tab = 'request';
       state.tab = tab;
       var tabs = container.querySelectorAll ? container.querySelectorAll('[data-sc-tab]') : [];
       for (var i = 0; i < tabs.length; i++) {
@@ -4426,7 +4757,9 @@
         panels[j].hidden = panels[j].getAttribute('data-sc-panel') !== tab;
       }
       if (tab === 'a4') { renderRequests(); renderSaved(); }
+      if (tab === 'pop') ensurePopStudio();
       if (tab === 'design') renderDesignRequests();
+      if (tab === 'imgprint') renderImgPrint();
       if (tab === 'manage') renderManage();
     }
 
@@ -4674,6 +5007,15 @@
       var action = actionBtn.getAttribute('data-action');
       var cid = actionBtn.getAttribute('data-canonical-id') || state.selectedId;
       var reqId = actionBtn.getAttribute('data-req-id');
+
+      /* root-v15 · 이미지 A4 인쇄 */
+      if (action === 'imgprint-clear') { state.imgprint.selected = {}; renderImgPrint(); return; }
+      if (action === 'imgprint-select-all') {
+        imgprintSourceList().forEach(function (s) { state.imgprint.selected[s.key] = true; });
+        renderImgPrint();
+        return;
+      }
+      if (action === 'imgprint-print') { printImgPrint(); return; }
 
       /* 탭 1 · 점포 신청 */
       if (action === 'req-type') {
@@ -5119,6 +5461,20 @@
     function handleChange(e) {
       var t = e.target;
       if (!t || !t.matches) return;
+      /* root-v15 · 이미지 A4 인쇄 */
+      if (t.matches('[data-sc-imgprint-file]')) { handleImgPrintFiles(t.files); try { t.value = ''; } catch (e0) { /* ignore */ } return; }
+      if (t.matches('[data-sc-imgpick]')) {
+        var pickKey = t.getAttribute ? (t.getAttribute('data-sc-imgpick') || '') : '';
+        if (pickKey) {
+          if (t.checked) state.imgprint.selected[pickKey] = true;
+          else delete state.imgprint.selected[pickKey];
+          renderImgPrint();
+        }
+        return;
+      }
+      if (t.matches('[data-sc-imgprint-cols]')) { state.imgprint.cols = Number(t.value) || 2; renderImgPrint(); return; }
+      if (t.matches('[data-sc-imgprint-margin]')) { var mv = Number(t.value); state.imgprint.margin = isFinite(mv) ? mv : 10; renderImgPrint(); return; }
+      if (t.matches('[data-sc-imgprint-cut]')) { state.imgprint.cut = !!t.checked; renderImgPrint(); return; }
       if (t.matches('[data-showcard-ing-select]')) {
         state.manualIngId = t.value || '';
         renderPreview();
@@ -5228,6 +5584,7 @@
         renderDesignRequests();
         renderSaved();
         renderManage();
+        if (state.tab === 'imgprint') renderImgPrint();
         return;
       }
       renderResults();
@@ -5237,6 +5594,7 @@
       renderDesignRequests();
       renderSaved();
       renderManage();
+      if (state.tab === 'imgprint') renderImgPrint();
     }
 
     /* ---------------- 실시간 구독 ---------------- */
@@ -5340,7 +5698,7 @@
       ? productsLayer.subscribeOriginSelection(function () { if (!state.loading && !state.error) renderAll(); })
       : null;
     var offIngredients = (WS.ingredients && WS.ingredients.subscribe)
-      ? WS.ingredients.subscribe(function () { if (!state.loading && !state.error) { renderPreview(); } })
+      ? WS.ingredients.subscribe(function () { if (!state.loading && !state.error) { renderPreview(); if (state.tab === 'imgprint') renderImgPrint(); } })
       : null;
     var offAuth = (WS.auth && WS.auth.subscribe) ? WS.auth.subscribe(function () { renderAll(); }) : null;
 
@@ -5375,9 +5733,16 @@
       window.removeEventListener('beforeprint', beforePrint);
       window.removeEventListener('afterprint', afterPrint);
       try {
+        if (popCleanup) popCleanup();
+        else if (popMounted && WS.popStudio && WS.popStudio.unmount) WS.popStudio.unmount();
+      } catch (ep) { /* ignore */ }
+      popCleanup = null;
+      popMounted = false;
+      try {
         var pr = document.getElementById('showcard-print-root');
         if (pr && pr.parentNode) pr.parentNode.removeChild(pr);
       } catch (e) { /* ignore */ }
+      cleanupImgPrintMode();
       if (document.body && document.body.classList) document.body.classList.remove('showcard-print-mode');
     };
   }
@@ -5447,6 +5812,14 @@
       getCardSize: getCardSize,
       cardTypeFor: cardTypeFor,
       designImageFor: designImageFor,
+      /* root-v15 · 이미지 A4 인쇄 */
+      IMGPRINT_GAP_MM: IMGPRINT_GAP_MM,
+      IMGPRINT_GROUPS: IMGPRINT_GROUPS,
+      computeImageA4Layout: computeImageA4Layout,
+      paginateImages: paginateImages,
+      imgprintSources: imgprintSources,
+      imgA4PagesHtml: imgA4PagesHtml,
+      buildImgPrintRootHtml: buildImgPrintRootHtml,
       resolveFontFamily: resolveFontFamily,
       absPosCss: absPosCss,
       fieldStyle: fieldStyle,

@@ -378,6 +378,19 @@
     return normalizeTab(tab) || DEFAULT_TAB;
   }
 
+  /*
+   * 스케줄 주소 해시 (root-v15)
+   * - 월(month)은 주소에 남기지 않습니다. 다른 메뉴에 갔다 돌아오거나 새로고침해도
+   *   항상 이번 달(오늘 기준)로 열리게 하기 위해서입니다.
+   * - 점포와 탭만 주소에 반영하고, 월을 직접 연 링크(#/schedule?month=YYYY-MM)는
+   *   mount 가 명시적인 URL 쿼리로 해석합니다.
+   */
+  function scheduleRouteHash(view, storeId, tab) {
+    if (view !== 'store' || !storeId) return '#/schedule';
+    var t = normalizeTab(tab);
+    return '#/schedule?store=' + encodeURIComponent(storeId) + (t && t !== DEFAULT_TAB ? '&tab=' + t : '');
+  }
+
   /* 그날 스케줄 입력 모달 헤더 제목: `12월 6일 (일)` */
   function formatDayModalTitle(monthKey, day) {
     if (!isValidMonth(monthKey)) return '';
@@ -3208,6 +3221,7 @@
     var state = {
       view: initialStore ? 'store' : 'hub',
       storeId: initialStore,
+      /* 명시적인 URL 쿼리(?month=YYYY-MM)가 있을 때만 그 달을 열고, 일반 메뉴 진입(#/schedule)은 항상 이번 달(오늘 기준)로 엽니다. (root-v15) */
       month: isValidMonth(p.month) ? String(p.month) : today.slice(0, 7),
       tab: defaultTabFor(p.tab),
       brush: 'off',
@@ -3256,10 +3270,8 @@
     function syncHash() {
       try {
         if (typeof history === 'undefined' || !history || !history.replaceState) return;
-        var hash = state.view === 'store'
-          ? '#/schedule?store=' + encodeURIComponent(state.storeId) + '&month=' + state.month + (state.tab !== DEFAULT_TAB ? '&tab=' + state.tab : '')
-          : '#/schedule?month=' + state.month;
-        history.replaceState(null, '', hash);
+        /* root-v15: 바뀐 달을 주소창에 덮어쓰지 않습니다 — 돌아왔을 때 항상 이번 달로 열림 */
+        history.replaceState(null, '', scheduleRouteHash(state.view, state.storeId, state.tab));
       } catch (e) { /* 해시 갱신 실패는 무시 */ }
     }
 
@@ -4406,6 +4418,7 @@
       CAL_LEGEND_TEXT: CAL_LEGEND_TEXT,
       normalizeTab: normalizeTab,
       defaultTabFor: defaultTabFor,
+      scheduleRouteHash: scheduleRouteHash,
       formatDayModalTitle: formatDayModalTitle,
       dayModalStateAllowed: dayModalStateAllowed,
       dayModalStatesFor: dayModalStatesFor,
