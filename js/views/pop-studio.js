@@ -500,8 +500,10 @@
         '<div class="pop-print-canvas" style="width:' + plan.canvasW + 'mm;height:' + plan.canvasH + 'mm;">' + canvas + '</div>' +
       '</section>';
     } else {
+      /* A3 1페이지 = 원본 앞쪽(위/왼쪽), 2페이지 = 겹침(5mm)만큼 당긴 뒤쪽(아래/오른쪽) */
       for (i = 1; i <= plan.pages; i++) {
-        var off = (plan.orientation === 'portrait') ? ('top:-' + plan.offsetMm + 'mm;') : ('left:-' + plan.offsetMm + 'mm;');
+        var off = '';
+        if (i === plan.pages) off = (plan.orientation === 'portrait') ? ('top:-' + plan.offsetMm + 'mm;') : ('left:-' + plan.offsetMm + 'mm;');
         pages += '<section class="pop-print-page pop-print-tile pop-print-tile-' + i + '" style="width:' + plan.paperW + 'mm;height:' + plan.paperH + 'mm;">' +
           '<div class="pop-print-canvas" style="width:' + plan.canvasW + 'mm;height:' + plan.canvasH + 'mm;' + off + '">' + canvas + '</div>' +
         '</section>';
@@ -1582,7 +1584,7 @@
     var pagesHtml = '';
     var i;
     if (tile) {
-      meta = 'A2 원본 · 가로 420×594mm · A3 2장 · 겹침 5mm';
+      meta = 'A2 원본 · ' + (plan.orientation === 'portrait' ? '세로 ' : '가로 ') + plan.canvasW + '×' + plan.canvasH + 'mm · A3 2장 · 겹침 5mm';
       for (i = 1; i <= 2; i++) {
         pagesHtml += '<div class="pop-preview-tile"><div class="pop-preview-tile-label">A3 ' + i + '페이지</div><div class="pop-preview-canvas is-tile"><div class="pop-preview-inner">' + canvasHtml(previewSt, {}) + '</div></div></div>';
       }
