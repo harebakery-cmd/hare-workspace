@@ -4939,7 +4939,7 @@ html[data-theme="dark"] .contacts-group-title.tone-green, html[data-theme="dark"
   /* 품목 열: 고정 폭 · 왼쪽 고정(sticky) · 불투명 배경(아래 숫자 비침 방지) · 우측 구분선 */
   .order-page .data-table.order-table.is-all thead th.col-name,
   .order-page .data-table.order-table.is-all tbody th.col-name {
-    width: clamp(78px, 26%, 108px);
+    width: 28%;
     min-width: 0;
     max-width: none;
     padding: 7px 5px 7px 8px;
